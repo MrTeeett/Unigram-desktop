@@ -15,13 +15,17 @@ owned_paths:
   - Telegram/SourceFiles/nx/capability.h
   - Telegram/SourceFiles/nx/contracts/nx_capability_id.h
   - Telegram/SourceFiles/nx/contracts/nx_capability_resolution.h
+  - Telegram/SourceFiles/nx/contracts/nx_network_decision.h
+  - Telegram/SourceFiles/nx/contracts/nx_network_policy.h
   - Telegram/SourceFiles/nx/contracts/nx_network_purpose.h
   - Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h
   - Telegram/cmake/nx.cmake
 hooks:
   - nx-foundation-cmake
 external_endpoints: []
-dependencies: []
+dependencies:
+  - repository: nx-shared
+    commit: 59da9c59e41d8694dd6b9ef9ea37c3340ad70b70
 acceptance_tests:
   - id: shared-contract-lock
     kind: static
