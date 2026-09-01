@@ -1,0 +1,145 @@
+#include "nx/settings/nx_settings.h"
+
+#include "nx/privacy_policy.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_common_session.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/vertical_list.h"
+
+#include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
+
+#include <array>
+
+namespace Nx::Settings {
+namespace {
+
+using ::Settings::Builder::SectionBuilder;
+
+struct TelemetryRow {
+	OptionalTelemetry category;
+	QString id;
+	QString title;
+	QStringList keywords;
+};
+
+[[nodiscard]] QString DefaultPolicyStatus() {
+	return Contracts::kTelemetryDefaultAllowed ? u"Allow"_q : u"Deny"_q;
+}
+
+[[nodiscard]] QString TelemetryStatus(OptionalTelemetry category) {
+	return IsOptionalTelemetryAllowed(category) ? u"Allowed"_q : u"Blocked"_q;
+}
+
+void BuildPrivacyContent(SectionBuilder &builder) {
+	builder.addSkip(st::settingsPrivacySkip);
+	builder.addSubsectionTitle({
+		.id = u"nx/privacy/optional-telemetry"_q,
+		.title = rpl::single(u"Optional telemetry"_q),
+		.keywords = { u"privacy"_q, u"telemetry"_q, u"analytics"_q },
+	});
+
+	builder.addButton({
+		.id = u"nx/privacy/default-policy"_q,
+		.title = rpl::single(u"Default policy"_q),
+		.st = &st::settingsOptionDisabled,
+		.label = rpl::single(DefaultPolicyStatus()),
+		.keywords = { u"default"_q, u"deny"_q, u"privacy"_q },
+	});
+
+	const auto rows = std::array{
+		TelemetryRow{
+			.category = OptionalTelemetry::kPremiumAppLog,
+			.id = u"nx/privacy/premium-app-log"_q,
+			.title = u"Premium promotion app log"_q,
+			.keywords = { u"premium"_q, u"promotion"_q, u"app log"_q },
+		},
+		TelemetryRow{
+			.category = OptionalTelemetry::kReadMetrics,
+			.id = u"nx/privacy/read-metrics"_q,
+			.title = u"Message read metrics"_q,
+			.keywords = { u"message"_q, u"read"_q, u"metrics"_q },
+		},
+		TelemetryRow{
+			.category = OptionalTelemetry::kCallDebugUpload,
+			.id = u"nx/privacy/call-debug-upload"_q,
+			.title = u"Call debug upload"_q,
+			.keywords = { u"call"_q, u"debug"_q, u"upload"_q },
+		},
+	};
+	for (const auto &row : rows) {
+		builder.addButton({
+			.id = row.id,
+			.title = rpl::single(row.title),
+			.st = &st::settingsOptionDisabled,
+			.label = rpl::single(TelemetryStatus(row.category)),
+			.keywords = row.keywords,
+		});
+	}
+
+	builder.addSkip();
+	builder.addDividerText(rpl::single(
+		u"NX currently denies these optional uploads by default. "
+		u"The rows above report the enforced policy; they are status "
+		u"indicators, not switches."_q));
+}
+
+class Root final : public ::Settings::Section<Root> {
+public:
+	Root(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+
+private:
+	void setupContent();
+
+};
+
+const ::Settings::SectionBuildMethod kRootSection = [](
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller,
+		Fn<void(::Settings::Type)> showOther,
+		rpl::producer<>) {
+	auto builder = SectionBuilder(::Settings::Builder::WidgetContext{
+		.container = container,
+		.controller = controller,
+		.showOther = std::move(showOther),
+	});
+	BuildPrivacyContent(builder);
+};
+
+Root::Root(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	setupContent();
+}
+
+rpl::producer<QString> Root::title() {
+	return rpl::single(u"NX settings"_q);
+}
+
+void Root::setupContent() {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kRootSection);
+	Ui::ResizeFitChild(this, content);
+}
+
+} // namespace
+
+void AddMainSectionButton(::Settings::Builder::SectionBuilder &builder) {
+	builder.addSectionButton({
+		.title = rpl::single(u"NX settings"_q),
+		.targetSection = RootId(),
+		.icon = { &st::menuIconSettings },
+		.keywords = { u"nx"_q, u"privacy"_q, u"telemetry"_q },
+	});
+}
+
+::Settings::Type RootId() {
+	return Root::Id();
+}
+
+} // namespace Nx::Settings

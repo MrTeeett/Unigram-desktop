@@ -4,6 +4,8 @@ PRIVATE
     nx/contracts/nx_capability_resolution.h
     nx/contracts/nx_network_purpose.h
     nx/contracts/nx_telemetry_category.h
+    nx/settings/nx_settings.cpp
+    nx/settings/nx_settings.h
     nx/capability.cpp
     nx/capability.h
     nx/privacy_policy.cpp

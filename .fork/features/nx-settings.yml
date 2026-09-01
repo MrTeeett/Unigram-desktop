@@ -1,0 +1,28 @@
+schema_version: 1
+id: nx-settings
+title: NX settings entry
+catalog_ids:
+  - F-UI-001
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/tests/check_nx_settings.py
+  - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/SourceFiles/nx/settings/nx_settings.h
+integration_paths:
+  - Telegram/cmake/nx.cmake
+hooks:
+  - nx-settings-main-entry
+external_endpoints: []
+dependencies:
+  - nx-foundation
+  - optional-telemetry
+acceptance_tests:
+  - id: nx-settings-static-regression
+    kind: static
+    command: python3 .fork/tests/check_nx_settings.py
+  - id: single-upstream-settings-entry
+    kind: static
+    requirement: The NX settings UI uses one registered upstream file with an include and one entry call.

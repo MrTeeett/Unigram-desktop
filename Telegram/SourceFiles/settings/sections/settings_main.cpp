@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_main.h"
 
+#include "nx/settings/nx_settings.h"
 #include "settings/settings_common_session.h"
 
 #include "api/api_cloud_password.h"
@@ -387,6 +388,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		.icon = { &st::menuIconLock },
 		.keywords = { u"security"_q, u"passcode"_q, u"password"_q, u"2fa"_q },
 	});
+	Nx::Settings::AddMainSectionButton(builder);
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_chat_settings(),

@@ -11,6 +11,16 @@ hooks:
     budget:
       max_hunks: 1
       max_added_lines: 1
+  - id: nx-settings-main-entry
+    path: Telegram/SourceFiles/settings/sections/settings_main.cpp
+    features:
+      - nx-settings
+    owner: desktop-settings
+    purpose: Add the single NX entry to the main settings list.
+    anchor: Nx::Settings::AddMainSectionButton(builder)
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
   - id: optional-telemetry-premium-app-log
     path: Telegram/SourceFiles/settings/sections/settings_premium.cpp
     features:
