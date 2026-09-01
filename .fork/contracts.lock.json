@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": {
     "repository": "nx-shared",
-    "commit": "64d22db3751dfd5c5e041f48336b59bf6dff6bc9"
+    "commit": "56c3653e97131905fcc7c0d4cb29483fd934e4b8"
   },
   "files": [
     {
@@ -23,7 +23,7 @@
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h",
       "sourcePath": "generated/desktop/nx_telemetry_category.h",
-      "sha256": "f627c5c4845412a472d280ca4346f66b0947ce8e151a0f801320ffc421744895"
+      "sha256": "a90d9e56db3d8b8d8a4be94f3247c20ea65b4b3fd37bfd7516fcc79276d4bbf4"
     }
   ]
 }
