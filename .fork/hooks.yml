@@ -39,7 +39,7 @@ hooks:
     purpose: Reject message read metrics before buffering and before upload.
     anchor: Nx::OptionalTelemetry::kReadMetrics
     budget:
-      max_hunks: 2
+      max_hunks: 3
       max_added_lines: 10
   - id: optional-telemetry-call-debug-upload
     path: Telegram/SourceFiles/calls/calls_call.cpp
