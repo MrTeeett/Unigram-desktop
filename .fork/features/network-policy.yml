@@ -1,0 +1,29 @@
+schema_version: 1
+id: network-policy
+title: NX desktop network policy gateway
+catalog_ids:
+  - F-PRIV-002
+platforms:
+  - desktop
+owners:
+  - desktop-network
+owned_paths:
+  - .fork/features/network-policy.yml
+  - .fork/tests/check_network_gateway.py
+  - Telegram/SourceFiles/nx/network_gateway.cpp
+  - Telegram/SourceFiles/nx/network_gateway.h
+integration_paths:
+  - Telegram/SourceFiles/nx/privacy_policy.cpp
+  - Telegram/SourceFiles/nx/privacy_policy.h
+  - Telegram/cmake/nx.cmake
+hooks: []
+external_endpoints: []
+dependencies:
+  - nx-foundation
+acceptance_tests:
+  - id: network-gateway-static-regression
+    kind: static
+    command: python3 .fork/tests/check_network_gateway.py
+  - id: mandatory-telegram-transport-untouched
+    kind: static
+    requirement: The gateway composes optional egress policy without modifying the Telegram MTProto transport.

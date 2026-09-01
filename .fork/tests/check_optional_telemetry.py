@@ -28,6 +28,7 @@ categories = (
     "kPremiumAppLog",
     "kReadMetrics",
     "kCallDebugUpload",
+    "kCrashReportUpload",
 )
 for category in categories:
     require(category in contract, f"missing policy category: {category}")
@@ -39,11 +40,11 @@ require(
     "kTelemetryDefaultAllowed = false" in contract,
     "shared telemetry contract must default to deny",
 )
+require("NetworkGateway::Evaluate(request)" in source,
+        "optional telemetry must use the network gateway")
 require(
-    "bool IsOptionalTelemetryAllowed(OptionalTelemetry) noexcept {\n"
-    "\treturn Contracts::kTelemetryDefaultAllowed;\n}"
-    in source,
-    "optional telemetry must default to deny",
+    "Contracts::kTelemetryDefaultAllowed && transport.allowed()" in source,
+    "optional telemetry must default to deny at both policy boundaries",
 )
 
 checks = (
@@ -105,5 +106,6 @@ require(
     "read metrics upload needs a defense-in-depth policy check",
 )
 require("F-PRIV-001" in feature, "feature manifest is missing F-PRIV-001")
+require("network-policy" in feature, "feature manifest is missing gateway dependency")
 
 print("optional telemetry hooks: valid")

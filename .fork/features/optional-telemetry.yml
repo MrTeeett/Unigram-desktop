@@ -24,6 +24,10 @@ blocked_rpc_methods:
 external_endpoints: []
 dependencies:
   - nx-foundation
+  - network-policy
+protected_required_protocol:
+  - TelegramBootstrap
+  - TelegramMtproto
 acceptance_tests:
   - id: optional-telemetry-static-regression
     kind: static

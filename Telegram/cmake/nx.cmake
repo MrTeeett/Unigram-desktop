@@ -10,6 +10,8 @@ PRIVATE
     nx/settings/nx_settings.h
     nx/capability.cpp
     nx/capability.h
+    nx/network_gateway.cpp
+    nx/network_gateway.h
     nx/privacy_policy.cpp
     nx/privacy_policy.h
 )
