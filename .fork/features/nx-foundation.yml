@@ -1,0 +1,34 @@
+schema_version: 1
+id: nx-foundation
+title: NX desktop foundation
+catalog_ids:
+  - F-CAP-001
+  - F-HOOK-001
+platforms:
+  - desktop
+owners:
+  - desktop-foundation
+owned_paths:
+  - .fork/contracts.lock.json
+  - .fork/tests/check_contract_lock.py
+  - Telegram/SourceFiles/nx/capability.cpp
+  - Telegram/SourceFiles/nx/capability.h
+  - Telegram/SourceFiles/nx/contracts/nx_capability_id.h
+  - Telegram/SourceFiles/nx/contracts/nx_capability_resolution.h
+  - Telegram/SourceFiles/nx/contracts/nx_network_purpose.h
+  - Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h
+  - Telegram/cmake/nx.cmake
+hooks:
+  - nx-foundation-cmake
+external_endpoints: []
+dependencies: []
+acceptance_tests:
+  - id: shared-contract-lock
+    kind: static
+    command: python3 .fork/tests/check_contract_lock.py
+  - id: capability-resolution
+    kind: unit
+    requirement: Every strategy resolves deterministically from server entitlement and its explicit local or alternative implementation flag.
+  - id: upstream-touch-budget
+    kind: static
+    requirement: Telegram/CMakeLists.txt differs from upstream by exactly one NX include hook.

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "platform": "desktop",
+  "canonical_url": "https://github.com/telegramdesktop/tdesktop.git",
+  "tracked_ref": "refs/tags/v*",
+  "integrated": {
+    "tag": "v7.1.3",
+    "commit": "956e93e386dfad11cd150f361b78342505f41fa7",
+    "version": "7.1.3"
+  },
+  "probe": {
+    "ref": "refs/heads/dev",
+    "commit": null,
+    "checked_at": null
+  }
+}

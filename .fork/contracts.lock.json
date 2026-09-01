@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "nx-shared",
+    "commit": "64d22db3751dfd5c5e041f48336b59bf6dff6bc9"
+  },
+  "files": [
+    {
+      "path": "Telegram/SourceFiles/nx/contracts/nx_capability_id.h",
+      "sourcePath": "generated/desktop/nx_capability_id.h",
+      "sha256": "9954e299c4ca66c2502c6180b7bc589734edf050113f40dcbabe5b6f6273ea47"
+    },
+    {
+      "path": "Telegram/SourceFiles/nx/contracts/nx_capability_resolution.h",
+      "sourcePath": "generated/desktop/nx_capability_resolution.h",
+      "sha256": "9603e27686e877c0ea535d1f64e4e625132cbbb2abe7598f2be79e6d294ad9ed"
+    },
+    {
+      "path": "Telegram/SourceFiles/nx/contracts/nx_network_purpose.h",
+      "sourcePath": "generated/desktop/nx_network_purpose.h",
+      "sha256": "17a09102b8a7e6567aa8b9c2b65f1c0e6c96a57bbcb89d305bc250e82702e018"
+    },
+    {
+      "path": "Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h",
+      "sourcePath": "generated/desktop/nx_telemetry_category.h",
+      "sha256": "f627c5c4845412a472d280ca4346f66b0947ce8e151a0f801320ffc421744895"
+    }
+  ]
+}

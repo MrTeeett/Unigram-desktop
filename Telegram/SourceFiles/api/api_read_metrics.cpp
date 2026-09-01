@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "data/data_peer.h"
+#include "nx/privacy_policy.h"
 
 namespace Api {
 namespace {
@@ -25,6 +26,10 @@ ReadMetrics::ReadMetrics(not_null<ApiWrap*> api)
 void ReadMetrics::add(
 		not_null<PeerData*> peer,
 		FinalizedReadMetric metric) {
+	if (!Nx::IsOptionalTelemetryAllowed(
+			Nx::OptionalTelemetry::kReadMetrics)) {
+		return;
+	}
 	_pending[peer].push_back(metric);
 	if (!_timer.isActive()) {
 		_timer.callOnce(kSendTimeout);
@@ -32,6 +37,11 @@ void ReadMetrics::add(
 }
 
 void ReadMetrics::send() {
+	if (!Nx::IsOptionalTelemetryAllowed(
+			Nx::OptionalTelemetry::kReadMetrics)) {
+		_pending.clear();
+		return;
+	}
 	for (auto i = _pending.begin(); i != _pending.end();) {
 		if (_requests.contains(i->first)) {
 			++i;

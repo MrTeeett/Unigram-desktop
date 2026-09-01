@@ -1,0 +1,30 @@
+schema_version: 1
+id: optional-telemetry
+title: Privacy-first optional telemetry policy
+catalog_ids:
+  - F-PRIV-001
+platforms:
+  - desktop
+owners:
+  - desktop-privacy
+owned_paths:
+  - .fork/tests/check_optional_telemetry.py
+  - Telegram/SourceFiles/nx/privacy_policy.cpp
+  - Telegram/SourceFiles/nx/privacy_policy.h
+integration_paths:
+  - Telegram/cmake/nx.cmake
+hooks:
+  - optional-telemetry-premium-app-log
+  - optional-telemetry-read-metrics
+  - optional-telemetry-call-debug-upload
+blocked_rpc_methods:
+  - help.saveAppLog
+  - messages.reportReadMetrics
+  - phone.saveCallDebug
+external_endpoints: []
+dependencies:
+  - nx-foundation
+acceptance_tests:
+  - id: optional-telemetry-static-regression
+    kind: static
+    command: python3 .fork/tests/check_optional_telemetry.py

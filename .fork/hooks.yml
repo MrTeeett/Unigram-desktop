@@ -1,0 +1,43 @@
+schema_version: 1
+platform: desktop
+hooks:
+  - id: nx-foundation-cmake
+    path: Telegram/CMakeLists.txt
+    features:
+      - nx-foundation
+    owner: desktop-foundation
+    purpose: Load the fork-owned NX source registration.
+    anchor: include(cmake/nx.cmake)
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+  - id: optional-telemetry-premium-app-log
+    path: Telegram/SourceFiles/settings/sections/settings_premium.cpp
+    features:
+      - optional-telemetry
+    owner: desktop-privacy
+    purpose: Deny Premium promotion app-log uploads by default.
+    anchor: Nx::OptionalTelemetry::kPremiumAppLog
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+  - id: optional-telemetry-read-metrics
+    path: Telegram/SourceFiles/api/api_read_metrics.cpp
+    features:
+      - optional-telemetry
+    owner: desktop-privacy
+    purpose: Reject message read metrics before buffering and before upload.
+    anchor: Nx::OptionalTelemetry::kReadMetrics
+    budget:
+      max_hunks: 2
+      max_added_lines: 10
+  - id: optional-telemetry-call-debug-upload
+    path: Telegram/SourceFiles/calls/calls_call.cpp
+    features:
+      - optional-telemetry
+    owner: desktop-privacy
+    purpose: Keep local call debug capture while denying its server upload.
+    anchor: Nx::OptionalTelemetry::kCallDebugUpload
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
