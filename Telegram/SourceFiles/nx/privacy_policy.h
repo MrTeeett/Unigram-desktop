@@ -14,4 +14,7 @@ using NetworkPurpose = Contracts::NetworkPurpose;
 [[nodiscard]] bool IsOptionalTelemetryAllowed(
 	OptionalTelemetry category) noexcept;
 
+[[nodiscard]] bool IsOptionalTelemetryAttemptAllowed(
+	OptionalTelemetry category) noexcept;
+
 } // namespace Nx

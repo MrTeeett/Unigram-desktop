@@ -1,0 +1,37 @@
+schema_version: 1
+id: connection-ledger
+title: Redacted in-memory network decision ledger
+catalog_ids:
+  - F-PRIV-003
+platforms:
+  - desktop
+owners:
+  - desktop-privacy
+owned_paths:
+  - .fork/features/connection-ledger.yml
+  - .fork/tests/check_connection_ledger.py
+  - Telegram/SourceFiles/nx/connection_ledger.cpp
+  - Telegram/SourceFiles/nx/connection_ledger.h
+integration_paths:
+  - Telegram/SourceFiles/nx/network_gateway.cpp
+  - Telegram/SourceFiles/nx/privacy_policy.cpp
+  - Telegram/SourceFiles/nx/privacy_policy.h
+  - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/cmake/nx.cmake
+hooks:
+  - optional-telemetry-premium-app-log
+  - optional-telemetry-read-metrics
+  - optional-telemetry-call-debug-upload
+external_endpoints: []
+dependencies:
+  - nx-foundation
+acceptance_tests:
+  - id: connection-ledger-static-regression
+    kind: static
+    command: python3 .fork/tests/check_connection_ledger.py
+  - id: connection-ledger-runtime
+    kind: unit
+    requirement: Denied optional-telemetry attempts are bounded to 128 drop-oldest entries while pure policy and settings status checks create no entries; any future allowed optional egress requires an explicit user setting before ledger collection expands to it.
+  - id: connection-ledger-redaction
+    kind: unit
+    requirement: Snapshots contain only typed policy fields and never payload, raw URL, headers, credentials, tokens or account identifiers.

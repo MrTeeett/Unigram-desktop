@@ -15,6 +15,7 @@ owned_paths:
   - Telegram/SourceFiles/nx/capability.h
   - Telegram/SourceFiles/nx/contracts/nx_capability_id.h
   - Telegram/SourceFiles/nx/contracts/nx_capability_resolution.h
+  - Telegram/SourceFiles/nx/contracts/nx_connection_ledger_entry.h
   - Telegram/SourceFiles/nx/contracts/nx_network_decision.h
   - Telegram/SourceFiles/nx/contracts/nx_network_policy.h
   - Telegram/SourceFiles/nx/contracts/nx_network_purpose.h
@@ -25,7 +26,7 @@ hooks:
 external_endpoints: []
 dependencies:
   - repository: nx-shared
-    commit: 59da9c59e41d8694dd6b9ef9ea37c3340ad70b70
+    commit: fa84aa459482c4c4651551c33c07d37c0a2abe5d
 acceptance_tests:
   - id: shared-contract-lock
     kind: static

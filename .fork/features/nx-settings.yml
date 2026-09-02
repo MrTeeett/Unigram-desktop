@@ -19,6 +19,7 @@ external_endpoints: []
 dependencies:
   - nx-foundation
   - optional-telemetry
+  - connection-ledger
 acceptance_tests:
   - id: nx-settings-static-regression
     kind: static

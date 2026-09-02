@@ -500,7 +500,7 @@ void SendAppLog(
 		not_null<::Main::Session*> session,
 		const QString &type,
 		const MTPJSONValue &data) {
-	if (!Nx::IsOptionalTelemetryAllowed(
+	if (!Nx::IsOptionalTelemetryAttemptAllowed(
 			Nx::OptionalTelemetry::kPremiumAppLog)) {
 		return;
 	}

@@ -1,5 +1,6 @@
 #include "nx/settings/nx_settings.h"
 
+#include "nx/connection_ledger.h"
 #include "nx/privacy_policy.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
@@ -29,6 +30,15 @@ struct TelemetryRow {
 
 [[nodiscard]] QString TelemetryStatus(OptionalTelemetry category) {
 	return IsOptionalTelemetryAllowed(category) ? u"Allowed"_q : u"Blocked"_q;
+}
+
+[[nodiscard]] QString LedgerReason(
+		const ConnectionLedger::Summary &summary) {
+	if (!summary.hasEntries) {
+		return u"None"_q;
+	}
+	const auto value = Contracts::ToWireName(summary.lastReason);
+	return QString::fromLatin1(value.data(), int(value.size()));
 }
 
 void BuildPrivacyContent(SectionBuilder &builder) {
@@ -82,6 +92,33 @@ void BuildPrivacyContent(SectionBuilder &builder) {
 		u"NX currently denies these optional uploads by default. "
 		u"The rows above report the enforced policy; they are status "
 		u"indicators, not switches."_q));
+
+	const auto ledger = ConnectionLedger::CurrentSummary();
+	builder.addSkip(st::settingsPrivacySkip);
+	builder.addSubsectionTitle({
+		.id = u"nx/privacy/connection-ledger"_q,
+		.title = rpl::single(u"Local network decisions"_q),
+		.keywords = { u"privacy"_q, u"network"_q, u"ledger"_q },
+	});
+	builder.addButton({
+		.id = u"nx/privacy/connection-ledger/count"_q,
+		.title = rpl::single(u"Redacted entries"_q),
+		.st = &st::settingsOptionDisabled,
+		.label = rpl::single(QString::number(int(ledger.entryCount))),
+		.keywords = { u"network"_q, u"history"_q, u"count"_q },
+	});
+	builder.addButton({
+		.id = u"nx/privacy/connection-ledger/reason"_q,
+		.title = rpl::single(u"Last decision reason"_q),
+		.st = &st::settingsOptionDisabled,
+		.label = rpl::single(LedgerReason(ledger)),
+		.keywords = { u"network"_q, u"decision"_q, u"reason"_q },
+	});
+	builder.addSkip();
+	builder.addDividerText(rpl::single(
+		u"This bounded in-memory ledger records policy decisions for actual "
+		u"attempts only. It never stores message text, raw URLs, headers, "
+		u"tokens, credentials or account identifiers."_q));
 }
 
 class Root final : public ::Settings::Section<Root> {

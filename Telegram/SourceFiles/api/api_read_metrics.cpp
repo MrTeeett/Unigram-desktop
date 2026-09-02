@@ -37,15 +37,15 @@ void ReadMetrics::add(
 }
 
 void ReadMetrics::send() {
-	if (!Nx::IsOptionalTelemetryAllowed(
-			Nx::OptionalTelemetry::kReadMetrics)) {
-		_pending.clear();
-		return;
-	}
 	for (auto i = _pending.begin(); i != _pending.end();) {
 		if (_requests.contains(i->first)) {
 			++i;
 			continue;
+		}
+		if (!Nx::IsOptionalTelemetryAttemptAllowed(
+				Nx::OptionalTelemetry::kReadMetrics)) {
+			_pending.clear();
+			return;
 		}
 
 		auto metrics = QVector<MTPInputMessageReadMetric>();

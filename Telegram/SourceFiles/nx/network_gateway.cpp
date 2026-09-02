@@ -1,5 +1,7 @@
 #include "nx/network_gateway.h"
 
+#include "nx/connection_ledger.h"
+
 namespace Nx::NetworkGateway {
 
 Contracts::NetworkPolicyRequest DefaultRequest(
@@ -15,6 +17,13 @@ Contracts::NetworkPolicyRequest DefaultRequest(
 Contracts::NetworkPolicyResult Evaluate(
 		const Contracts::NetworkPolicyRequest &request) noexcept {
 	return Contracts::EvaluateNetworkPolicy(request);
+}
+
+Contracts::NetworkPolicyResult EvaluateAttempt(
+		const Contracts::NetworkPolicyRequest &request) noexcept {
+	const auto result = Evaluate(request);
+	ConnectionLedger::RecordAttempt(request, result);
+	return result;
 }
 
 Contracts::NetworkPurpose PurposeForTelemetry(

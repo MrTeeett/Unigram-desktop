@@ -799,7 +799,7 @@ bool Call::handleUpdate(const MTPPhoneCall &call) {
 				? _instance->getDebugInfo()
 				: std::string();
 			if (!debugLog.empty()
-				&& Nx::IsOptionalTelemetryAllowed(
+				&& Nx::IsOptionalTelemetryAttemptAllowed(
 					Nx::OptionalTelemetry::kCallDebugUpload)) {
 				user()->session().api().request(MTPphone_SaveCallDebug(
 					MTP_inputPhoneCall(

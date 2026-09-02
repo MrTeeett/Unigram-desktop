@@ -10,10 +10,17 @@ bool IsMandatoryTelegramProtocol(NetworkPurpose purpose) noexcept {
 }
 
 bool IsOptionalTelemetryAllowed(OptionalTelemetry category) noexcept {
-	const auto request = NetworkGateway::DefaultRequest(
+	auto request = NetworkGateway::DefaultRequest(
 		NetworkGateway::PurposeForTelemetry(category));
-	const auto transport = NetworkGateway::Evaluate(request);
-	return Contracts::kTelemetryDefaultAllowed && transport.allowed();
+	request.enabled = request.enabled && Contracts::kTelemetryDefaultAllowed;
+	return NetworkGateway::Evaluate(request).allowed();
+}
+
+bool IsOptionalTelemetryAttemptAllowed(OptionalTelemetry category) noexcept {
+	auto request = NetworkGateway::DefaultRequest(
+		NetworkGateway::PurposeForTelemetry(category));
+	request.enabled = request.enabled && Contracts::kTelemetryDefaultAllowed;
+	return NetworkGateway::EvaluateAttempt(request).allowed();
 }
 
 } // namespace Nx

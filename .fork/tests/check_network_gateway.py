@@ -35,6 +35,7 @@ optional_telemetry = OPTIONAL_TELEMETRY.read_text(encoding="utf-8")
 for declaration in (
     "DefaultRequest(",
     "Evaluate(",
+    "EvaluateAttempt(",
     "PurposeForTelemetry(",
 ):
     require(declaration in header, f"missing gateway declaration: {declaration}")
@@ -103,8 +104,12 @@ require(
     "optional telemetry must pass through the network gateway",
 )
 require(
-    "Contracts::kTelemetryDefaultAllowed && transport.allowed()" in privacy_source,
-    "optional telemetry must require both category and transport authorization",
+    privacy_source.count(
+        "request.enabled = request.enabled && Contracts::kTelemetryDefaultAllowed;"
+    ) == 2
+    and "return NetworkGateway::Evaluate(request).allowed();" in privacy_source
+    and "return NetworkGateway::EvaluateAttempt(request).allowed();" in privacy_source,
+    "category authorization must be included in pure and recorded decisions",
 )
 require(
     "IsMandatoryTelegramProtocol(" in privacy_header

@@ -43,8 +43,10 @@ require(
 require("NetworkGateway::Evaluate(request)" in source,
         "optional telemetry must use the network gateway")
 require(
-    "Contracts::kTelemetryDefaultAllowed && transport.allowed()" in source,
-    "optional telemetry must default to deny at both policy boundaries",
+    source.count(
+        "request.enabled = request.enabled && Contracts::kTelemetryDefaultAllowed;"
+    ) == 2,
+    "optional telemetry category deny must be part of both policy decisions",
 )
 
 checks = (
@@ -53,31 +55,38 @@ checks = (
         "kPremiumAppLog",
         "MTPhelp_SaveAppLog",
         1,
+        0,
     ),
     (
         "Telegram/SourceFiles/api/api_read_metrics.cpp",
         "kReadMetrics",
         "MTPmessages_ReportReadMetrics",
-        2,
+        1,
+        1,
     ),
     (
         "Telegram/SourceFiles/calls/calls_call.cpp",
         "kCallDebugUpload",
         "MTPphone_SaveCallDebug",
         1,
+        0,
     ),
 )
-for relative, category, rpc, policy_checks in checks:
+for relative, category, rpc, attempt_checks, pure_checks in checks:
     text = (ROOT / relative).read_text(encoding="utf-8")
     marker = f"Nx::OptionalTelemetry::{category}"
     require(text.count(rpc) == 1, f"unexpected {rpc} call count in {relative}")
     require(
-        text.count(marker) == policy_checks,
+        text.count(marker) == attempt_checks + pure_checks,
         f"unexpected {category} guard count in {relative}",
     )
     require(
-        text.count("Nx::IsOptionalTelemetryAllowed(") == policy_checks,
-        f"unexpected policy check count in {relative}",
+        text.count("Nx::IsOptionalTelemetryAttemptAllowed(") == attempt_checks,
+        f"unexpected attempt check count in {relative}",
+    )
+    require(
+        text.count("Nx::IsOptionalTelemetryAllowed(") == pure_checks,
+        f"unexpected pure policy check count in {relative}",
     )
     require(
         text.count('#include "nx/privacy_policy.h"') == 1,

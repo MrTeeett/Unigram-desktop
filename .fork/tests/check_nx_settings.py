@@ -55,6 +55,16 @@ require(
     source.count("IsOptionalTelemetryAllowed(category)") == 1,
     "category statuses must come from the enforced privacy policy",
 )
+require(
+    "ConnectionLedger::CurrentSummary()" in source
+    and "Local network decisions" in source
+    and "Last decision reason" in source,
+    "settings must expose the redacted local ledger summary",
+)
+require(
+    "IsOptionalTelemetryAttemptAllowed" not in source,
+    "opening settings must not be recorded as a network attempt",
+)
 
 categories = (
     "kPremiumAppLog",
@@ -90,5 +100,6 @@ require("max_hunks: 2" in hooks, "settings hook hunk budget is missing")
 require("max_added_lines: 2" in hooks, "settings hook line budget is missing")
 require("F-UI-001" in feature, "feature manifest is missing F-UI-001")
 require("optional-telemetry" in feature, "feature dependency is missing")
+require("connection-ledger" in feature, "ledger dependency is missing")
 
 print("NX settings entry: valid")

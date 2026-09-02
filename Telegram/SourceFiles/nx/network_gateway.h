@@ -11,6 +11,9 @@ namespace Nx::NetworkGateway {
 [[nodiscard]] Contracts::NetworkPolicyResult Evaluate(
 	const Contracts::NetworkPolicyRequest &request) noexcept;
 
+[[nodiscard]] Contracts::NetworkPolicyResult EvaluateAttempt(
+	const Contracts::NetworkPolicyRequest &request) noexcept;
+
 [[nodiscard]] Contracts::NetworkPurpose PurposeForTelemetry(
 	Contracts::TelemetryCategory category) noexcept;
 
