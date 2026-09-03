@@ -61,6 +61,7 @@ std::optional<Secrets::Slot> CredentialSlot(
 		Contracts::TranslationProviderId provider) {
 	using Id = Contracts::TranslationProviderId;
 	switch (provider) {
+	case Id::kCaiyunV1: return Secrets::Slot::Caiyun;
 	case Id::kDeeplFree:
 	case Id::kDeeplPro: return Secrets::Slot::DeepL;
 	case Id::kGoogleCloudV2: return Secrets::Slot::GoogleCloud;

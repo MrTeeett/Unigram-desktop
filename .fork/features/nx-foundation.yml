@@ -29,7 +29,7 @@ hooks:
 external_endpoints: []
 dependencies:
   - repository: nx-shared
-    commit: bd907450ba643a892e49e3f77b70a1a043a3a47d
+    commit: a35ab5acf8f9162431b41fa8c125a8ed37d2867b
 acceptance_tests:
   - id: shared-contract-lock
     kind: static

@@ -27,6 +27,7 @@ integration_paths:
 hooks:
   - nx-translation-provider-factory
 external_endpoints:
+  - https://api.interpreter.caiyunai.com/v1/translator
   - https://api-free.deepl.com/v2/translate
   - https://api.deepl.com/v2/translate
   - https://translation.googleapis.com/language/translate/v2
@@ -53,6 +54,9 @@ acceptance_tests:
   - id: live-provider-selection
     kind: unit
     requirement: Long-lived translation views resolve the selected provider for every manual request and automatic batch instead of retaining a stale backend.
+  - id: caiyun-attribution
+    kind: unit
+    requirement: Caiyun settings and every Caiyun manual consent preview display `Translation provided by Caiyun LingoCloud`.
   - id: translation-localization-debt
     kind: unit
     requirement: Fork-owned English translation settings and consent strings must move to generated localization keys before a public release.

@@ -25,6 +25,7 @@ cmake = read("Telegram/cmake/nx.cmake")
 for token in (
     "class Value final",
     "Value(const Value &other) = delete",
+    "Caiyun,",
     "volatile unsigned char",
     "bytes.detach()",
 ):
@@ -39,6 +40,7 @@ for token in (
     "CRED_MAX_CREDENTIAL_BLOB_SIZE",
     "SecureZeroMemory(",
     "CredFree(",
+    'L"NX/translation/caiyun"',
 ):
     require(token in windows, f"missing Windows vault invariant: {token}")
 

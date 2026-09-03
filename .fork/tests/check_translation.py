@@ -32,6 +32,7 @@ cmake = read("Telegram/cmake/nx.cmake")
 
 providers = {item["id"]: item for item in catalog["providers"]}
 expected = {
+    "caiyun_v1": "https://api.interpreter.caiyunai.com/v1/translator",
     "deepl_free": "https://api-free.deepl.com/v2/translate",
     "deepl_pro": "https://api.deepl.com/v2/translate",
     "google_cloud_v2": "https://translation.googleapis.com/language/translate/v2",
@@ -69,6 +70,13 @@ require(provider.count("backend(SelectedProvider())") == 2,
         "provider selection is not re-evaluated for requests and batches")
 
 for token in (
+    '"X-Authorization"',
+    '"token "',
+    'u"source"_q, QJsonArray{ text }',
+    'u"trans_type"_q, u"auto2"_q + to',
+    'u"detect"_q, true',
+    'u"media"_q, u"text"_q',
+    'u"request_id"_q, QUuid::createUuid()',
     '"Authorization"',
     '"DeepL-Auth-Key "',
     '"X-Goog-Api-Key"',
@@ -108,6 +116,31 @@ for mapping in ("EN-US", "PT-PT", "ZH-HANS", "ZH-HANT"):
     require(mapping in cloud, f"DeepL target mapping is missing: {mapping}")
 require("code.section('-', 0, 0)" in cloud,
         "Yandex regional suffix is not stripped")
+for mapping in ('u"zh"_q', 'u"zh-Hant"_q', 'u"en"_q', 'u"ja"_q',
+                'u"ko"_q'):
+    require(mapping in cloud, f"Caiyun target mapping is missing: {mapping}")
+require("return ranges::contains(supported, base)" in cloud
+        and ": std::nullopt;" in cloud,
+        "unsupported Caiyun target language does not fail closed")
+require('value(u"target"_q).toArray()' in cloud
+        and "translated.join('\\n')" in cloud,
+        "Caiyun target array is not joined safely")
+require("Translation provided by Caiyun LingoCloud" in cloud,
+        "Caiyun consent attribution is missing")
+require("Translation provided by Caiyun LingoCloud" in settings_ui,
+        "Caiyun settings attribution is missing")
+require("Secrets::Slot::Caiyun" in credentials,
+        "Caiyun credential is not mapped to its vault slot")
+require(not re.search(r'"token [^" ]{8,}"', cloud),
+        "a concrete Caiyun token is embedded in the adapter")
+caiyun = cloud[
+    cloud.index("case Id::kCaiyunV1:"):
+    cloud.index("case Id::kDeeplFree:")
+]
+require("result.url.setQuery" not in caiyun,
+        "Caiyun credential or payload must not enter the URL")
+require(caiyun.count("credential.key") == 1,
+        "Caiyun token must be read only into its authorization header")
 
 microsoft = cloud[
     cloud.index("case Id::kMicrosoftV3:"):

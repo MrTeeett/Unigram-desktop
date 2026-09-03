@@ -28,6 +28,7 @@ using Provider = Contracts::TranslationProviderId;
 constexpr auto kProviders = std::array{
 	Provider::kUnknown,
 	Provider::kTelegram,
+	Provider::kCaiyunV1,
 	Provider::kDeeplFree,
 	Provider::kDeeplPro,
 	Provider::kGoogleCloudV2,
@@ -227,8 +228,9 @@ void AddTranslationContent(Builder &builder) {
 		.onClick = [=] {
 			ShowProviderChoice(controller);
 		},
-		.keywords = { u"telegram"_q, u"deepl"_q, u"google"_q,
-			u"yandex"_q, u"microsoft"_q, u"local"_q },
+		.keywords = { u"telegram"_q, u"caiyun"_q, u"lingocloud"_q,
+			u"deepl"_q, u"google"_q, u"yandex"_q, u"microsoft"_q,
+			u"local"_q },
 	});
 	auto credentialUpdates = rpl::merge(
 		Translation::SelectedProviderValue() | rpl::to_empty,
@@ -251,6 +253,18 @@ void AddTranslationContent(Builder &builder) {
 				Provider provider) {
 			return Contracts::PolicyForTranslationProvider(
 				provider).isCloud();
+		}),
+	});
+	builder.addButton({
+		.id = u"nx/translation/provider/caiyun-attribution"_q,
+		.title = rpl::single(
+			u"Translation provided by Caiyun LingoCloud"_q),
+		.st = &st::settingsOptionDisabled,
+		.keywords = { u"caiyun"_q, u"lingocloud"_q,
+			u"attribution"_q },
+		.shown = Translation::SelectedProviderValue() | rpl::map([](
+				Provider provider) {
+			return provider == Provider::kCaiyunV1;
 		}),
 	});
 	builder.addButton({

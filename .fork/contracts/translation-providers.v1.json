@@ -6,6 +6,24 @@
   "implicitFallbackPolicy": "forbidden",
   "providers": [
     {
+      "id": "caiyun_v1",
+      "symbol": "CAIYUN_V1",
+      "displayName": "Caiyun LingoCloud",
+      "kind": "cloud",
+      "transport": "https_post",
+      "availability": "adapter",
+      "credentialSlot": "caiyun",
+      "credentialLocation": "authorization_header",
+      "endpointClass": "configured_provider",
+      "fixedEndpoint": "https://api.interpreter.caiyunai.com/v1/translator",
+      "requestMethod": "POST",
+      "textLocation": "json_body",
+      "requiresExplicitConsent": true,
+      "requiresPreview": true,
+      "redirectPolicy": "forbidden",
+      "maxTextCharacters": 5000
+    },
+    {
       "id": "deepl_free",
       "symbol": "DEEPL_FREE",
       "displayName": "DeepL API Free",

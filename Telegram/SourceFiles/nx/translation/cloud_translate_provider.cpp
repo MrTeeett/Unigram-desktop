@@ -14,14 +14,17 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
+#include <QtCore/QStringList>
 #include <QtCore/QUrl>
 #include <QtCore/QUrlQuery>
+#include <QtCore/QUuid>
 #include <QtGui/QTextDocument>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
+#include <array>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -146,16 +149,48 @@ private:
 	return code.toUpper();
 }
 
-[[nodiscard]] QString ProviderTarget(
+[[nodiscard]] std::optional<QString> CaiyunTarget(QString code) {
+	code = code.toLower().replace('_', '-');
+	const auto simplified = std::array{
+		u"zh"_q,
+		u"zh-cn"_q,
+		u"zh-hans"_q,
+	};
+	if (ranges::contains(simplified, code)) {
+		return u"zh"_q;
+	}
+	const auto traditional = std::array{
+		u"zh-tw"_q,
+		u"zh-hk"_q,
+		u"zh-hant"_q,
+	};
+	if (ranges::contains(traditional, code)) {
+		return u"zh-Hant"_q;
+	}
+	const auto base = code.section('-', 0, 0);
+	const auto supported = std::array{
+		u"en"_q,
+		u"ja"_q,
+		u"ko"_q,
+	};
+	return ranges::contains(supported, base)
+		? std::make_optional(base)
+		: std::nullopt;
+}
+
+[[nodiscard]] std::optional<QString> ProviderTarget(
 		Contracts::TranslationProviderId provider,
 		QString code) {
 	code = code.toLower().replace('_', '-');
 	using Id = Contracts::TranslationProviderId;
-	return (provider == Id::kDeeplFree || provider == Id::kDeeplPro)
-		? DeepLTarget(code)
-		: (provider == Id::kYandexCloudV2)
-		? code.section('-', 0, 0)
-		: code;
+	if (provider == Id::kCaiyunV1) {
+		return CaiyunTarget(code);
+	} else if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
+		return DeepLTarget(code);
+	} else if (provider == Id::kYandexCloudV2) {
+		return code.section('-', 0, 0);
+	}
+	return code;
 }
 
 [[nodiscard]] std::optional<PreparedRequest> PrepareRequest(
@@ -175,6 +210,20 @@ private:
 	using Id = Contracts::TranslationProviderId;
 	auto body = QJsonDocument();
 	switch (provider) {
+	case Id::kCaiyunV1:
+		result.headers.push_back({
+			.name = "X-Authorization",
+			.value = HeaderValue(credential.key, "token "),
+		});
+		body = QJsonDocument(QJsonObject{
+			{ u"source"_q, QJsonArray{ text } },
+			{ u"trans_type"_q, u"auto2"_q + to },
+			{ u"detect"_q, true },
+			{ u"media"_q, u"text"_q },
+			{ u"request_id"_q, QUuid::createUuid().toString(
+				QUuid::WithoutBraces) },
+		});
+		break;
 	case Id::kDeeplFree:
 	case Id::kDeeplPro:
 		result.headers.push_back({
@@ -261,7 +310,19 @@ void ConsumeResponse(
 		const QByteArray &body) {
 	const auto parsed = QJsonDocument::fromJson(body);
 	using Id = Contracts::TranslationProviderId;
-	if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
+	if (provider == Id::kCaiyunV1) {
+		const auto target = parsed.object().value(u"target"_q).toArray();
+		auto translated = QStringList();
+		translated.reserve(target.size());
+		for (const auto &value : target) {
+			if (!value.isString()) {
+				return std::nullopt;
+			}
+			translated.push_back(value.toString());
+		}
+		const auto text = translated.join('\n');
+		return text.isEmpty() ? std::nullopt : std::make_optional(text);
+	} else if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
 		const auto list = parsed.object().value(u"translations"_q).toArray();
 		const auto text = list.isEmpty()
 			? QString()
@@ -303,12 +364,17 @@ void ConsumeResponse(
 		const Contracts::TranslationProviderPolicy &policy,
 		int characters) {
 	const auto endpoint = QUrl(FromUtf8(policy.fixedEndpoint));
-	return u"Provider: %1\nHost: %2\nText: %3 characters\n\n"
+	auto result = u"Provider: %1\nHost: %2\nText: %3 characters\n\n"
 		u"The message text will be sent only after you confirm. "
 		u"NX will not switch to another provider if this request fails."_q
 		.arg(FromUtf8(policy.displayName))
 		.arg(endpoint.host())
 		.arg(characters);
+	if (policy.provider == Contracts::TranslationProviderId::kCaiyunV1) {
+		result.append(
+			u"\n\nTranslation provided by Caiyun LingoCloud"_q);
+	}
+	return result;
 }
 
 CloudTranslateProvider::CloudTranslateProvider(
@@ -414,7 +480,7 @@ void CloudTranslateProvider::performRequest(
 	const auto providerPolicy = Contracts::PolicyForTranslationProvider(
 		_provider);
 	const auto target = ProviderTarget(_provider, to.twoLetterCode());
-	if (!IsValidLanguageCode(target)) {
+	if (!target || !IsValidLanguageCode(*target)) {
 		done(Failure());
 		return;
 	}
@@ -423,7 +489,7 @@ void CloudTranslateProvider::performRequest(
 		providerPolicy,
 		*credential,
 		request.text.text,
-		target);
+		*target);
 	if (!prepared) {
 		done(Failure());
 		return;
