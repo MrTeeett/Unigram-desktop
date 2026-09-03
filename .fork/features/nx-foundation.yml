@@ -9,7 +9,9 @@ platforms:
 owners:
   - desktop-foundation
 owned_paths:
+  - .fork/contracts/translation-providers.v1.json
   - .fork/contracts.lock.json
+  - .fork/schemas/translation-provider-catalog.schema.json
   - .fork/tests/check_contract_lock.py
   - Telegram/SourceFiles/nx/capability.cpp
   - Telegram/SourceFiles/nx/capability.h
@@ -20,13 +22,14 @@ owned_paths:
   - Telegram/SourceFiles/nx/contracts/nx_network_policy.h
   - Telegram/SourceFiles/nx/contracts/nx_network_purpose.h
   - Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h
+  - Telegram/SourceFiles/nx/contracts/nx_translation_provider.h
   - Telegram/cmake/nx.cmake
 hooks:
   - nx-foundation-cmake
 external_endpoints: []
 dependencies:
   - repository: nx-shared
-    commit: fa84aa459482c4c4651551c33c07d37c0a2abe5d
+    commit: bd907450ba643a892e49e3f77b70a1a043a3a47d
 acceptance_tests:
   - id: shared-contract-lock
     kind: static

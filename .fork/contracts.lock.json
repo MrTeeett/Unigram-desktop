@@ -2,9 +2,19 @@
   "schemaVersion": 1,
   "source": {
     "repository": "nx-shared",
-    "commit": "fa84aa459482c4c4651551c33c07d37c0a2abe5d"
+    "commit": "bd907450ba643a892e49e3f77b70a1a043a3a47d"
   },
   "files": [
+    {
+      "path": ".fork/contracts/translation-providers.v1.json",
+      "sourcePath": "catalogs/translation-providers.v1.json",
+      "sha256": "1d8ceb30c3a885582c035487b2d3be56a5d9836846b225857333802cacfabc55"
+    },
+    {
+      "path": ".fork/schemas/translation-provider-catalog.schema.json",
+      "sourcePath": "schemas/translation-provider-catalog.schema.json",
+      "sha256": "8a9166c1c26f6521b6349141976468871bac36b5ae5ff98f1ef2f795d9a1877c"
+    },
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_capability_id.h",
       "sourcePath": "generated/desktop/nx_capability_id.h",
@@ -39,6 +49,11 @@
       "path": "Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h",
       "sourcePath": "generated/desktop/nx_telemetry_category.h",
       "sha256": "a90d9e56db3d8b8d8a4be94f3247c20ea65b4b3fd37bfd7516fcc79276d4bbf4"
+    },
+    {
+      "path": "Telegram/SourceFiles/nx/contracts/nx_translation_provider.h",
+      "sourcePath": "generated/desktop/nx_translation_provider.h",
+      "sha256": "4095ea4d473b15d615b1de8c7153b6d016def2ef76af52ec04d5c1179b76a844"
     }
   ]
 }
