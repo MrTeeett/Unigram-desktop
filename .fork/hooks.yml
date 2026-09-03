@@ -60,3 +60,15 @@ hooks:
       max_added_lines: 4
     acceptance:
       - connection-ledger-static-regression
+  - id: nx-translation-provider-factory
+    path: Telegram/SourceFiles/lang/translate_provider.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Route every translation request through the explicit NX provider registry.
+    anchor: Nx::Translation::CreateProvider(session)
+    budget:
+      max_hunks: 3
+      max_added_lines: 30
+    acceptance:
+      - translation-static-regression

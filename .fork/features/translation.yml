@@ -1,0 +1,58 @@
+schema_version: 1
+id: translation
+title: Explicit privacy-safe translation providers
+catalog_ids:
+  - F-AI-001
+  - F-AI-002
+platforms:
+  - desktop
+owners:
+  - desktop-translation
+owned_paths:
+  - .fork/tests/check_translation.py
+  - Telegram/SourceFiles/nx/settings/translation_settings_box.cpp
+  - Telegram/SourceFiles/nx/settings/translation_settings_box.h
+  - Telegram/SourceFiles/nx/translation/cloud_translate_provider.cpp
+  - Telegram/SourceFiles/nx/translation/cloud_translate_provider.h
+  - Telegram/SourceFiles/nx/translation/translation_credentials.cpp
+  - Telegram/SourceFiles/nx/translation/translation_credentials.h
+  - Telegram/SourceFiles/nx/translation/translation_provider.cpp
+  - Telegram/SourceFiles/nx/translation/translation_provider.h
+  - Telegram/SourceFiles/nx/translation/translation_settings.cpp
+  - Telegram/SourceFiles/nx/translation/translation_settings.h
+integration_paths:
+  - Telegram/SourceFiles/nx/network_gateway.cpp
+  - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/cmake/nx.cmake
+hooks:
+  - nx-translation-provider-factory
+external_endpoints:
+  - https://api-free.deepl.com/v2/translate
+  - https://api.deepl.com/v2/translate
+  - https://translation.googleapis.com/language/translate/v2
+  - https://translate.api.cloud.yandex.net/translate/v2/translate
+  - https://api.cognitive.microsofttranslator.com/translate
+dependencies:
+  - nx-foundation
+  - network-policy
+  - connection-ledger
+  - secret-store
+acceptance_tests:
+  - id: translation-static-regression
+    kind: static
+    command: python3 .fork/tests/check_translation.py
+  - id: cloud-consent-preview
+    kind: unit
+    requirement: Every manual cloud request shows its selected provider, fixed host and character count before the policy attempt and POST.
+  - id: cloud-batch-fail-closed
+    kind: unit
+    requirement: Automatic cloud translation returns errors without consent dialogs, vault reads or network attempts.
+  - id: no-provider-fallback
+    kind: unit
+    requirement: Unknown, unavailable, missing-credential and failed providers never switch to Telegram or another cloud provider.
+  - id: live-provider-selection
+    kind: unit
+    requirement: Long-lived translation views resolve the selected provider for every manual request and automatic batch instead of retaining a stale backend.
+  - id: translation-localization-debt
+    kind: unit
+    requirement: Fork-owned English translation settings and consent strings must move to generated localization keys before a public release.

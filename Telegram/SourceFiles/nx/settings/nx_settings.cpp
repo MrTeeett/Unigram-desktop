@@ -2,6 +2,7 @@
 
 #include "nx/connection_ledger.h"
 #include "nx/privacy_policy.h"
+#include "nx/settings/translation_settings_box.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/wrap/vertical_layout.h"
@@ -145,6 +146,7 @@ const ::Settings::SectionBuildMethod kRootSection = [](
 		.showOther = std::move(showOther),
 	});
 	BuildPrivacyContent(builder);
+	AddTranslationContent(builder);
 };
 
 Root::Root(

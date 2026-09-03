@@ -7,8 +7,21 @@ PRIVATE
     nx/contracts/nx_network_policy.h
     nx/contracts/nx_network_purpose.h
     nx/contracts/nx_telemetry_category.h
+    nx/contracts/nx_translation_provider.h
     nx/settings/nx_settings.cpp
     nx/settings/nx_settings.h
+    nx/settings/translation_settings_box.cpp
+    nx/settings/translation_settings_box.h
+    nx/secrets/secret_store.cpp
+    nx/secrets/secret_store.h
+    nx/translation/cloud_translate_provider.cpp
+    nx/translation/cloud_translate_provider.h
+    nx/translation/translation_credentials.cpp
+    nx/translation/translation_credentials.h
+    nx/translation/translation_provider.cpp
+    nx/translation/translation_provider.h
+    nx/translation/translation_settings.cpp
+    nx/translation/translation_settings.h
     nx/capability.cpp
     nx/capability.h
     nx/connection_ledger.cpp
@@ -18,3 +31,21 @@ PRIVATE
     nx/privacy_policy.cpp
     nx/privacy_policy.h
 )
+
+if (WIN32)
+    nice_target_sources(Telegram ${src_loc}
+    PRIVATE
+        nx/secrets/secret_store_win.cpp
+    )
+    target_link_libraries(Telegram PRIVATE advapi32)
+elseif (APPLE)
+    nice_target_sources(Telegram ${src_loc}
+    PRIVATE
+        nx/secrets/secret_store_mac.mm
+    )
+else()
+    nice_target_sources(Telegram ${src_loc}
+    PRIVATE
+        nx/secrets/secret_store_linux.cpp
+    )
+endif()

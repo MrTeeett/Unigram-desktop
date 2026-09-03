@@ -20,6 +20,7 @@ dependencies:
   - nx-foundation
   - optional-telemetry
   - connection-ledger
+  - translation
 acceptance_tests:
   - id: nx-settings-static-regression
     kind: static
