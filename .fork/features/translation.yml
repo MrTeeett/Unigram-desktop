@@ -45,18 +45,27 @@ acceptance_tests:
   - id: cloud-consent-preview
     kind: unit
     requirement: Every manual cloud request shows its selected provider, fixed host and character count before the policy attempt and POST.
-  - id: cloud-batch-fail-closed
+  - id: automatic-batch-fixed-telegram
     kind: unit
-    requirement: Automatic cloud translation returns errors without consent dialogs, vault reads or network attempts.
+    requirement: Automatic batch translation always uses the Telegram backend and never invokes the selected manual cloud adapter, its consent UI or its vault slot.
   - id: no-provider-fallback
     kind: unit
-    requirement: Unknown, unavailable, missing-credential and failed providers never switch to Telegram or another cloud provider.
+    requirement: Unknown, unavailable, missing-credential and failed manual providers never switch to Telegram or another cloud provider; the fixed automatic Telegram policy is a separate call path.
   - id: live-provider-selection
     kind: unit
-    requirement: Long-lived translation views resolve the selected provider for every manual request and automatic batch instead of retaining a stale backend.
+    requirement: Long-lived translation views resolve the selected provider for every manual request instead of retaining a stale backend.
+  - id: cloud-consent-generation
+    kind: unit
+    requirement: Starting a newer manual cloud request completes and closes the older pending consent once, and stale confirm callbacks cannot send a request.
+  - id: cloud-system-proxy-pinning
+    kind: unit
+    requirement: System proxy mode resolves the prepared HTTPS URL once, pins only the first supported HTTP, SOCKS5 or direct route, and fails closed for empty or unsupported results.
   - id: caiyun-attribution
     kind: unit
-    requirement: Caiyun settings and every Caiyun manual consent preview display `Translation provided by Caiyun LingoCloud`.
+    requirement: Caiyun settings and every Caiyun manual consent preview display the bilingual attribution Translation provided by Caiyun LingoCloud · 数据来自-彩云小译.
+  - id: cloud-language-aliases
+    kind: unit
+    requirement: Provider-specific target aliases cover DeepL English, Portuguese, Chinese and Norwegian variants plus Google, Yandex and Microsoft Norwegian aliases.
   - id: translation-localization-debt
     kind: unit
     requirement: Fork-owned English translation settings and consent strings must move to generated localization keys before a public release.

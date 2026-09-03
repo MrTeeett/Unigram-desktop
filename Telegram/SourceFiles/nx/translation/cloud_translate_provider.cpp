@@ -21,6 +21,8 @@
 #include <QtGui/QTextDocument>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkProxy>
+#include <QtNetwork/QNetworkProxyFactory>
+#include <QtNetwork/QNetworkProxyQuery>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
@@ -55,6 +57,7 @@ struct PendingConsent {
 	Ui::TranslateProviderRequest request;
 	LanguageId to;
 	Fn<void(Ui::TranslateProviderResult)> done;
+	uint64 generation = 0;
 	bool finished = false;
 };
 
@@ -82,11 +85,20 @@ private:
 		Ui::TranslateProviderRequest request,
 		LanguageId to,
 		Fn<void(Ui::TranslateProviderResult)> done);
-	[[nodiscard]] std::optional<std::string_view> applyNetworkRoute();
+	[[nodiscard]] bool consumePendingConsent(
+		const std::shared_ptr<PendingConsent> &state);
+	void cancelPendingConsent(bool notifyFailure);
+	[[nodiscard]] std::optional<std::string_view> applyNetworkRoute(
+		const QUrl &url);
+	[[nodiscard]] std::optional<std::string_view> applyExactProxy(
+		const QNetworkProxy &proxy);
 	void cancelActiveRequests();
 
 	const Contracts::TranslationProviderId _provider;
 	QNetworkAccessManager _network;
+	std::shared_ptr<PendingConsent> _pendingConsent;
+	base::weak_qptr<Ui::GenericBox> _pendingConsentBox;
+	uint64 _consentGeneration = 0;
 
 };
 
@@ -131,22 +143,25 @@ private:
 
 [[nodiscard]] QString DeepLTarget(QString code) {
 	code = code.toLower().replace('_', '-');
-	if (code == u"en"_q || code == u"en-us"_q) {
-		return u"EN-US"_q;
-	} else if (code == u"en-gb"_q) {
-		return u"EN-GB"_q;
-	} else if (code == u"pt"_q || code == u"pt-pt"_q) {
-		return u"PT-PT"_q;
-	} else if (code == u"pt-br"_q) {
-		return u"PT-BR"_q;
-	} else if (code == u"zh-tw"_q || code == u"zh-hant"_q) {
-		return u"ZH-HANT"_q;
+	const auto base = code.section('-', 0, 0);
+	if (base == u"en"_q) {
+		return (code == u"en-gb"_q) ? u"EN-GB"_q : u"EN-US"_q;
+	} else if (base == u"pt"_q) {
+		return (code == u"pt-br"_q) ? u"PT-BR"_q : u"PT-PT"_q;
 	} else if (code == u"zh"_q
 		|| code == u"zh-cn"_q
+		|| code == u"zh-sg"_q
 		|| code == u"zh-hans"_q) {
 		return u"ZH-HANS"_q;
+	} else if (code == u"zh-tw"_q
+		|| code == u"zh-hk"_q
+		|| code == u"zh-mo"_q
+		|| code == u"zh-hant"_q) {
+		return u"ZH-HANT"_q;
+	} else if (base == u"no"_q || base == u"nb"_q) {
+		return u"NB"_q;
 	}
-	return code.toUpper();
+	return base.toUpper();
 }
 
 [[nodiscard]] std::optional<QString> CaiyunTarget(QString code) {
@@ -187,8 +202,14 @@ private:
 		return CaiyunTarget(code);
 	} else if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
 		return DeepLTarget(code);
+	} else if (provider == Id::kGoogleCloudV2) {
+		return (code.section('-', 0, 0) == u"nb"_q) ? u"no"_q : code;
 	} else if (provider == Id::kYandexCloudV2) {
-		return code.section('-', 0, 0);
+		const auto base = code.section('-', 0, 0);
+		return (base == u"nb"_q) ? u"no"_q : base;
+	} else if (provider == Id::kMicrosoftV3
+		&& code.section('-', 0, 0) == u"no"_q) {
+		return u"nb"_q;
 	}
 	return code;
 }
@@ -372,7 +393,8 @@ void ConsumeResponse(
 		.arg(characters);
 	if (policy.provider == Contracts::TranslationProviderId::kCaiyunV1) {
 		result.append(
-			u"\n\nTranslation provided by Caiyun LingoCloud"_q);
+			u"\n\nTranslation provided by Caiyun LingoCloud · "
+			u"数据来自-彩云小译"_q);
 	}
 	return result;
 }
@@ -383,6 +405,8 @@ CloudTranslateProvider::CloudTranslateProvider(
 }
 
 CloudTranslateProvider::~CloudTranslateProvider() {
+	++_consentGeneration;
+	cancelPendingConsent(false);
 	const auto replies = _network.findChildren<QNetworkReply*>();
 	for (const auto reply : replies) {
 		QObject::disconnect(reply, nullptr, this, nullptr);
@@ -398,7 +422,22 @@ void CloudTranslateProvider::request(
 		Ui::TranslateProviderRequest request,
 		LanguageId to,
 		Fn<void(Ui::TranslateProviderResult)> done) {
+	const auto generation = ++_consentGeneration;
+	const auto weak = QPointer<CloudTranslateProvider>(this);
 	cancelActiveRequests();
+	if (!weak) {
+		return;
+	} else if (weak->_consentGeneration != generation) {
+		done(Failure());
+		return;
+	}
+	cancelPendingConsent(true);
+	if (!weak) {
+		return;
+	} else if (weak->_consentGeneration != generation) {
+		done(Failure());
+		return;
+	}
 	const auto policy = Contracts::PolicyForTranslationProvider(_provider);
 	const auto textSize = request.text.text.size();
 	if (!policy.isCloud()
@@ -412,31 +451,37 @@ void CloudTranslateProvider::request(
 		.request = std::move(request),
 		.to = to,
 		.done = std::move(done),
+		.generation = generation,
 	});
-	const auto weak = QPointer<CloudTranslateProvider>(this);
-	Ui::show(
+	_pendingConsent = state;
+	_pendingConsentBox = Ui::show(
 		Ui::MakeConfirmBox({
 			.text = PreviewText(policy, textSize),
-			.confirmed = [=] {
-				if (state->finished) {
+			.confirmed = [=](Fn<void()> close) {
+				if (!weak || !weak->consumePendingConsent(state)) {
 					return;
 				}
-				state->finished = true;
-				if (weak) {
+				auto pendingRequest = std::move(state->request);
+				const auto pendingTo = state->to;
+				auto pendingDone = std::move(state->done);
+				close();
+				if (weak
+					&& weak->_consentGeneration == state->generation) {
 					weak->performRequest(
-						std::move(state->request),
-						state->to,
-						std::move(state->done));
+						std::move(pendingRequest),
+						pendingTo,
+						std::move(pendingDone));
+				} else {
+					pendingDone(Failure());
 				}
 			},
-			.cancelled = [=] {
-				if (state->finished) {
+			.cancelled = [=](Fn<void()> close) {
+				if (!weak || !weak->consumePendingConsent(state)) {
 					return;
 				}
-				state->finished = true;
-				if (weak) {
-					state->done(Failure());
-				}
+				auto pendingDone = std::move(state->done);
+				close();
+				pendingDone(Failure());
 			},
 			.confirmText = u"Send for translation"_q,
 		}),
@@ -494,7 +539,7 @@ void CloudTranslateProvider::performRequest(
 		done(Failure());
 		return;
 	}
-	const auto route = applyNetworkRoute();
+	const auto route = applyNetworkRoute(prepared->url);
 	if (!route) {
 		done(Failure());
 		return;
@@ -547,20 +592,75 @@ void CloudTranslateProvider::performRequest(
 	});
 }
 
-auto CloudTranslateProvider::applyNetworkRoute()
+bool CloudTranslateProvider::consumePendingConsent(
+		const std::shared_ptr<PendingConsent> &state) {
+	if (!_pendingConsent
+		|| _pendingConsent != state
+		|| state->finished
+		|| state->generation != _consentGeneration) {
+		return false;
+	}
+	state->finished = true;
+	_pendingConsent.reset();
+	_pendingConsentBox.reset();
+	return true;
+}
+
+void CloudTranslateProvider::cancelPendingConsent(bool notifyFailure) {
+	const auto state = base::take(_pendingConsent);
+	if (!state) {
+		return;
+	}
+	state->finished = true;
+	const auto box = _pendingConsentBox;
+	_pendingConsentBox.reset();
+	if (box) {
+		box->closeBox();
+	}
+	if (notifyFailure) {
+		auto done = std::move(state->done);
+		done(Failure());
+	}
+}
+
+auto CloudTranslateProvider::applyNetworkRoute(const QUrl &url)
 -> std::optional<std::string_view> {
 	const auto &settings = Core::App().settings().proxy();
-	if (!settings.isEnabled()) {
-		_network.setProxy(QNetworkProxy::NoProxy);
-		return "direct";
+	if (settings.isDisabled()) {
+		return applyExactProxy(QNetworkProxy::NoProxy);
+	} else if (settings.isSystem()) {
+		const auto proxies = QNetworkProxyFactory::systemProxyForQuery(
+			QNetworkProxyQuery(url));
+		return proxies.isEmpty()
+			? std::nullopt
+			: applyExactProxy(proxies.front());
+	} else if (!settings.isEnabled()) {
+		return std::nullopt;
 	}
 	const auto selected = settings.selected();
 	using Type = MTP::ProxyData::Type;
 	if (selected.type != Type::Socks5 && selected.type != Type::Http) {
 		return std::nullopt;
 	}
-	_network.setProxy(MTP::ToNetworkProxy(selected));
-	return "proxy";
+	return applyExactProxy(MTP::ToNetworkProxy(selected));
+}
+
+auto CloudTranslateProvider::applyExactProxy(const QNetworkProxy &proxy)
+-> std::optional<std::string_view> {
+	switch (proxy.type()) {
+	case QNetworkProxy::Socks5Proxy:
+	case QNetworkProxy::HttpProxy:
+		_network.setProxy(proxy);
+		return "proxy";
+	case QNetworkProxy::NoProxy:
+		_network.setProxy(proxy);
+		return "direct";
+	case QNetworkProxy::DefaultProxy:
+	case QNetworkProxy::HttpCachingProxy:
+	case QNetworkProxy::FtpCachingProxy:
+		return std::nullopt;
+	}
+	return std::nullopt;
 }
 
 void CloudTranslateProvider::cancelActiveRequests() {

@@ -29,6 +29,7 @@ settings_ui = read(
     "Telegram/SourceFiles/nx/settings/translation_settings_box.cpp"
 )
 cmake = read("Telegram/cmake/nx.cmake")
+manifest = read(".fork/features/translation.yml")
 
 providers = {item["id"]: item for item in catalog["providers"]}
 expected = {
@@ -66,8 +67,16 @@ require("std::make_unique<UnavailableProvider>()" in provider,
         "unknown/local provider does not fail closed")
 require("std::make_unique<RegistryProvider>(session)" in provider,
         "provider factory does not return the runtime registry")
-require(provider.count("backend(SelectedProvider())") == 2,
-        "provider selection is not re-evaluated for requests and batches")
+require(provider.count("backend(SelectedProvider())") == 1,
+        "manual provider selection is not re-evaluated per request")
+registry_batch = provider[
+    provider.index("void RegistryProvider::requestBatch("):
+    provider.index("not_null<Ui::TranslateProvider*> RegistryProvider::backend(")
+]
+require("backend(Provider::kTelegram)->requestBatch(" in registry_batch,
+        "automatic batch translation is not fixed to Telegram")
+require("SelectedProvider()" not in registry_batch,
+        "automatic batch translation still dispatches to the manual provider")
 
 for token in (
     '"X-Authorization"',
@@ -111,11 +120,52 @@ require(
     "response bytes are appended before the cumulative cap check",
 )
 
-require("DeepLTarget" in cloud, "DeepL target mapping is missing")
-for mapping in ("EN-US", "PT-PT", "ZH-HANS", "ZH-HANT"):
-    require(mapping in cloud, f"DeepL target mapping is missing: {mapping}")
+deepl_target = cloud[
+    cloud.index("[[nodiscard]] QString DeepLTarget("):
+    cloud.index("[[nodiscard]] std::optional<QString> CaiyunTarget(")
+]
+for token in (
+    'const auto base = code.section(\'-\', 0, 0);',
+    'base == u"en"_q',
+    'code == u"en-gb"_q',
+    'u"EN-GB"_q : u"EN-US"_q',
+    'base == u"pt"_q',
+    'code == u"pt-br"_q',
+    'u"PT-BR"_q : u"PT-PT"_q',
+    'code == u"zh-cn"_q',
+    'code == u"zh-sg"_q',
+    'code == u"zh-hans"_q',
+    'code == u"zh-tw"_q',
+    'code == u"zh-hk"_q',
+    'code == u"zh-mo"_q',
+    'code == u"zh-hant"_q',
+    'return u"ZH-HANS"_q;',
+    'return u"ZH-HANT"_q;',
+    'base == u"no"_q',
+    'base == u"nb"_q',
+    'return u"NB"_q;',
+    "return base.toUpper();",
+):
+    require(token in deepl_target,
+            f"DeepL target mapping invariant is missing: {token}")
+require("return code.toUpper();" not in deepl_target,
+        "DeepL regional fallback does not strip the regional suffix")
 require("code.section('-', 0, 0)" in cloud,
         "Yandex regional suffix is not stripped")
+provider_target = cloud[
+    cloud.index("[[nodiscard]] std::optional<QString> ProviderTarget("):
+    cloud.index("[[nodiscard]] std::optional<PreparedRequest> PrepareRequest(")
+]
+for token in (
+    "Id::kGoogleCloudV2",
+    "Id::kYandexCloudV2",
+    "Id::kMicrosoftV3",
+    '== u"nb"_q) ? u"no"_q',
+    '== u"no"_q',
+    'return u"nb"_q;',
+):
+    require(token in provider_target,
+            f"provider target alias is missing: {token}")
 for mapping in ('u"zh"_q', 'u"zh-Hant"_q', 'u"en"_q', 'u"ja"_q',
                 'u"ko"_q'):
     require(mapping in cloud, f"Caiyun target mapping is missing: {mapping}")
@@ -125,10 +175,18 @@ require("return ranges::contains(supported, base)" in cloud
 require('value(u"target"_q).toArray()' in cloud
         and "translated.join('\\n')" in cloud,
         "Caiyun target array is not joined safely")
-require("Translation provided by Caiyun LingoCloud" in cloud,
+attribution = "Translation provided by Caiyun LingoCloud"
+chinese_attribution = "数据来自-彩云小译"
+require(attribution in cloud,
         "Caiyun consent attribution is missing")
-require("Translation provided by Caiyun LingoCloud" in settings_ui,
+require(chinese_attribution in cloud,
+        "required Caiyun Chinese consent attribution is missing")
+require(attribution in settings_ui,
         "Caiyun settings attribution is missing")
+require(chinese_attribution in settings_ui,
+        "required Caiyun Chinese settings attribution is missing")
+require(chinese_attribution in manifest,
+        "Caiyun bilingual attribution is missing from the manifest")
 require("Secrets::Slot::Caiyun" in credentials,
         "Caiyun credential is not mapped to its vault slot")
 require(not re.search(r'"token [^" ]{8,}"', cloud),
@@ -168,14 +226,129 @@ require(consent < attempt < post, "consent, policy and POST ordering is unsafe")
 batch = cloud[cloud.index("CloudTranslateProvider::requestBatch"):
               cloud.index("CloudTranslateProvider::performRequest")]
 for forbidden in ("Secrets::Read", "_network.post", "MakeConfirmBox"):
-    require(forbidden not in batch, f"cloud batch is not fail closed: {forbidden}")
+    require(forbidden not in batch,
+            f"defensive cloud batch path performs side effects: {forbidden}")
 
-require("_network.setProxy(MTP::ToNetworkProxy(selected))" in cloud,
-        "ledger proxy route is not backed by the HTTP manager proxy")
-require('_network.setProxy(QNetworkProxy::NoProxy)' in cloud,
-        "direct route is not made explicit")
-require("selected.type != Type::Socks5" in cloud,
-        "unsupported Telegram/Web proxies are not rejected")
+require("applyNetworkRoute(prepared->url)" in cloud,
+        "route resolution does not use the prepared request URL")
+route = cloud[
+    cloud.index("auto CloudTranslateProvider::applyNetworkRoute("):
+    cloud.index("auto CloudTranslateProvider::applyExactProxy(")
+]
+for token in (
+    "settings.isDisabled()",
+    "settings.isSystem()",
+    "settings.isEnabled()",
+    "QNetworkProxyFactory::systemProxyForQuery(",
+    "QNetworkProxyQuery(url)",
+    "proxies.isEmpty()",
+    "proxies.front()",
+    "selected.type != Type::Socks5",
+    "selected.type != Type::Http",
+    "applyExactProxy(MTP::ToNetworkProxy(selected))",
+):
+    require(token in route, f"network route invariant is missing: {token}")
+require(route.index("settings.isDisabled()")
+        < route.index("settings.isSystem()")
+        < route.index("settings.isEnabled()"),
+        "disabled, system and custom proxy modes are not distinct")
+require("QNetworkProxyFactory::proxyForQuery(" not in route,
+        "system mode may inherit an unpinned application proxy")
+system_route = route[
+    route.index("} else if (settings.isSystem()) {"):
+    route.index("} else if (!settings.isEnabled()) {")
+]
+require(re.search(
+    r"return proxies\.isEmpty\(\)\s*"
+    r"\?\s*std::nullopt\s*"
+    r":\s*applyExactProxy\(proxies\.front\(\)\);",
+    system_route,
+), "system proxy mode does not fail closed or pin only its first route")
+exact_proxy = cloud[
+    cloud.index("auto CloudTranslateProvider::applyExactProxy("):
+    cloud.index("void CloudTranslateProvider::cancelActiveRequests(")
+]
+for token in (
+    "QNetworkProxy::Socks5Proxy",
+    "QNetworkProxy::HttpProxy",
+    "QNetworkProxy::NoProxy",
+    "QNetworkProxy::DefaultProxy",
+    "QNetworkProxy::HttpCachingProxy",
+    "QNetworkProxy::FtpCachingProxy",
+):
+    require(token in exact_proxy,
+            f"exact proxy classification is missing: {token}")
+unsupported_proxy = exact_proxy[
+    exact_proxy.index("case QNetworkProxy::DefaultProxy:"):
+    exact_proxy.rindex("return std::nullopt;")
+]
+require("_network.setProxy" not in unsupported_proxy,
+        "unsupported system proxy silently changes to another route")
+require(exact_proxy.count("_network.setProxy(proxy);") == 2,
+        "HTTP/SOCKS and direct routes are not pinned exactly")
+require('return "proxy";' in exact_proxy
+        and 'return "direct";' in exact_proxy,
+        "ledger route is not derived from the pinned HTTP route")
+
+request = cloud[
+    cloud.index("void CloudTranslateProvider::request("):
+    cloud.index("void CloudTranslateProvider::requestBatch(")
+]
+for token in (
+    "const auto generation = ++_consentGeneration;",
+    "cancelPendingConsent(true);",
+    "weak->_consentGeneration != generation",
+    ".generation = generation",
+    "_pendingConsent = state;",
+    "_pendingConsentBox = Ui::show(",
+    "consumePendingConsent(state)",
+):
+    require(token in request,
+            f"pending consent generation invariant is missing: {token}")
+require(request.count("weak->_consentGeneration != generation") == 2,
+        "reentrant cancellation can overwrite a newer consent request")
+require("weak->_consentGeneration == state->generation" in request,
+        "confirm close can dispatch a request from a stale generation")
+confirm = request[
+    request.index(".confirmed ="):
+    request.index(".cancelled =")
+]
+require(confirm.index("consumePendingConsent(state)")
+        < confirm.index("close();")
+        < confirm.index("weak->_consentGeneration == state->generation")
+        < confirm.index("weak->performRequest("),
+        "stale consent can reach the cloud request")
+consume_consent = cloud[
+    cloud.index("bool CloudTranslateProvider::consumePendingConsent("):
+    cloud.index("void CloudTranslateProvider::cancelPendingConsent(")
+]
+for token in (
+    "_pendingConsent != state",
+    "state->finished",
+    "state->generation != _consentGeneration",
+    "_pendingConsent.reset();",
+    "_pendingConsentBox.reset();",
+):
+    require(token in consume_consent,
+            f"pending consent guard is missing: {token}")
+cancel_consent = cloud[
+    cloud.index("void CloudTranslateProvider::cancelPendingConsent("):
+    cloud.index("auto CloudTranslateProvider::applyNetworkRoute(")
+]
+for token in (
+    "base::take(_pendingConsent)",
+    "state->finished = true;",
+    "box->closeBox();",
+    "done(Failure());",
+):
+    require(token in cancel_consent,
+            f"pending consent cancellation is incomplete: {token}")
+require(cancel_consent.index("state->finished = true;")
+        < cancel_consent.index("box->closeBox();")
+        < cancel_consent.index("done(Failure());"),
+        "old consent is not made inert before it is closed and completed")
+require("cancelPendingConsent(false);" in cloud,
+        "provider destruction does not invalidate pending consent")
 require("reply->abort();" in cloud,
         "active cloud requests are not cancelled")
 require("SelectedProvider() != _provider" in cloud,
@@ -197,6 +370,11 @@ require("feasibility-gated" in settings_ui,
 require("Unavailable saved provider" in settings_ui,
         "unknown saved provider is visually hidden")
 require("NXC1" not in credentials, "credential magic must remain binary")
+require("Automatic translation " in settings_ui
+        and "always uses Telegram" in settings_ui,
+        "settings do not disclose the fixed automatic Telegram policy")
+require("automatic-batch-fixed-telegram" in manifest,
+        "manifest does not define the fixed automatic Telegram policy")
 
 for path in (
     "nx/translation/cloud_translate_provider.cpp",

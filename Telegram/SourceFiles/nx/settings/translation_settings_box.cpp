@@ -258,7 +258,8 @@ void AddTranslationContent(Builder &builder) {
 	builder.addButton({
 		.id = u"nx/translation/provider/caiyun-attribution"_q,
 		.title = rpl::single(
-			u"Translation provided by Caiyun LingoCloud"_q),
+			u"Translation provided by Caiyun LingoCloud · "
+			u"数据来自-彩云小译"_q),
 		.st = &st::settingsOptionDisabled,
 		.keywords = { u"caiyun"_q, u"lingocloud"_q,
 			u"attribution"_q },
@@ -278,8 +279,9 @@ void AddTranslationContent(Builder &builder) {
 	builder.addSkip();
 	builder.addDividerText(rpl::single(
 		u"Cloud translation is manual only. Before every request NX shows "
-		u"the provider, fixed host and character count. Automatic cloud "
-		u"translation and implicit provider fallback are blocked."_q));
+		u"the provider, fixed host and character count. Automatic translation "
+		u"always uses Telegram, independently of the manual provider. Provider "
+		u"failures never trigger fallback."_q));
 }
 
 } // namespace Nx::Settings

@@ -94,7 +94,7 @@ void RegistryProvider::requestBatch(
 		const LanguageId &to,
 		Fn<void(int, Ui::TranslateProviderResult)> doneOne,
 		Fn<void()> doneAll) {
-	backend(SelectedProvider())->requestBatch(
+	backend(Provider::kTelegram)->requestBatch(
 		std::move(requests),
 		to,
 		std::move(doneOne),
