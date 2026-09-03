@@ -21,6 +21,10 @@ namespace Ui {
 [[nodiscard]] std::unique_ptr<TranslateProvider> CreateTranslateProvider(
 	not_null<Main::Session*> session);
 
+[[nodiscard]] auto CreateAutomaticTranslateProvider(
+	not_null<Main::Session*> session)
+-> std::unique_ptr<TranslateProvider>;
+
 [[nodiscard]] TranslateProviderRequest PrepareTranslateProviderRequest(
 	not_null<TranslateProvider*> provider,
 	not_null<PeerData*> peer,

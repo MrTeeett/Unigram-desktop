@@ -65,10 +65,34 @@ hooks:
     features:
       - translation
     owner: desktop-translation
-    purpose: Route every translation request through the explicit NX provider registry.
+    purpose: Route manual translation through NX and automatic translation through Telegram.
     anchor: Nx::Translation::CreateProvider(session)
     budget:
       max_hunks: 3
       max_added_lines: 30
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-provider-header
+    path: Telegram/SourceFiles/lang/translate_provider.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Expose the fixed automatic Telegram provider factory.
+    anchor: CreateAutomaticTranslateProvider
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-automatic-tracker
+    path: Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Keep automatic message-id, rich-message and batch semantics on Telegram.
+    anchor: Ui::CreateAutomaticTranslateProvider
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
     acceptance:
       - translation-static-regression

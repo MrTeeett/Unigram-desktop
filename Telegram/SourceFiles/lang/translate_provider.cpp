@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "history/history_item.h"
+#include "lang/translate_mtproto_provider.h"
 #include "nx/translation/translation_provider.h"
 
 namespace Ui {
@@ -18,6 +19,11 @@ namespace Ui {
 std::unique_ptr<TranslateProvider> CreateTranslateProvider(
 		not_null<Main::Session*> session) {
 	return Nx::Translation::CreateProvider(session);
+}
+
+auto CreateAutomaticTranslateProvider(not_null<Main::Session*> session)
+-> std::unique_ptr<TranslateProvider> {
+	return CreateMTProtoTranslateProvider(session);
 }
 
 TranslateProviderRequest PrepareTranslateProviderRequest(

@@ -19,8 +19,12 @@ def require(value: bool, message: str) -> None:
 
 catalog = json.loads(read(".fork/contracts/translation-providers.v1.json"))
 factory = read("Telegram/SourceFiles/lang/translate_provider.cpp")
+factory_header = read("Telegram/SourceFiles/lang/translate_provider.h")
 provider = read("Telegram/SourceFiles/nx/translation/translation_provider.cpp")
 cloud = read("Telegram/SourceFiles/nx/translation/cloud_translate_provider.cpp")
+tracker = read(
+    "Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp"
+)
 credentials = read(
     "Telegram/SourceFiles/nx/translation/translation_credentials.cpp"
 )
@@ -59,6 +63,31 @@ require(
     "return Nx::Translation::CreateProvider(session);" in factory,
     "upstream provider factory is not routed through NX",
 )
+require("CreateAutomaticTranslateProvider" in factory_header,
+        "automatic Telegram provider factory is not declared")
+automatic_factory = factory[
+    factory.index("CreateAutomaticTranslateProvider("):
+    factory.index("TranslateProviderRequest PrepareTranslateProviderRequest(")
+]
+require("return CreateMTProtoTranslateProvider(session);" in automatic_factory,
+        "automatic translation does not own a Telegram provider")
+tracker_constructor = tracker[
+    tracker.index("TranslateTracker::TranslateTracker("):
+    tracker.index("TranslateTracker::~TranslateTracker()")
+]
+require("Ui::CreateAutomaticTranslateProvider(" in tracker_constructor,
+        "automatic tracker still uses the manual provider registry")
+require("Ui::CreateTranslateProvider(" not in tracker_constructor,
+        "manual provider selection still reaches automatic translation")
+require("_provider->supportsMessageId()" in tracker,
+        "automatic rich-message capability is not derived from Telegram")
+require(
+    "Ui::PrepareTranslateProviderRequest(\n"
+    "\t\t\t\t_provider.get()," in tracker,
+    "automatic request preparation does not use the Telegram provider",
+)
+require("_provider->requestBatch(" in tracker,
+        "automatic batch does not use the dedicated Telegram provider")
 require("CreateUrlTranslateProvider" not in factory,
         "unsafe URL provider remains reachable from the factory")
 require("CreateMTProtoTranslateProvider(session)" in provider,

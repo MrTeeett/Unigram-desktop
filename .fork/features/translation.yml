@@ -21,11 +21,16 @@ owned_paths:
   - Telegram/SourceFiles/nx/translation/translation_settings.cpp
   - Telegram/SourceFiles/nx/translation/translation_settings.h
 integration_paths:
+  - Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
+  - Telegram/SourceFiles/lang/translate_provider.cpp
+  - Telegram/SourceFiles/lang/translate_provider.h
   - Telegram/SourceFiles/nx/network_gateway.cpp
   - Telegram/SourceFiles/nx/settings/nx_settings.cpp
   - Telegram/cmake/nx.cmake
 hooks:
   - nx-translation-provider-factory
+  - nx-translation-provider-header
+  - nx-translation-automatic-tracker
 external_endpoints:
   - https://api.interpreter.caiyunai.com/v1/translator
   - https://api-free.deepl.com/v2/translate
@@ -47,7 +52,7 @@ acceptance_tests:
     requirement: Every manual cloud request shows its selected provider, fixed host and character count before the policy attempt and POST.
   - id: automatic-batch-fixed-telegram
     kind: unit
-    requirement: Automatic batch translation always uses the Telegram backend and never invokes the selected manual cloud adapter, its consent UI or its vault slot.
+    requirement: Automatic translation owns a dedicated Telegram backend, so message-id, rich-message and batch semantics never depend on the selected manual cloud adapter, its consent UI or its vault slot.
   - id: no-provider-fallback
     kind: unit
     requirement: Unknown, unavailable, missing-credential and failed manual providers never switch to Telegram or another cloud provider; the fixed automatic Telegram policy is a separate call path.

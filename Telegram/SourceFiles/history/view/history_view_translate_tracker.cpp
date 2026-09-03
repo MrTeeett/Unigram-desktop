@@ -39,7 +39,7 @@ constexpr auto kRequestCountLimit = 20;
 
 TranslateTracker::TranslateTracker(not_null<History*> history)
 : _history(history)
-, _provider(Ui::CreateTranslateProvider(&_history->session()))
+, _provider(Ui::CreateAutomaticTranslateProvider(&_history->session()))
 , _api(&_history->session().mtp())
 , _limit(kEnoughForRecognition) {
 	setup();
