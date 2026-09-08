@@ -74,3 +74,11 @@ settings.local.json
 
 # Generated changelog page (built by CI, deployed to GitHub Pages)
 /docs/changelog/
+
+# NX local build artifacts
+/CMakeCache.txt
+/CMakeFiles/
+/.ninja_deps
+/.ninja_log
+*.hprof
+hs_err_pid*.log

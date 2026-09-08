@@ -1,6 +1,18 @@
 schema_version: 1
 platform: desktop
 hooks:
+  - id: nx-build-artifacts-ignore
+    path: .gitignore
+    features:
+      - nx-foundation
+    owner: desktop-foundation
+    purpose: Keep accidental root CMake and Ninja outputs, heap dumps and JVM crash logs out of version control.
+    anchor: /CMakeCache.txt
+    budget:
+      max_hunks: 1
+      max_added_lines: 8
+    acceptance:
+      - upstream-touch-budget
   - id: nx-foundation-cmake
     path: Telegram/CMakeLists.txt
     features:

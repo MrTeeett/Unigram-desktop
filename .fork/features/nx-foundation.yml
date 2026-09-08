@@ -26,6 +26,7 @@ owned_paths:
   - Telegram/cmake/nx.cmake
 hooks:
   - nx-foundation-cmake
+  - nx-build-artifacts-ignore
 external_endpoints: []
 dependencies:
   - repository: nx-shared
