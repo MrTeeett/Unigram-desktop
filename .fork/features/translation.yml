@@ -12,6 +12,8 @@ owned_paths:
   - .fork/tests/check_translation.py
   - Telegram/SourceFiles/nx/settings/translation_settings_box.cpp
   - Telegram/SourceFiles/nx/settings/translation_settings_box.h
+  - Telegram/SourceFiles/nx/translation/automatic_translation_consent.cpp
+  - Telegram/SourceFiles/nx/translation/automatic_translation_consent.h
   - Telegram/SourceFiles/nx/translation/cloud_translate_provider.cpp
   - Telegram/SourceFiles/nx/translation/cloud_translate_provider.h
   - Telegram/SourceFiles/nx/translation/translation_credentials.cpp
@@ -21,21 +23,36 @@ owned_paths:
   - Telegram/SourceFiles/nx/translation/translation_settings.cpp
   - Telegram/SourceFiles/nx/translation/translation_settings.h
 integration_paths:
+  - Telegram/SourceFiles/history/history_item.cpp
+  - Telegram/SourceFiles/history/history_item.h
+  - Telegram/SourceFiles/history/history_item_components.h
+  - Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
   - Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
+  - Telegram/SourceFiles/history/view/history_view_translate_tracker.h
   - Telegram/SourceFiles/lang/translate_provider.cpp
   - Telegram/SourceFiles/lang/translate_provider.h
+  - Telegram/SourceFiles/main/main_account.cpp
   - Telegram/SourceFiles/nx/network_gateway.cpp
   - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
   - Telegram/cmake/nx.cmake
 hooks:
   - nx-translation-provider-factory
   - nx-translation-provider-header
   - nx-translation-automatic-tracker
+  - nx-translation-automatic-tracker-header
+  - nx-translation-cache-source
+  - nx-translation-cache-source-header
+  - nx-translation-cache-source-component
+  - nx-translation-chat-consent
+  - nx-translation-peer-menu-consent
+  - nx-translation-logout-purge
 external_endpoints:
   - https://api.interpreter.caiyunai.com/v1/translator
   - https://api-free.deepl.com/v2/translate
   - https://api.deepl.com/v2/translate
   - https://translation.googleapis.com/language/translate/v2
+  - https://translate.google.com/translate_a/single
   - https://translate.api.cloud.yandex.net/translate/v2/translate
   - https://api.cognitive.microsofttranslator.com/translate
 dependencies:
@@ -49,13 +66,28 @@ acceptance_tests:
     command: python3 .fork/tests/check_translation.py
   - id: cloud-consent-preview
     kind: unit
-    requirement: Every manual cloud request shows its selected provider, fixed host and character count before the policy attempt and POST.
-  - id: automatic-batch-fixed-telegram
+    requirement: Every manual cloud request shows its selected provider, exact fixed endpoint and character count before the policy attempt and POST.
+  - id: automatic-provider-standing-consent
     kind: unit
-    requirement: Automatic translation owns a dedicated Telegram backend, so message-id, rich-message and batch semantics never depend on the selected manual cloud adapter, its consent UI or its vault slot.
+    requirement: Automatic translation defaults to Telegram; a separately selected cloud provider and its required setup use an exact account, dialog, provider, endpoint, catalog, consent-version and activation-bound grant created only after its standing-scope preview.
+  - id: google-web-keyless-compatibility
+    kind: unit
+    requirement: Google Web is an explicit experimental no-key choice, places message text only in a POST form body, uses a fixed non-text query allowlist, shows an unsupported-endpoint warning before manual or automatic egress, and is never an implicit fallback.
   - id: no-provider-fallback
     kind: unit
-    requirement: Unknown, unavailable, missing-credential and failed manual providers never switch to Telegram or another cloud provider; the fixed automatic Telegram policy is a separate call path.
+    requirement: Unknown, unavailable, missing-credential, ungranted and failed manual or automatic providers never switch to Telegram or another cloud provider; Telegram automatic transport is used only when explicitly selected.
+  - id: automatic-cloud-batch-lifetime
+    kind: unit
+    requirement: Automatic cloud batches send one bounded 5000-character item at a time, stop on first failure, and immediately before each POST revalidate the live dialog target, immutable grant, provider activation, message existence and exact captured source; edits or deletes prevent queued plaintext egress and revoke or tracking stop aborts the composite request.
+  - id: automatic-cache-provenance
+    kind: unit
+    requirement: Cached automatic translations are tagged by provider and activation; a provider, grant or activation change cannot display or accept an earlier provider result for the same target language.
+  - id: automatic-cloud-revocation
+    kind: unit
+    requirement: Chat or NX global cloud disable and logout durably revoke matching grants before cancellation; provider or credential changes close the scheduling gate, purge grants and rotate activation before any later opt-in.
+  - id: automatic-cloud-global-control
+    kind: unit
+    requirement: NX exposes the chat-translation global toggle to non-Premium users only while a cloud automatic provider is selected; Telegram automatic translation retains its upstream Premium or server-auto eligibility and cloud never sends outgoing messages.
   - id: live-provider-selection
     kind: unit
     requirement: Long-lived translation views resolve the selected provider for every manual request instead of retaining a stale backend.
@@ -67,7 +99,7 @@ acceptance_tests:
     requirement: System proxy mode resolves the prepared HTTPS URL once, pins only the first supported HTTP, SOCKS5 or direct route, and fails closed for empty or unsupported results.
   - id: caiyun-attribution
     kind: unit
-    requirement: Caiyun settings and every Caiyun manual consent preview display the bilingual attribution Translation provided by Caiyun LingoCloud · 数据来自-彩云小译.
+    requirement: Caiyun settings and every Caiyun manual or automatic standing consent preview display the bilingual attribution Translation provided by Caiyun LingoCloud · 数据来自-彩云小译.
   - id: cloud-language-aliases
     kind: unit
     requirement: Provider-specific target aliases cover DeepL English, Portuguese, Chinese and Norwegian variants plus Google, Yandex and Microsoft Norwegian aliases.

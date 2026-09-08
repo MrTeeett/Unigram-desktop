@@ -7,12 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "lang/translate_provider.h"
 
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_msg_id.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
+#include "history/history.h"
 #include "history/history_item.h"
 #include "lang/translate_mtproto_provider.h"
 #include "nx/translation/translation_provider.h"
+#include "nx/translation/translation_settings.h"
 
 namespace Ui {
 
@@ -21,9 +25,53 @@ std::unique_ptr<TranslateProvider> CreateTranslateProvider(
 	return Nx::Translation::CreateProvider(session);
 }
 
-auto CreateAutomaticTranslateProvider(not_null<Main::Session*> session)
+auto CreateAutomaticTranslateProvider(
+		not_null<Main::Session*> session,
+		not_null<History*> history)
 -> std::unique_ptr<TranslateProvider> {
-	return CreateMTProtoTranslateProvider(session);
+	const auto weak = base::make_weak(history);
+	const auto peerId = history->peer->id;
+	const auto providerTag = Nx::Translation::AutomaticProviderCacheTag(
+		session,
+		peerId);
+	return Nx::Translation::CreateAutomaticProvider(
+		session,
+		peerId,
+		[=](const TranslateProviderRequest &request, LanguageId to) {
+			if (!weak
+				|| weak->translatedTo() != to
+				|| !Core::App().settings().translateChatEnabled()
+				|| weak->peer->translationFlag()
+					== PeerData::TranslationFlag::Disabled
+				|| request.peerId != uint64(peerId.value)
+				|| !request.msgId
+				|| Nx::Translation::AutomaticProviderCacheTag(
+					&weak->session(),
+					peerId) != providerTag) {
+				return false;
+			}
+			const auto item = weak->owner().message(
+				FullMsgId(peerId, MsgId(request.msgId)));
+			return item
+				&& item->history() == weak.get()
+				&& !item->out()
+				&& !item->richPage()
+				&& item->isRegular()
+				&& !item->isService()
+				&& item->originalText().text == request.text.text;
+		});
+}
+
+rpl::producer<> AutomaticTranslateProviderChanges(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer) {
+	return Nx::Translation::AutomaticProviderChanges(session, peer->id);
+}
+
+QByteArray AutomaticTranslateProviderCacheTag(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer) {
+	return Nx::Translation::AutomaticProviderCacheTag(session, peer->id);
 }
 
 TranslateProviderRequest PrepareTranslateProviderRequest(

@@ -121,4 +121,23 @@ std::unique_ptr<Ui::TranslateProvider> CreateProvider(
 	return std::make_unique<RegistryProvider>(session);
 }
 
+std::unique_ptr<Ui::TranslateProvider> CreateAutomaticProvider(
+		not_null<Main::Session*> session,
+		PeerId peerId,
+		Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
+			automaticRequestValid) {
+	const auto provider = AutomaticProviderFor(session, peerId);
+	const auto policy = Contracts::PolicyForTranslationProvider(provider);
+	if (provider == Provider::kTelegram) {
+		return Ui::CreateMTProtoTranslateProvider(session);
+	} else if (policy.isCloud()) {
+		return CreateAutomaticCloudTranslateProvider(
+			session,
+			peerId,
+			provider,
+			std::move(automaticRequestValid));
+	}
+	return std::make_unique<UnavailableProvider>();
+}
+
 } // namespace Nx::Translation

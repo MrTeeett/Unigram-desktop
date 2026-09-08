@@ -66,6 +66,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "nx/translation/automatic_translation_consent.h"
+#include "nx/translation/translation_settings.h"
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
 #include "apiwrap.h"
@@ -1078,8 +1080,11 @@ void Filler::addExportChat() {
 }
 
 void Filler::addTranslate() {
+	const auto automatic = Nx::Translation::AutomaticSelectedProvider();
+	const auto cloudAutomatic = Nx::Contracts::PolicyForTranslationProvider(
+		automatic).isCloud();
 	if (_peer->translationFlag() != PeerData::TranslationFlag::Disabled
-		|| !_peer->session().premium()
+		|| (!_peer->session().premium() && !cloudAutomatic)
 		|| !Core::App().settings().translateChatEnabled()) {
 		return;
 	}
@@ -1090,7 +1095,15 @@ void Filler::addTranslate() {
 		return;
 	}
 	_addAction(tr::lng_context_translate(tr::now), [=] {
-		history->peer->saveTranslationDisabled(false);
+		const auto weak = base::make_weak(history);
+		Nx::Translation::RequestAutomaticTranslationForDialog(
+			_controller,
+			history->peer,
+			[=] {
+				if (weak) {
+					weak->peer->saveTranslationDisabled(false);
+				}
+			});
 	}, &st::menuIconTranslate);
 }
 

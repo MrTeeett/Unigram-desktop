@@ -15,6 +15,9 @@ struct Credential {
 [[nodiscard]] std::optional<Secrets::Slot> CredentialSlot(
 	Contracts::TranslationProviderId provider);
 
+[[nodiscard]] bool ProviderUsesNoCredential(
+	Contracts::TranslationProviderId provider);
+
 [[nodiscard]] Secrets::Value SerializeCredential(
 	Secrets::Value key,
 	Secrets::Value context);

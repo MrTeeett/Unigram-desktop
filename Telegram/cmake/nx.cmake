@@ -14,6 +14,8 @@ PRIVATE
     nx/settings/translation_settings_box.h
     nx/secrets/secret_store.cpp
     nx/secrets/secret_store.h
+    nx/translation/automatic_translation_consent.cpp
+    nx/translation/automatic_translation_consent.h
     nx/translation/cloud_translate_provider.cpp
     nx/translation/cloud_translate_provider.h
     nx/translation/translation_credentials.cpp

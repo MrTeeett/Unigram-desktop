@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_domain.h"
 #include "main/main_session_settings.h"
+#include "nx/translation/translation_settings.h"
 
 namespace Main {
 namespace {
@@ -554,6 +555,10 @@ void Account::forcedLogOut() {
 void Account::loggedOut() {
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
+	if (const auto session = maybeSession()) {
+		Nx::Translation::RevokeAutomaticCloudForAccount(
+			session->uniqueId());
+	}
 	destroySession(DestroyReason::LoggedOut);
 	local().reset();
 	cSetOtherOnline(0);

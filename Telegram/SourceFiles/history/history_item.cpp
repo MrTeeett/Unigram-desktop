@@ -3459,7 +3459,9 @@ const HistoryMessageTranslation *HistoryItem::translation() const {
 	return Get<HistoryMessageTranslation>();
 }
 
-bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
+bool HistoryItem::translationShowRequiresCheck(
+		LanguageId to,
+		const QByteArray &providerTag) const {
 	// Check if a call to translationShowRequiresRequest(to) is not a no-op.
 	if (!to) {
 		if (const auto translation = Get<HistoryMessageTranslation>()) {
@@ -3468,7 +3470,8 @@ bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
 		}
 		return false;
 	} else if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag) {
 			return !translation->used && !translation->text.empty();
 		}
 		return true;
@@ -3477,7 +3480,9 @@ bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
 	}
 }
 
-bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
+bool HistoryItem::translationShowRequiresRequest(
+		LanguageId to,
+		const QByteArray &providerTag) {
 	// When changing be sure to reflect in translationShowRequiresCheck(to).
 	if (!to) {
 		if (const auto translation = Get<HistoryMessageTranslation>()) {
@@ -3490,12 +3495,14 @@ bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
 		}
 		return false;
 	} else if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag) {
 			translationToggle(translation, true);
 			return false;
 		}
 		translationToggle(translation, false);
 		translation->to = to;
+		translation->providerTag = providerTag;
 		translation->requested = true;
 		translation->failed = false;
 		translation->text = {};
@@ -3505,6 +3512,7 @@ bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
 		AddComponents(HistoryMessageTranslation::Bit());
 		const auto added = Get<HistoryMessageTranslation>();
 		added->to = to;
+		added->providerTag = providerTag;
 		added->requested = true;
 		return true;
 	}
@@ -3520,23 +3528,32 @@ void HistoryItem::translationToggle(
 	}
 }
 
-void HistoryItem::translationDone(LanguageId to, TextWithEntities result) {
-	translationDone(to, std::move(result), nullptr);
+void HistoryItem::translationDone(
+		LanguageId to,
+		TextWithEntities result,
+		const QByteArray &providerTag) {
+	translationDone(to, std::move(result), nullptr, providerTag);
 }
 
 void HistoryItem::translationDone(
 		LanguageId to,
-		std::shared_ptr<const Iv::RichPage> result) {
+		std::shared_ptr<const Iv::RichPage> result,
+		const QByteArray &providerTag) {
 	auto summary = result
 		? Iv::FlattenRichPageSummary(result)
 		: TextWithEntities();
-	translationDone(to, std::move(summary), std::move(result));
+	translationDone(
+		to,
+		std::move(summary),
+		std::move(result),
+		providerTag);
 }
 
 void HistoryItem::translationDone(
 		LanguageId to,
 		TextWithEntities result,
-		std::shared_ptr<const Iv::RichPage> page) {
+		std::shared_ptr<const Iv::RichPage> page,
+		const QByteArray &providerTag) {
 	const auto set = [&](not_null<HistoryMessageTranslation*> translation) {
 		if (result.empty()) {
 			translation->failed = true;
@@ -3549,7 +3566,9 @@ void HistoryItem::translationDone(
 		}
 	};
 	if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to && translation->text.empty()) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag
+			&& translation->text.empty()) {
 			translation->requested = false;
 			set(translation);
 		}
@@ -3557,6 +3576,7 @@ void HistoryItem::translationDone(
 		AddComponents(HistoryMessageTranslation::Bit());
 		const auto added = Get<HistoryMessageTranslation>();
 		added->to = to;
+		added->providerTag = providerTag;
 		set(added);
 	}
 }

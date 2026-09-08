@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_media_types.h"
 #include "history/history_item_edition.h"
 
+#include <QtCore/QByteArray>
+
 #include <any>
 
 class HiddenSenderInfo;
@@ -502,12 +504,20 @@ public:
 	[[nodiscard]] Data::SendError errorTextForForwardIgnoreRights(
 		not_null<Data::Thread*> to) const;
 	[[nodiscard]] const HistoryMessageTranslation *translation() const;
-	[[nodiscard]] bool translationShowRequiresCheck(LanguageId to) const;
-	bool translationShowRequiresRequest(LanguageId to);
-	void translationDone(LanguageId to, TextWithEntities result);
+	[[nodiscard]] bool translationShowRequiresCheck(
+		LanguageId to,
+		const QByteArray &providerTag = {}) const;
+	bool translationShowRequiresRequest(
+		LanguageId to,
+		const QByteArray &providerTag = {});
 	void translationDone(
 		LanguageId to,
-		std::shared_ptr<const Iv::RichPage> result);
+		TextWithEntities result,
+		const QByteArray &providerTag = {});
+	void translationDone(
+		LanguageId to,
+		std::shared_ptr<const Iv::RichPage> result,
+		const QByteArray &providerTag = {});
 
 	[[nodiscard]] bool canReact() const;
 	void toggleReaction(
@@ -745,7 +755,8 @@ private:
 	void translationDone(
 		LanguageId to,
 		TextWithEntities result,
-		std::shared_ptr<const Iv::RichPage> page);
+		std::shared_ptr<const Iv::RichPage> page,
+		const QByteArray &providerTag);
 	void setSelfDestruct(HistorySelfDestructType type, TimeId ttlSeconds);
 	void armMediaDestroy(TimeId destroyAt);
 	void unarmMediaDestroy();

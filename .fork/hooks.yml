@@ -65,11 +65,11 @@ hooks:
     features:
       - translation
     owner: desktop-translation
-    purpose: Route manual translation through NX and automatic translation through Telegram.
+    purpose: Route manual and explicit automatic translation through the NX provider registry.
     anchor: Nx::Translation::CreateProvider(session)
     budget:
-      max_hunks: 3
-      max_added_lines: 30
+      max_hunks: 4
+      max_added_lines: 53
     acceptance:
       - translation-static-regression
   - id: nx-translation-provider-header
@@ -77,11 +77,11 @@ hooks:
     features:
       - translation
     owner: desktop-translation
-    purpose: Expose the fixed automatic Telegram provider factory.
+    purpose: Expose automatic provider policy, cache provenance and change seams.
     anchor: CreateAutomaticTranslateProvider
     budget:
-      max_hunks: 1
-      max_added_lines: 4
+      max_hunks: 3
+      max_added_lines: 16
     acceptance:
       - translation-static-regression
   - id: nx-translation-automatic-tracker
@@ -89,10 +89,94 @@ hooks:
     features:
       - translation
     owner: desktop-translation
-    purpose: Keep automatic message-id, rich-message and batch semantics on Telegram.
+    purpose: Refresh and cancel the selected automatic provider with source and cache correlation.
     anchor: Ui::CreateAutomaticTranslateProvider
+    budget:
+      max_hunks: 25
+      max_added_lines: 122
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-automatic-tracker-header
+    path: Telegram/SourceFiles/history/view/history_view_translate_tracker.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Track automatic provider cache provenance and cancellable rich requests.
+    anchor: _providerCacheTag
+    budget:
+      max_hunks: 5
+      max_added_lines: 7
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-cache-source
+    path: Telegram/SourceFiles/history/history_item.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Reject cached or late translation results from a different provider activation.
+    anchor: translation->providerTag == providerTag
+    budget:
+      max_hunks: 12
+      max_added_lines: 30
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-cache-source-header
+    path: Telegram/SourceFiles/history/history_item.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Carry automatic provider provenance through translation cache operations.
+    anchor: const QByteArray &providerTag
+    budget:
+      max_hunks: 4
+      max_added_lines: 16
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-cache-source-component
+    path: Telegram/SourceFiles/history/history_item_components.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Tag an in-memory translated message with its exact provider activation.
+    anchor: QByteArray providerTag;
     budget:
       max_hunks: 1
       max_added_lines: 1
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-chat-consent
+    path: Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Require and revoke per-dialog standing cloud consent at chat translation controls.
+    anchor: RequestAutomaticTranslationForDialog
+    budget:
+      max_hunks: 6
+      max_added_lines: 44
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-peer-menu-consent
+    path: Telegram/SourceFiles/window/window_peer_menu.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Guard the alternate translation-enable surface with per-dialog cloud consent.
+    anchor: RequestAutomaticTranslationForDialog
+    budget:
+      max_hunks: 4
+      max_added_lines: 15
+    acceptance:
+      - translation-static-regression
+  - id: nx-translation-logout-purge
+    path: Telegram/SourceFiles/main/main_account.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Purge account-bound automatic cloud grants before session logout.
+    anchor: RevokeAutomaticCloudForAccount
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
     acceptance:
       - translation-static-regression

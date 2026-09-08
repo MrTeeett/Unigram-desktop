@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "lang/translate_provider.h"
 #include "main/main_session.h"
+#include "nx/translation/translation_settings.h"
 #include "spellcheck/platform/platform_language.h"
 
 namespace HistoryView {
@@ -39,7 +40,12 @@ constexpr auto kRequestCountLimit = 20;
 
 TranslateTracker::TranslateTracker(not_null<History*> history)
 : _history(history)
-, _provider(Ui::CreateAutomaticTranslateProvider(&_history->session()))
+, _provider(Ui::CreateAutomaticTranslateProvider(
+	&_history->session(),
+	_history))
+, _providerCacheTag(Ui::AutomaticTranslateProviderCacheTag(
+	&_history->session(),
+	_history->peer))
 , _api(&_history->session().mtp())
 , _limit(kEnoughForRecognition) {
 	setup();
@@ -47,7 +53,7 @@ TranslateTracker::TranslateTracker(not_null<History*> history)
 
 TranslateTracker::~TranslateTracker() {
 	cancelToRequest();
-	cancelSentRequest();
+	cancelSentRequest(false);
 }
 
 rpl::producer<bool> TranslateTracker::trackingLanguage() const {
@@ -71,7 +77,12 @@ void TranslateTracker::setup() {
 		Core::App().settings().translateChatEnabledValue(),
 		Data::AmPremiumValue(&_history->session()),
 		std::move(autoTranslationValue),
-		_1 && (_2 || _3));
+		Nx::Translation::AutomaticSelectedProviderValue(
+		) | rpl::map([](Nx::Contracts::TranslationProviderId provider) {
+			return Nx::Contracts::PolicyForTranslationProvider(
+				provider).isCloud();
+		}),
+		_1 && (_2 || _3 || _4));
 	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
 		_trackingLifetime.destroy();
 		if (tracking) {
@@ -82,6 +93,12 @@ void TranslateTracker::setup() {
 			checkRecognized({});
 			stopAndRevert();
 		}
+	}, _lifetime);
+	Ui::AutomaticTranslateProviderChanges(
+		&_history->session(),
+		_history->peer
+	) | rpl::on_next([=] {
+		refreshAutomaticProvider();
 	}, _lifetime);
 }
 
@@ -113,13 +130,18 @@ bool TranslateTracker::add(
 		bool skipDependencies) {
 	Expects(_addedInBunch >= 0);
 
-	if ((item->out() && !item->history()->peer->autoTranslation())
+	const auto cloudAutomatic = Nx::Contracts::PolicyForTranslationProvider(
+		Nx::Translation::AutomaticSelectedProvider()).isCloud();
+	if ((item->out()
+			&& (cloudAutomatic || !item->history()->peer->autoTranslation()))
 		|| item->isService()
 		|| !item->isRegular()
 		|| item->isOnlyEmojiAndSpaces()) {
 		return false;
 	}
-	if (item->translationShowRequiresCheck(_bunchTranslatedTo)) {
+	if (item->translationShowRequiresCheck(
+			_bunchTranslatedTo,
+			_providerCacheTag)) {
 		_switchTranslations[item] = _bunchTranslatedTo;
 	}
 	if (!skipDependencies) {
@@ -160,9 +182,19 @@ bool TranslateTracker::add(
 void TranslateTracker::switchTranslation(
 		not_null<HistoryItem*> item,
 		LanguageId id) {
-	_history->session().api().transcribes().checkSummaryToTranslate(
-		item->fullId());
-	if (item->translationShowRequiresRequest(id)) {
+	if (Nx::Translation::AutomaticSelectedProvider()
+			== Nx::Contracts::TranslationProviderId::kTelegram) {
+		_history->session().api().transcribes().checkSummaryToTranslate(
+			item->fullId());
+	}
+	if (item->translationShowRequiresRequest(id, _providerCacheTag)) {
+		if (item->richPage() && !_provider->supportsMessageId()) {
+			item->translationDone(
+				id,
+				TextWithEntities(),
+				_providerCacheTag);
+			return;
+		}
 		_itemsToRequest.emplace(item->fullId(), ItemToRequest{
 			.length = int(item->originalText().text.size()),
 			.rich = (_provider->supportsMessageId()
@@ -239,7 +271,8 @@ void TranslateTracker::cancelToRequest() {
 	}
 }
 
-void TranslateTracker::cancelSentRequest() {
+void TranslateTracker::cancelSentRequest(bool recreateProvider) {
+	const auto hadRequest = _requestInProcess || (_richRequestId != 0);
 	if (_requestInProcess) {
 		const auto owner = &_history->owner();
 		for (const auto &id : base::take(_requested)) {
@@ -250,6 +283,38 @@ void TranslateTracker::cancelSentRequest() {
 		++_requestToken;
 		_requestInProcess = false;
 	}
+	if (_richRequestId) {
+		_api.request(base::take(_richRequestId)).cancel();
+	}
+	if (hadRequest && recreateProvider) {
+		_provider.reset();
+		_provider = Ui::CreateAutomaticTranslateProvider(
+			&_history->session(),
+			_history);
+	}
+}
+
+void TranslateTracker::refreshAutomaticProvider() {
+	const auto translatedTo = _history->translatedTo();
+	cancelToRequest();
+	cancelSentRequest(false);
+	_provider.reset();
+	_provider = Ui::CreateAutomaticTranslateProvider(
+		&_history->session(),
+		_history);
+	_providerCacheTag = Ui::AutomaticTranslateProviderCacheTag(
+		&_history->session(),
+		_history->peer);
+	if (!translatedTo) {
+		return;
+	}
+	const auto owner = &_history->owner();
+	for (const auto &[id, entry] : _itemsForRecognize) {
+		if (const auto item = owner->message(id)) {
+			switchTranslation(item, translatedTo);
+		}
+	}
+	requestSome();
 }
 
 void TranslateTracker::stopAndRevert() {
@@ -311,14 +376,21 @@ void TranslateTracker::requestSome() {
 	requests.reserve(_requested.size());
 	auto ids = std::vector<FullMsgId>();
 	ids.reserve(_requested.size());
+	auto sourceTexts = std::vector<QString>();
+	sourceTexts.reserve(_requested.size());
 	for (const auto &id : _requested) {
 		if (const auto item = owner->message(id)) {
-			requests.push_back(Ui::PrepareTranslateProviderRequest(
+			const auto original = item->originalText();
+			auto prepared = Ui::PrepareTranslateProviderRequest(
 				_provider.get(),
 				session->data().peer(id.peer),
 				id.msg,
-				item->originalText()));
+				original);
+			prepared.peerId = uint64(id.peer.value);
+			prepared.msgId = id.msg.bare;
+			requests.push_back(std::move(prepared));
 			ids.push_back(id);
+			sourceTexts.push_back(original.text);
 		}
 	}
 	_requested = std::move(ids);
@@ -328,6 +400,7 @@ void TranslateTracker::requestSome() {
 	}
 	_requestInProcess = true;
 	const auto requestToken = ++_requestToken;
+	const auto providerCacheTag = _providerCacheTag;
 	_provider->requestBatch(
 		std::move(requests),
 		to,
@@ -340,9 +413,14 @@ void TranslateTracker::requestSome() {
 			}
 			const auto &id = _requested[index];
 			if (const auto item = owner->message(id)) {
+				if (_providerCacheTag != providerCacheTag
+					|| item->originalText().text != sourceTexts[index]) {
+					return;
+				}
 				item->translationDone(
 					to,
-					result.text.value_or(TextWithEntities()));
+					result.text.value_or(TextWithEntities()),
+					providerCacheTag);
 			}
 		},
 		[=] {
@@ -358,11 +436,15 @@ void TranslateTracker::requestSome() {
 void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 	const auto session = &_history->session();
 	const auto owner = &session->data();
+	const auto providerCacheTag = _providerCacheTag;
 	const auto peer = owner->peerLoaded(peerId);
 	if (!peer) {
 		for (const auto &id : base::take(_requested)) {
 			if (const auto item = owner->message(id)) {
-				item->translationDone(to, TextWithEntities());
+				item->translationDone(
+					to,
+					TextWithEntities(),
+					providerCacheTag);
 			}
 		}
 		requestSome();
@@ -387,12 +469,13 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 	_requestInProcess = true;
 	const auto requestToken = ++_requestToken;
 	const auto finish = [=] {
+		_richRequestId = 0;
 		_requestInProcess = false;
 		_requested.clear();
 		requestSome();
 	};
 	using Flag = MTPmessages_TranslateRichMessage::Flag;
-	_api.request(MTPmessages_TranslateRichMessage(
+	_richRequestId = _api.request(MTPmessages_TranslateRichMessage(
 		MTP_flags(Flag::f_peer | Flag::f_id),
 		peer->input(),
 		MTP_vector<MTPint>(mtpIds),
@@ -406,9 +489,12 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 		const auto &list = result.data().vresult().v;
 		for (auto i = 0, count = int(_requested.size()); i != count; ++i) {
 			if (const auto item = owner->message(_requested[i])) {
-				item->translationDone(to, (i < list.size())
-					? Iv::ParseRichPage(session, list[i])
-					: nullptr);
+				item->translationDone(
+					to,
+					(i < list.size())
+						? Iv::ParseRichPage(session, list[i])
+						: nullptr,
+					providerCacheTag);
 			}
 		}
 		finish();
@@ -418,7 +504,10 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 		}
 		for (const auto &id : _requested) {
 			if (const auto item = owner->message(id)) {
-				item->translationDone(to, TextWithEntities());
+				item->translationDone(
+					to,
+					TextWithEntities(),
+					providerCacheTag);
 			}
 		}
 		finish();
@@ -480,16 +569,24 @@ void TranslateTracker::trackSkipLanguages() {
 
 void TranslateTracker::trackTranslationDisabled() {
 	using PeerFlag = Data::PeerUpdate::Flag;
+	const auto revokeIfDisabled = [=] {
+		using TranslationFlag = PeerData::TranslationFlag;
+		if (_history->peer->translationFlag() == TranslationFlag::Disabled) {
+			Nx::Translation::RevokeAutomaticCloudForDialog(
+				&_history->session(),
+				_history->peer->id);
+			if (_history->translatedTo()) {
+				stopAndRevert();
+			}
+		}
+	};
+	revokeIfDisabled();
 	_history->session().changes().peerFlagsValue(
 		_history->peer,
 		PeerFlag::TranslationDisabled
-	) | rpl::skip(1) | rpl::on_next([=] {
-		using TranslationFlag = PeerData::TranslationFlag;
-		if (_history->peer->translationFlag() == TranslationFlag::Disabled
-			&& _history->translatedTo()) {
-			stopAndRevert();
-		}
-	}, _trackingLifetime);
+	) | rpl::skip(1) | rpl::on_next(
+		revokeIfDisabled,
+		_trackingLifetime);
 }
 
 void TranslateTracker::checkRecognized() {

@@ -1,7 +1,9 @@
 #include "nx/settings/translation_settings_box.h"
 
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "nx/secrets/secret_store.h"
+#include "nx/translation/automatic_translation_consent.h"
 #include "nx/translation/translation_credentials.h"
 #include "nx/translation/translation_settings.h"
 #include "settings/settings_builder.h"
@@ -10,6 +12,7 @@
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
+#include "ui/widgets/checkbox.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_layers.h"
@@ -32,6 +35,7 @@ constexpr auto kProviders = std::array{
 	Provider::kDeeplFree,
 	Provider::kDeeplPro,
 	Provider::kGoogleCloudV2,
+	Provider::kGoogleWeb,
 	Provider::kYandexCloudV2,
 	Provider::kMicrosoftV3,
 	Provider::kLocalCt2,
@@ -60,7 +64,9 @@ constexpr auto kProviders = std::array{
 [[nodiscard]] QString CredentialStatus(Provider provider) {
 	const auto slot = Translation::CredentialSlot(provider);
 	if (!slot) {
-		return u"Not required"_q;
+		return Translation::ProviderUsesNoCredential(provider)
+			? u"No key — experimental web endpoint"_q
+			: u"Not required"_q;
 	}
 	const auto stored = Secrets::Read(*slot);
 	switch (stored.status) {
@@ -76,6 +82,18 @@ constexpr auto kProviders = std::array{
 	Unexpected("Unknown NX secret status.");
 }
 
+[[nodiscard]] bool CredentialReady(Provider provider) {
+	const auto slot = Translation::CredentialSlot(provider);
+	if (!slot) {
+		return Translation::ProviderUsesNoCredential(provider);
+	} else if (!Secrets::IsAvailable()) {
+		return false;
+	}
+	const auto stored = Secrets::Read(*slot);
+	return stored.status == Secrets::Status::Success
+		&& Translation::ParseCredential(stored.value, provider).has_value();
+}
+
 [[nodiscard]] QString ContextPlaceholder(Provider provider) {
 	return (provider == Provider::kYandexCloudV2)
 		? u"Folder ID"_q
@@ -86,10 +104,11 @@ constexpr auto kProviders = std::array{
 
 void ShowCredentialResult(
 		not_null<Ui::GenericBox*> box,
+		Provider provider,
 		Secrets::Status status) {
 	if (status == Secrets::Status::Success
 		|| status == Secrets::Status::Missing) {
-		Translation::NotifyCredentialsChanged();
+		Translation::NotifyCredentialsChanged(provider);
 		box->closeBox();
 	} else if (status == Secrets::Status::Unavailable) {
 		box->showToast(u"The operating-system vault is unavailable."_q);
@@ -142,8 +161,12 @@ void ShowCredentialBox(
 				box->showToast(u"The credential format is invalid."_q);
 				return;
 			}
+			if (Translation::AutomaticSelectedProvider() == provider) {
+				Translation::InvalidateAutomaticCloudConsent(provider);
+			}
 			ShowCredentialResult(
 				box,
+				provider,
 				Secrets::Write(*slot, std::move(serialized)));
 		};
 		QObject::connect(
@@ -155,7 +178,10 @@ void ShowCredentialBox(
 			box->closeBox();
 		});
 		box->addLeftButton(rpl::single(u"Remove stored credential"_q), [=] {
-			ShowCredentialResult(box, Secrets::Remove(*slot));
+			if (Translation::AutomaticSelectedProvider() == provider) {
+				Translation::InvalidateAutomaticCloudConsent(provider);
+			}
+			ShowCredentialResult(box, provider, Secrets::Remove(*slot));
 		});
 	}));
 }
@@ -193,7 +219,9 @@ void ShowProviderChoice(
 				}
 				const auto policy = Contracts::PolicyForTranslationProvider(
 					selected);
-				if (policy.isCloud() && !Secrets::IsAvailable()) {
+					if (policy.isCloud()
+						&& Translation::CredentialSlot(selected)
+						&& !Secrets::IsAvailable()) {
 					controller->show(Ui::MakeInformBox(
 						u"This provider needs an operating-system secret "
 						u"vault. It is unavailable, so NX will not select "
@@ -201,6 +229,44 @@ void ShowProviderChoice(
 					return;
 				}
 				Translation::SetSelectedProvider(selected);
+			},
+		});
+	}));
+}
+
+void ShowAutomaticProviderChoice(
+		not_null<Window::SessionController*> controller) {
+	auto labels = std::vector<QString>();
+	labels.reserve(kProviders.size());
+	for (const auto provider : kProviders) {
+		labels.push_back(ProviderName(provider));
+	}
+	controller->show(Box([=, labels = std::move(labels)](
+			not_null<Ui::GenericBox*> box) {
+		SingleChoiceBox(box, {
+			.title = rpl::single(u"Automatic translation provider"_q),
+			.options = labels,
+			.initialSelection = ProviderIndex(
+				Translation::AutomaticSelectedProvider()),
+			.callback = [=](int index) {
+				if (index < 0 || index >= int(kProviders.size())) {
+					return;
+				}
+				const auto selected = kProviders[index];
+				if (selected == Provider::kTelegram) {
+					Translation::UseTelegramForAutomaticTranslation();
+				} else if (selected == Provider::kUnknown
+					|| selected == Provider::kLocalCt2) {
+					controller->show(Ui::MakeInformBox(
+						u"This provider is unavailable for automatic "
+						u"translation."_q));
+				} else if (!CredentialReady(selected)) {
+					ShowCredentialBox(controller, selected);
+				} else {
+					Translation::RequestAutomaticCloudEnable(
+						controller,
+						selected);
+				}
 			},
 		});
 	}));
@@ -221,7 +287,7 @@ void AddTranslationContent(Builder &builder) {
 	});
 	builder.addButton({
 		.id = u"nx/translation/provider/selected"_q,
-		.title = rpl::single(u"Provider"_q),
+		.title = rpl::single(u"Manual provider"_q),
 		.st = &st::settingsButtonNoIcon,
 		.label = Translation::SelectedProviderValue(
 		) | rpl::map(ProviderName),
@@ -232,12 +298,69 @@ void AddTranslationContent(Builder &builder) {
 			u"deepl"_q, u"google"_q, u"yandex"_q, u"microsoft"_q,
 			u"local"_q },
 	});
+	builder.addButton({
+		.id = u"nx/translation/provider/automatic"_q,
+		.title = rpl::single(u"Automatic provider"_q),
+		.st = &st::settingsButtonNoIcon,
+		.label = Translation::AutomaticSelectedProviderValue(
+		) | rpl::map(ProviderName),
+		.onClick = [=] {
+			ShowAutomaticProviderChoice(controller);
+		},
+		.keywords = { u"automatic"_q, u"chat"_q, u"standing"_q,
+			u"consent"_q, u"telegram"_q, u"cloud"_q },
+	});
+	const auto automaticCloudToggle = builder.addCheckbox({
+		.id = u"nx/translation/provider/automatic-enabled"_q,
+		.title = rpl::single(u"Enable automatic cloud translation in chats"_q),
+		.checked = Core::App().settings().translateChatEnabled(),
+		.keywords = { u"automatic"_q, u"cloud"_q, u"chat"_q,
+			u"enable"_q },
+		.shown = Translation::AutomaticSelectedProviderValue(
+		) | rpl::map([](Provider provider) {
+				return Translation::CredentialSlot(provider).has_value();
+		}),
+	});
+	if (automaticCloudToggle) {
+		automaticCloudToggle->checkedChanges(
+		) | rpl::filter([](bool checked) {
+			return checked
+				!= Core::App().settings().translateChatEnabled();
+		}) | rpl::on_next([=](bool checked) {
+			const auto provider = Translation::AutomaticSelectedProvider();
+			if (!Contracts::PolicyForTranslationProvider(provider).isCloud()) {
+				automaticCloudToggle->setChecked(
+					Core::App().settings().translateChatEnabled());
+				return;
+			} else if (checked && !Translation::AutomaticCloudEnabled()) {
+				automaticCloudToggle->setChecked(false);
+				controller->show(Ui::MakeInformBox(
+					u"Confirm the automatic cloud provider first."_q));
+				return;
+			}
+			if (!checked) {
+				Translation::InvalidateAutomaticCloudConsent(provider);
+			}
+			Core::App().settings().setTranslateChatEnabled(checked);
+			Core::App().saveSettings();
+		}, automaticCloudToggle->lifetime());
+	}
 	auto credentialUpdates = rpl::merge(
 		Translation::SelectedProviderValue() | rpl::to_empty,
 		Translation::CredentialsChanged());
+	auto automaticCredentialUpdates = rpl::merge(
+		Translation::AutomaticSelectedProviderValue() | rpl::to_empty,
+		Translation::CredentialsChanged());
+	auto attributionProvider = rpl::combine(
+		Translation::SelectedProviderValue(),
+		Translation::AutomaticSelectedProviderValue(),
+		[](Provider manual, Provider automatic) {
+			return manual == Provider::kCaiyunV1
+				|| automatic == Provider::kCaiyunV1;
+		});
 	builder.addButton({
 		.id = u"nx/translation/provider/credential"_q,
-		.title = rpl::single(u"Provider credential"_q),
+		.title = rpl::single(u"Manual provider credential"_q),
 		.st = &st::settingsButtonNoIcon,
 		.label = std::move(credentialUpdates) | rpl::map([] {
 			return CredentialStatus(Translation::SelectedProvider());
@@ -251,8 +374,27 @@ void AddTranslationContent(Builder &builder) {
 			u"secret"_q },
 		.shown = Translation::SelectedProviderValue() | rpl::map([](
 				Provider provider) {
-			return Contracts::PolicyForTranslationProvider(
-				provider).isCloud();
+				return Translation::CredentialSlot(provider).has_value();
+		}),
+	});
+	builder.addButton({
+		.id = u"nx/translation/provider/automatic-credential"_q,
+		.title = rpl::single(u"Automatic provider credential"_q),
+		.st = &st::settingsButtonNoIcon,
+		.label = std::move(automaticCredentialUpdates) | rpl::map([] {
+			return CredentialStatus(
+				Translation::AutomaticSelectedProvider());
+		}),
+		.onClick = [=] {
+			ShowCredentialBox(
+				controller,
+				Translation::AutomaticSelectedProvider());
+		},
+		.keywords = { u"automatic"_q, u"api"_q, u"key"_q,
+			u"credential"_q, u"secret"_q },
+		.shown = Translation::AutomaticSelectedProviderValue(
+		) | rpl::map([](Provider provider) {
+			return Translation::CredentialSlot(provider).has_value();
 		}),
 	});
 	builder.addButton({
@@ -263,10 +405,7 @@ void AddTranslationContent(Builder &builder) {
 		.st = &st::settingsOptionDisabled,
 		.keywords = { u"caiyun"_q, u"lingocloud"_q,
 			u"attribution"_q },
-		.shown = Translation::SelectedProviderValue() | rpl::map([](
-				Provider provider) {
-			return provider == Provider::kCaiyunV1;
-		}),
+		.shown = std::move(attributionProvider),
 	});
 	builder.addButton({
 		.id = u"nx/translation/local/status"_q,
@@ -278,10 +417,13 @@ void AddTranslationContent(Builder &builder) {
 	});
 	builder.addSkip();
 	builder.addDividerText(rpl::single(
-		u"Cloud translation is manual only. Before every request NX shows "
-		u"the provider, fixed host and character count. Automatic translation "
-		u"always uses Telegram, independently of the manual provider. Provider "
-		u"failures never trigger fallback."_q));
+		u"Manual and automatic providers are independent. Cloud automation "
+		u"requires a standing opt-in here and a separate grant in every chat. "
+		u"All eligible messages in a granted, enabled chat are sent without "
+		u"per-message dialogs. Telegram server flags cannot grant cloud access, "
+		u"and failures never trigger fallback. Turning the NX cloud switch off "
+		u"revokes the provider opt-in and every chat grant; re-enabling requires "
+		u"fresh confirmations."_q));
 }
 
 } // namespace Nx::Settings

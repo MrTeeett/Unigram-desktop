@@ -67,11 +67,21 @@ std::optional<Secrets::Slot> CredentialSlot(
 	case Id::kGoogleCloudV2: return Secrets::Slot::GoogleCloud;
 	case Id::kMicrosoftV3: return Secrets::Slot::Microsoft;
 	case Id::kYandexCloudV2: return Secrets::Slot::YandexCloud;
+	case Id::kGoogleWeb:
 	case Id::kLocalCt2:
 	case Id::kTelegram:
 	case Id::kUnknown: return std::nullopt;
 	}
 	return std::nullopt;
+}
+
+bool ProviderUsesNoCredential(
+		Contracts::TranslationProviderId provider) {
+	const auto policy = Contracts::PolicyForTranslationProvider(provider);
+	return provider == Contracts::TranslationProviderId::kGoogleWeb
+		&& policy.isCloud()
+		&& policy.credentialSlot.empty()
+		&& policy.credentialLocation == "none";
 }
 
 Secrets::Value SerializeCredential(

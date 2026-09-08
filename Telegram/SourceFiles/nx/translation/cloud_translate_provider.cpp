@@ -3,7 +3,6 @@
 #include "boxes/abstract_box.h"
 #include "core/application.h"
 #include "core/core_settings.h"
-#include "lang/lang_keys.h"
 #include "lang/translate_provider.h"
 #include "nx/network_gateway.h"
 #include "nx/translation/translation_credentials.h"
@@ -41,6 +40,7 @@ constexpr auto kMaxResponseBytes = 1024 * 1024;
 struct PreparedRequest {
 	QUrl url;
 	Secrets::Value body;
+	QByteArray contentType = "application/json; charset=utf-8";
 	struct Header {
 		QByteArray name;
 		Secrets::Value value;
@@ -61,12 +61,29 @@ struct PendingConsent {
 	bool finished = false;
 };
 
+struct BatchState {
+	std::vector<Ui::TranslateProviderRequest> requests;
+	LanguageId to;
+	Fn<void(int, Ui::TranslateProviderResult)> doneOne;
+	Fn<void()> doneAll;
+	std::vector<bool> finished;
+	int next = 0;
+	int running = 0;
+	int completed = 0;
+};
+
 class CloudTranslateProvider final
 	: public QObject
 	, public Ui::TranslateProvider {
 public:
 	explicit CloudTranslateProvider(
 		Contracts::TranslationProviderId provider);
+	CloudTranslateProvider(
+		not_null<Main::Session*> session,
+		PeerId peerId,
+		Contracts::TranslationProviderId provider,
+		Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
+			automaticRequestValid);
 	~CloudTranslateProvider() override;
 
 	[[nodiscard]] bool supportsMessageId() const override;
@@ -88,6 +105,7 @@ private:
 	[[nodiscard]] bool consumePendingConsent(
 		const std::shared_ptr<PendingConsent> &state);
 	void cancelPendingConsent(bool notifyFailure);
+	void pumpAutomaticBatch(const std::shared_ptr<BatchState> &state);
 	[[nodiscard]] std::optional<std::string_view> applyNetworkRoute(
 		const QUrl &url);
 	[[nodiscard]] std::optional<std::string_view> applyExactProxy(
@@ -95,10 +113,16 @@ private:
 	void cancelActiveRequests();
 
 	const Contracts::TranslationProviderId _provider;
+	Main::Session *_session = nullptr;
+	PeerId _peerId;
+	bool _automatic = false;
+	Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
+		_automaticRequestValid;
 	QNetworkAccessManager _network;
 	std::shared_ptr<PendingConsent> _pendingConsent;
 	base::weak_qptr<Ui::GenericBox> _pendingConsentBox;
 	uint64 _consentGeneration = 0;
+	std::shared_ptr<BatchState> _automaticBatch;
 
 };
 
@@ -202,7 +226,8 @@ private:
 		return CaiyunTarget(code);
 	} else if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
 		return DeepLTarget(code);
-	} else if (provider == Id::kGoogleCloudV2) {
+	} else if (provider == Id::kGoogleCloudV2
+		|| provider == Id::kGoogleWeb) {
 		return (code.section('-', 0, 0) == u"nb"_q) ? u"no"_q : code;
 	} else if (provider == Id::kYandexCloudV2) {
 		const auto base = code.section('-', 0, 0);
@@ -267,6 +292,24 @@ private:
 			{ u"format"_q, u"text"_q },
 		});
 		break;
+	case Id::kGoogleWeb: {
+		auto query = QUrlQuery();
+		query.addQueryItem(u"dj"_q, u"1"_q);
+		query.addQueryItem(u"sl"_q, u"auto"_q);
+		query.addQueryItem(u"tl"_q, to);
+		query.addQueryItem(u"ie"_q, u"UTF-8"_q);
+		query.addQueryItem(u"oe"_q, u"UTF-8"_q);
+		query.addQueryItem(u"client"_q, u"at"_q);
+		query.addQueryItem(u"dt"_q, u"t"_q);
+		query.addQueryItem(u"otf"_q, u"2"_q);
+		result.url.setQuery(query);
+		auto form = QUrlQuery();
+		form.addQueryItem(u"q"_q, text);
+		result.body = Secrets::Value(
+			form.toString(QUrl::FullyEncoded).toUtf8());
+		result.contentType = "application/x-www-form-urlencoded; charset=utf-8";
+		break;
+	}
 	case Id::kMicrosoftV3: {
 		auto query = QUrlQuery();
 		query.addQueryItem(u"api-version"_q, u"3.0"_q);
@@ -304,7 +347,9 @@ private:
 	case Id::kUnknown:
 		return std::nullopt;
 	}
-	result.body = Secrets::Value(body.toJson(QJsonDocument::Compact));
+	if (result.body.empty()) {
+		result.body = Secrets::Value(body.toJson(QJsonDocument::Compact));
+	}
 	return (result.body.bytes().size() <= kMaxRequestBytes)
 		? std::make_optional(std::move(result))
 		: std::nullopt;
@@ -333,6 +378,9 @@ void ConsumeResponse(
 	using Id = Contracts::TranslationProviderId;
 	if (provider == Id::kCaiyunV1) {
 		const auto target = parsed.object().value(u"target"_q).toArray();
+		if (target.size() != 1) {
+			return std::nullopt;
+		}
 		auto translated = QStringList();
 		translated.reserve(target.size());
 		for (const auto &value : target) {
@@ -345,17 +393,36 @@ void ConsumeResponse(
 		return text.isEmpty() ? std::nullopt : std::make_optional(text);
 	} else if (provider == Id::kDeeplFree || provider == Id::kDeeplPro) {
 		const auto list = parsed.object().value(u"translations"_q).toArray();
-		const auto text = list.isEmpty()
-			? QString()
-			: list.at(0).toObject().value(u"text"_q).toString();
+		const auto text = (list.size() == 1)
+			? list.at(0).toObject().value(u"text"_q).toString()
+			: QString();
 		return text.isEmpty() ? std::nullopt : std::make_optional(text);
 	} else if (provider == Id::kGoogleCloudV2) {
 		const auto data = parsed.object().value(u"data"_q).toObject();
 		const auto list = data.value(u"translations"_q).toArray();
-		const auto encoded = list.isEmpty()
-			? QString()
-			: list.at(0).toObject().value(
-				u"translatedText"_q).toString();
+		const auto encoded = (list.size() == 1)
+			? list.at(0).toObject().value(
+				u"translatedText"_q).toString()
+			: QString();
+		if (encoded.isEmpty()) {
+			return std::nullopt;
+		}
+		auto document = QTextDocument();
+		document.setHtml(encoded);
+		return document.toPlainText();
+	} else if (provider == Id::kGoogleWeb) {
+		const auto sentences = parsed.object().value(u"sentences"_q).toArray();
+		if (sentences.isEmpty()) {
+			return std::nullopt;
+		}
+		auto encoded = QString();
+		for (const auto &sentence : sentences) {
+			const auto translated = sentence.toObject().value(u"trans"_q);
+			if (!translated.isString()) {
+				return std::nullopt;
+			}
+			encoded.append(translated.toString());
+		}
 		if (encoded.isEmpty()) {
 			return std::nullopt;
 		}
@@ -364,18 +431,18 @@ void ConsumeResponse(
 		return document.toPlainText();
 	} else if (provider == Id::kMicrosoftV3) {
 		const auto root = parsed.array();
-		const auto list = root.isEmpty()
-			? QJsonArray()
-			: root.at(0).toObject().value(u"translations"_q).toArray();
-		const auto text = list.isEmpty()
-			? QString()
-			: list.at(0).toObject().value(u"text"_q).toString();
+		const auto list = (root.size() == 1)
+			? root.at(0).toObject().value(u"translations"_q).toArray()
+			: QJsonArray();
+		const auto text = (root.size() == 1 && list.size() == 1)
+			? list.at(0).toObject().value(u"text"_q).toString()
+			: QString();
 		return text.isEmpty() ? std::nullopt : std::make_optional(text);
 	} else if (provider == Id::kYandexCloudV2) {
 		const auto list = parsed.object().value(u"translations"_q).toArray();
-		const auto text = list.isEmpty()
-			? QString()
-			: list.at(0).toObject().value(u"text"_q).toString();
+		const auto text = (list.size() == 1)
+			? list.at(0).toObject().value(u"text"_q).toString()
+			: QString();
 		return text.isEmpty() ? std::nullopt : std::make_optional(text);
 	}
 	return std::nullopt;
@@ -385,16 +452,21 @@ void ConsumeResponse(
 		const Contracts::TranslationProviderPolicy &policy,
 		int characters) {
 	const auto endpoint = QUrl(FromUtf8(policy.fixedEndpoint));
-	auto result = u"Provider: %1\nHost: %2\nText: %3 characters\n\n"
+	auto result = u"Provider: %1\nEndpoint: %2\nText: %3 characters\n\n"
 		u"The message text will be sent only after you confirm. "
 		u"NX will not switch to another provider if this request fails."_q
 		.arg(FromUtf8(policy.displayName))
-		.arg(endpoint.host())
+		.arg(endpoint.toString(QUrl::FullyEncoded))
 		.arg(characters);
 	if (policy.provider == Contracts::TranslationProviderId::kCaiyunV1) {
 		result.append(
 			u"\n\nTranslation provided by Caiyun LingoCloud · "
-			u"数据来自-彩云小译"_q);
+				u"数据来自-彩云小译"_q);
+	} else if (policy.provider == Contracts::TranslationProviderId::kGoogleWeb) {
+		result.append(
+			u"\n\nThis no-key compatibility endpoint is experimental, is not "
+			u"the supported Google Cloud Translation API, and may stop working "
+			u"without notice."_q);
 	}
 	return result;
 }
@@ -404,8 +476,22 @@ CloudTranslateProvider::CloudTranslateProvider(
 : _provider(provider) {
 }
 
+CloudTranslateProvider::CloudTranslateProvider(
+		not_null<Main::Session*> session,
+		PeerId peerId,
+		Contracts::TranslationProviderId provider,
+		Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
+			automaticRequestValid)
+: _provider(provider)
+, _session(session)
+, _peerId(peerId)
+, _automatic(true)
+, _automaticRequestValid(std::move(automaticRequestValid)) {
+}
+
 CloudTranslateProvider::~CloudTranslateProvider() {
 	++_consentGeneration;
+	_automaticBatch.reset();
 	cancelPendingConsent(false);
 	const auto replies = _network.findChildren<QNetworkReply*>();
 	for (const auto reply : replies) {
@@ -422,6 +508,10 @@ void CloudTranslateProvider::request(
 		Ui::TranslateProviderRequest request,
 		LanguageId to,
 		Fn<void(Ui::TranslateProviderResult)> done) {
+	if (_automatic) {
+		performRequest(std::move(request), to, std::move(done));
+		return;
+	}
 	const auto generation = ++_consentGeneration;
 	const auto weak = QPointer<CloudTranslateProvider>(this);
 	cancelActiveRequests();
@@ -490,40 +580,69 @@ void CloudTranslateProvider::request(
 
 void CloudTranslateProvider::requestBatch(
 		std::vector<Ui::TranslateProviderRequest> requests,
-		const LanguageId &,
+		const LanguageId &to,
 		Fn<void(int, Ui::TranslateProviderResult)> doneOne,
 		Fn<void()> doneAll) {
-	for (auto i = 0; i != int(requests.size()); ++i) {
-		doneOne(i, Failure());
+	if (!_automatic || _automaticBatch) {
+		for (auto i = 0; i != int(requests.size()); ++i) {
+			doneOne(i, Failure());
+		}
+		doneAll();
+		return;
+	} else if (requests.empty()) {
+		doneAll();
+		return;
 	}
-	doneAll();
+	const auto state = std::make_shared<BatchState>(BatchState{
+		.requests = std::move(requests),
+		.to = to,
+		.doneOne = std::move(doneOne),
+		.doneAll = std::move(doneAll),
+	});
+	state->finished.resize(state->requests.size());
+	_automaticBatch = state;
+	pumpAutomaticBatch(state);
 }
 
 void CloudTranslateProvider::performRequest(
 		Ui::TranslateProviderRequest request,
 		LanguageId to,
 		Fn<void(Ui::TranslateProviderResult)> done) {
-	if (SelectedProvider() != _provider) {
-		done(Failure());
-		return;
-	}
-	const auto slot = CredentialSlot(_provider);
-	if (!slot) {
-		done(Failure());
-		return;
-	}
-	const auto stored = Secrets::Read(*slot);
-	if (stored.status != Secrets::Status::Success) {
-		done(Failure());
-		return;
-	}
-	const auto credential = ParseCredential(stored.value, _provider);
-	if (!credential) {
+	const auto automaticGrant = _automatic
+		? AutomaticCloudGrantFor(_session, _peerId, _provider)
+		: std::optional<AutomaticCloudGrant>();
+	if ((_automatic && !automaticGrant)
+		|| (_automatic
+			&& (!_automaticRequestValid
+				|| !_automaticRequestValid(request, to)))
+		|| (!_automatic && SelectedProvider() != _provider)) {
 		done(Failure());
 		return;
 	}
 	const auto providerPolicy = Contracts::PolicyForTranslationProvider(
 		_provider);
+	const auto textSize = request.text.text.size();
+	if (!providerPolicy.isCloud()
+		|| textSize <= 0
+		|| textSize > providerPolicy.maxTextCharacters
+		|| !IsValidLanguageCode(to.twoLetterCode())) {
+		done(Failure());
+		return;
+	}
+	auto credential = std::optional<Credential>();
+	const auto slot = CredentialSlot(_provider);
+	if (slot) {
+		const auto stored = Secrets::Read(*slot);
+		if (stored.status == Secrets::Status::Success) {
+			credential = ParseCredential(stored.value, _provider);
+		}
+	} else if (ProviderUsesNoCredential(_provider)) {
+		credential.emplace();
+	}
+	if (!credential) {
+		done(Failure());
+		return;
+	}
 	const auto target = ProviderTarget(_provider, to.twoLetterCode());
 	if (!target || !IsValidLanguageCode(*target)) {
 		done(Failure());
@@ -544,22 +663,51 @@ void CloudTranslateProvider::performRequest(
 		done(Failure());
 		return;
 	}
-	auto policy = NetworkGateway::DefaultRequest(
-		Contracts::NetworkPurpose::kTranslation);
+	const auto freshAutomaticGrant = _automatic
+		? AutomaticCloudGrantFor(_session, _peerId, _provider)
+		: std::optional<AutomaticCloudGrant>();
+	if (_automatic
+		&& (!freshAutomaticGrant
+			|| !_automaticRequestValid
+			|| !_automaticRequestValid(request, to)
+			|| freshAutomaticGrant->provider != automaticGrant->provider
+			|| freshAutomaticGrant->binding != automaticGrant->binding
+			|| freshAutomaticGrant->explicitOptIn
+				!= automaticGrant->explicitOptIn
+			|| freshAutomaticGrant->consent != automaticGrant->consent
+			|| freshAutomaticGrant->previewShown
+				!= automaticGrant->previewShown)) {
+		done(Failure());
+		return;
+	}
+	const auto purpose = _automatic
+		? Contracts::NetworkPurpose::kAutomaticTranslation
+		: Contracts::NetworkPurpose::kTranslation;
+	auto policy = NetworkGateway::DefaultRequest(purpose);
 	policy.enabled = true;
-	policy.userAction = true;
-	policy.consent = true;
-	policy.previewShown = true;
+	policy.selected = true;
+	policy.userAction = !_automatic;
+	policy.explicitOptIn = freshAutomaticGrant
+		? freshAutomaticGrant->explicitOptIn
+		: false;
+	policy.consent = freshAutomaticGrant ? freshAutomaticGrant->consent : true;
+	policy.previewShown = freshAutomaticGrant
+		? freshAutomaticGrant->previewShown
+		: true;
 	policy.endpointClass = providerPolicy.endpointClass;
 	policy.route = *route;
 	if (!NetworkGateway::EvaluateAttempt(policy).allowed()) {
 		done(Failure());
 		return;
 	}
+	if (_automatic
+		&& (!_automaticRequestValid
+			|| !_automaticRequestValid(request, to))) {
+		done(Failure());
+		return;
+	}
 	auto networkRequest = QNetworkRequest(prepared->url);
-	networkRequest.setHeader(
-		QNetworkRequest::ContentTypeHeader,
-		u"application/json; charset=utf-8"_q);
+	networkRequest.setRawHeader("Content-Type", prepared->contentType);
 	networkRequest.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
 		QNetworkRequest::ManualRedirectPolicy);
@@ -583,13 +731,63 @@ void CloudTranslateProvider::performRequest(
 			&& !response->overflow)
 			? ParseResponse(_provider, response->body)
 			: std::nullopt;
+		reply->deleteLater();
 		done(translated
 			? Ui::TranslateProviderResult{
-				.text = tr::marked(*translated),
+				.text = TextWithEntities{ .text = *translated },
 			}
 			: Failure());
-		reply->deleteLater();
 	});
+}
+
+void CloudTranslateProvider::pumpAutomaticBatch(
+		const std::shared_ptr<BatchState> &state) {
+	constexpr auto kMaxConcurrentAutomaticRequests = 1;
+	if (_automaticBatch != state) {
+		return;
+	}
+	while (state->running < kMaxConcurrentAutomaticRequests
+		&& state->next < int(state->requests.size())) {
+		const auto index = state->next++;
+		++state->running;
+		const auto weak = QPointer<CloudTranslateProvider>(this);
+		performRequest(
+			std::move(state->requests[index]),
+			state->to,
+			[=](Ui::TranslateProviderResult result) {
+				if (!weak
+					|| weak->_automaticBatch != state
+					|| state->finished[index]) {
+					return;
+				}
+				state->finished[index] = true;
+				--state->running;
+				++state->completed;
+				const auto failed = !result.text.has_value();
+				state->doneOne(index, std::move(result));
+				if (!weak || weak->_automaticBatch != state) {
+					return;
+				}
+				if (failed) {
+					while (state->next < int(state->requests.size())) {
+						const auto skipped = state->next++;
+						state->finished[skipped] = true;
+						++state->completed;
+						state->doneOne(skipped, Failure());
+						if (!weak || weak->_automaticBatch != state) {
+							return;
+						}
+					}
+				}
+				weak->pumpAutomaticBatch(state);
+			});
+	}
+	if (state->completed == int(state->requests.size())
+		&& _automaticBatch == state) {
+		_automaticBatch.reset();
+		auto doneAll = std::move(state->doneAll);
+		doneAll();
+	}
 }
 
 bool CloudTranslateProvider::consumePendingConsent(
@@ -675,6 +873,20 @@ void CloudTranslateProvider::cancelActiveRequests() {
 std::unique_ptr<Ui::TranslateProvider> CreateCloudTranslateProvider(
 		Contracts::TranslationProviderId provider) {
 	return std::make_unique<CloudTranslateProvider>(provider);
+}
+
+std::unique_ptr<Ui::TranslateProvider>
+CreateAutomaticCloudTranslateProvider(
+		not_null<Main::Session*> session,
+		PeerId peerId,
+		Contracts::TranslationProviderId provider,
+		Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
+			automaticRequestValid) {
+	return std::make_unique<CloudTranslateProvider>(
+		session,
+		peerId,
+		provider,
+		std::move(automaticRequestValid));
 }
 
 } // namespace Nx::Translation

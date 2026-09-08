@@ -4,6 +4,21 @@
   "defaultProvider": "telegram",
   "unknownProviderPolicy": "unavailable",
   "implicitFallbackPolicy": "forbidden",
+  "automaticModePolicy": {
+    "defaultProvider": "telegram",
+    "cloudAuthorization": "per_dialog_standing_opt_in",
+    "grantBinding": [
+      "account",
+      "dialog",
+      "provider_id",
+      "fixed_endpoint",
+      "consent_version"
+    ],
+    "consentVersion": 1,
+    "serverFlagsAuthorizeCloud": false,
+    "providerChangeRevokesConsent": true,
+    "unsupportedContentPolicy": "leave_untranslated"
+  },
   "providers": [
     {
       "id": "caiyun_v1",
@@ -72,6 +87,24 @@
       "fixedEndpoint": "https://translation.googleapis.com/language/translate/v2",
       "requestMethod": "POST",
       "textLocation": "json_body",
+      "requiresExplicitConsent": true,
+      "requiresPreview": true,
+      "redirectPolicy": "forbidden",
+      "maxTextCharacters": 5000
+    },
+    {
+      "id": "google_web",
+      "symbol": "GOOGLE_WEB",
+      "displayName": "Google Translate (no key, experimental)",
+      "kind": "cloud",
+      "transport": "https_post",
+      "availability": "adapter",
+      "credentialSlot": null,
+      "credentialLocation": "none",
+      "endpointClass": "configured_provider",
+      "fixedEndpoint": "https://translate.google.com/translate_a/single",
+      "requestMethod": "POST",
+      "textLocation": "form_body",
       "requiresExplicitConsent": true,
       "requiresPreview": true,
       "redirectPolicy": "forbidden",
