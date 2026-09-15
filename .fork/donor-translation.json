@@ -1,0 +1,205 @@
+{
+  "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
+  "license": "GPL-3.0; original per-file notices retained",
+  "catalogSha256": "bf784db23a1e3220ac7853d7c289ad89c0806d0ee9d1cfe83b5dde5fa9408b06",
+  "generatedHeaderSha256": "de05f25930d451a1c64f974ca6294958aef5ad6e2e29c3e0b69d274073835d5f",
+  "referenceFiles": [
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/CustomElementHandler.java",
+      "sha256": "da8bd17d7d6b5256b00c4e43c1da926a480be086bcf6aecb9c65c39fcc6ecdae",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/CustomElementHandler.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/HTMLKeeper.java",
+      "sha256": "097bb74a3f844dc45aabf0e6f078de1f5d705eb91d5a9e015a5e897ec6ded8c8",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/HTMLKeeper.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/HTMLTagAttributesHandler.java",
+      "sha256": "6bbf088897d18abbe70fbe083396e681cbdf9359e68e7000c1d886e711a2245f",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/HTMLTagAttributesHandler.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/TransUtils.java",
+      "sha256": "436497b88946fb220417926219459fd137c63d3159847a2d48a387d3eee3788b",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/TransUtils.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/Translator.kt",
+      "sha256": "21bc6054edfa89bf14fdf2d206f6475110f52b89e7e31200b50fb45d64c0fe51",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/Translator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/DeepLTranslator.kt",
+      "sha256": "39dc949391f0f47eb807b47e4e1e94d30463efddcbf5da1d9acd06994270599c",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/DeepLTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/GoogleAppTranslator.kt",
+      "sha256": "9b94b5448bdbc0a33dcdd72ac7223a5760a3bd970879f1ee5d3a7c0fcf6cdbaf",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/GoogleAppTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/GoogleCloudTranslator.kt",
+      "sha256": "aaf3298f355c9f33911365ed7991174bf94746d1c25264fca15660eb90e4a3d4",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/GoogleCloudTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/GoogleTranslator.kt",
+      "sha256": "089adfc891f1d6410178415122bd6363ab9a0496f4ad9224a4b9e7642ea4d561",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/GoogleTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/LLMTranslator.kt",
+      "sha256": "91f66b84a6a0851691e0a3ee7d6dd6505ee89b7a5ae0095519e9f75f4e449ceb",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/LLMTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/LingoTranslator.kt",
+      "sha256": "b6a244fd139410735a81a9ba98151986c62d11f4165586b384f27a34c9926d98",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/LingoTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/MicrosoftTranslator.kt",
+      "sha256": "502cbaf874f37cd686bd3db31d41258ce844ce4a83749573bb9187a686d0eed1",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/MicrosoftTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/RealMicrosoftTranslator.kt",
+      "sha256": "413196aa5763b882c39d7cc65964351bfff28847371a6720d9e0d8eea0a298f1",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/RealMicrosoftTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/TelegramAPITranslator.kt",
+      "sha256": "a4aee2ce484c43746e6f82a7cdbbade65c96813b2f2cab7943cc6fd3617dadad",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/TelegramAPITranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/TranSmartTranslator.kt",
+      "sha256": "c7de7261dcd43c3f967c71b7f8010c0c2a652704d54c380462016d5912aeb386",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/TranSmartTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/YandexTranslator.kt",
+      "sha256": "50f7a77e468bd8f43f7acd09ce3f97045f734a33d96f24d075f32479bd2ba68c",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/YandexTranslator.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/fallback/DeepLTranslatorNeko.java",
+      "sha256": "063241eb57de1a9a09c9a4c66e03a2686c3ea905afbe17a919a6d023b30b5eee",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/fallback/DeepLTranslatorNeko.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/fallback/GoogleTranslatorNeko.java",
+      "sha256": "3fc1c292b71c7798a8ef3e4a93b006769e79834e3a5f5b21223a55cd600bcf88",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/fallback/GoogleTranslatorNeko.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/source/raw/BingTranslatorRaw.java",
+      "sha256": "54def68f09c81b467f25604520f6cdb9f91c0a7d199809745b6d1f9ff85bca4b",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/translate/source/raw/BingTranslatorRaw.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/LlmConfig.kt",
+      "sha256": "cc6d94f7c35838119f7cab2f7083e561b2fedf6a1a955efee6ec821255e17406",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/LlmConfig.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/net/OpenAICompatClient.java",
+      "sha256": "661e28b973405f4c9ede3056b2a2af9611bed3665495f98320cfaad5670e3ec0",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/net/OpenAICompatClient.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/preset/PresetRegistry.kt",
+      "sha256": "b64c08d8be2a05a90d4f7df51d360617176e0d0b44c2ab7b2ae6df586952803a",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/preset/PresetRegistry.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/ui/EditTextFactory.java",
+      "sha256": "93c9c4cf20b62cd4b20b5e0f735f76036dbbe19889ffddc2e9afdfbda0e52474",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/ui/EditTextFactory.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/utils/ModelUtil.kt",
+      "sha256": "5e8f1dee5950eb489fc1dfaf12ea41f0db5aad4428509aaec78cfeb5b9918aeb",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/utils/ModelUtil.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/llm/utils/UrlNormalizer.kt",
+      "sha256": "7f585708353a55aa772ecfbf44a1a97bdf521787037a5c524466d609c0a48811",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/llm/utils/UrlNormalizer.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/HttpClient.kt",
+      "sha256": "257f1f44cf9afd44e38fffc1560afba1919da96301bef0922ff650dd9ca89fea",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/utils/HttpClient.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AppScope.kt",
+      "sha256": "51f93a226c764a21f4bc15a56b12ffc0c892cd3b837c4a72f4b9c594335be018",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/utils/AppScope.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/Langs.kt",
+      "sha256": "b2272e7f1d9ee898c5fff342831e95a299b22e26903baf3ae36fb8af06d95bb1",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/utils/Langs.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoTranslatorSettingsActivity.java",
+      "sha256": "0eaa9e797f01d54b582f00c4ea32ca815a91c6c5daa946348a40fdd5577454fc",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/settings/NxTranslationSettingsActivity.java"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/parts/MessageTrans.kt",
+      "sha256": "95060b8e259f76d35fb0ffcad6a223e47cc4518b19e59c175191efc23d6ea5e7",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/parts/MessageTrans.kt"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java",
+      "sha256": "e0d613565fdad2152f8bd6d15e5bfdbf268603947a0e3ba963cc6ae0be5fbe28",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/NekoConfig.kt",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/config/ConfigItem.java",
+      "sha256": "65161f6ed60e2439f6c783b51aa3e31ad30f13d92743bde384ee1e6036c5dbd6",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/config/ConfigItem.java",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/MessageHelper.java",
+      "sha256": "d7e733ba1f623d99cdeed4e753dfd2628a309f4798adecf1827629d68de8147d",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/helpers/MessageHelper.java",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/ui/PopupBuilder.kt",
+      "sha256": "ee67d57779dbb9175b3f0e942f93de410206979afaea9bd989d9a815f3e7acc7",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/ui/PopupBuilder.kt",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AlertUtil.kt",
+      "sha256": "954aef0216ece4fa8eced7eb55e7d13d9d4d47b60265cc19f6f89bcccfe91d1f",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/utils/AlertUtil.kt",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    },
+    {
+      "source": "TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt",
+      "sha256": "04aa808d73a05ea94007dbc9ccba2708af0606c2523c6f0a219e8f76e0e45435",
+      "androidReference": "TMessagesProj/src/main/java/org/nx/android/translation/donor/NaConfig.kt",
+      "adaptation": "Translation-only subset or compatibility adapter for current upstream APIs and NX storage."
+    }
+  ],
+  "dependency": {
+    "coordinates": "app.nekogram.translator:translator:1.6.1",
+    "license": "GPL-3.0",
+    "aarSha256": "08cdf350bd21b6cc063a8fb0141eed6cdf06c06772c5080ca38114dce07a8f27",
+    "jarSha256": "9e320d75f545614afc882ad21fde6f01bb6f00ee7aa1d0afc014b110fe1db4b4"
+  },
+  "adaptations": [
+    "Qt-native implementation of donor protocol and UI behavior, using the same catalog, provider order, defaults and localization.",
+    "Native compose, message/poll/rich-message and Instant View hooks; existing NX module boundaries retained.",
+    "Windows Credential Manager, macOS Keychain and Linux Secret Service store user keys; no plaintext fallback."
+  ]
+}

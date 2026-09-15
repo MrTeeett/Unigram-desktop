@@ -1,12 +1,17 @@
 #include "nx/settings/nx_settings.h"
 
+#include "boxes/stickers_box.h"
+#include "lang/lang_keys.h"
 #include "nx/connection_ledger.h"
 #include "nx/privacy_policy.h"
+#include "nx/settings/general_settings.h"
 #include "nx/settings/translation_settings_box.h"
+#include "nx/settings/general_settings_section.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
+#include "window/window_session_controller.h"
 
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
@@ -145,8 +150,21 @@ const ::Settings::SectionBuildMethod kRootSection = [](
 		.controller = controller,
 		.showOther = std::move(showOther),
 	});
+	AddGeneralSectionButton(builder);
+	AddTranslationSectionButton(builder);
+	if (General::Bool(u"ShowStickersRowToplevel"_q)) {
+		builder.addButton({
+			.id = u"nx/stickers"_q,
+			.title = tr::lng_stickers_you_have(),
+			.icon = { &st::menuIconStickers },
+			.onClick = [=] {
+				controller->show(Box<StickersBox>(
+					controller->uiShow(),
+					StickersBox::Section::Installed));
+			},
+		});
+	}
 	BuildPrivacyContent(builder);
-	AddTranslationContent(builder);
 };
 
 Root::Root(

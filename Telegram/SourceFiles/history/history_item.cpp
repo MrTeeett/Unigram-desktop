@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/translation/message_translation.h"
 #include "history/history_item.h"
 
 #include "api/api_premium.h"
@@ -3956,6 +3957,7 @@ const TextWithEntities &HistoryItem::originalText() const {
 }
 
 const TextWithEntities &HistoryItem::translatedText() const {
+	if (const auto manual = Nx::Translation::ManualText(this)) return *manual;
 	if (isService()) {
 		static const auto kEmpty = TextWithEntities();
 		return kEmpty;
@@ -3996,6 +3998,7 @@ TextWithEntities HistoryItem::translatedTextWithLocalEntities() const {
 
 auto HistoryItem::translatedRichPage() const
 -> std::shared_ptr<const Iv::RichPage> {
+	if (const auto manual = Nx::Translation::ManualRichPage(this)) return manual;
 	const auto original = richPage();
 	if (!original) {
 		return nullptr;

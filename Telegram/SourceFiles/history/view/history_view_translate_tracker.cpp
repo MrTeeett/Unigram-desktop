@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/translation/message_translation.h"
 #include "history/view/history_view_translate_tracker.h"
 
 #include "apiwrap.h"
@@ -15,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_channel.h"
 #include "data/data_flags.h"
 #include "data/data_peer.h"
+#include "data/data_media_types.h"
 #include "data/data_peer_values.h" // Data::AmPremiumValue.
 #include "data/data_session.h"
 #include "history/history.h"
@@ -77,12 +79,16 @@ void TranslateTracker::setup() {
 		Core::App().settings().translateChatEnabledValue(),
 		Data::AmPremiumValue(&_history->session()),
 		std::move(autoTranslationValue),
-		Nx::Translation::AutomaticSelectedProviderValue(
-		) | rpl::map([](Nx::Contracts::TranslationProviderId provider) {
-			return Nx::Contracts::PolicyForTranslationProvider(
-				provider).isCloud();
+		Nx::Translation::SelectedProviderValue(
+		) | rpl::map([](Nx::Translation::Provider provider) {
+			return std::pair{
+				Nx::Translation::Option(u"TelegramUIAutoTranslate"_q).toBool(true),
+				Nx::Translation::IsCloudProvider(provider),
+			};
 		}),
-		_1 && (_2 || _3 || _4));
+		[](bool enabled, bool premium, auto server, std::pair<bool, bool> donor) {
+			return enabled && donor.first && (premium || server || donor.second);
+		});
 	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
 		_trackingLifetime.destroy();
 		if (tracking) {
@@ -130,13 +136,12 @@ bool TranslateTracker::add(
 		bool skipDependencies) {
 	Expects(_addedInBunch >= 0);
 
-	const auto cloudAutomatic = Nx::Contracts::PolicyForTranslationProvider(
-		Nx::Translation::AutomaticSelectedProvider()).isCloud();
+	const auto cloudAutomatic = Nx::Translation::IsCloudProvider(Nx::Translation::SelectedProvider());
 	if ((item->out()
 			&& (cloudAutomatic || !item->history()->peer->autoTranslation()))
 		|| item->isService()
 		|| !item->isRegular()
-		|| item->isOnlyEmojiAndSpaces()) {
+		|| (item->isOnlyEmojiAndSpaces() && !Nx::Translation::HasAuxiliarySource(item))) {
 		return false;
 	}
 	if (item->translationShowRequiresCheck(
@@ -168,7 +173,7 @@ bool TranslateTracker::add(
 		i->second.generation = _generation;
 		return true;
 	}
-	const auto &text = item->originalText().text;
+	const auto text = Nx::Translation::MessageSource(item).text;
 	_itemsForRecognize.emplace(id, ItemForRecognize{
 		.generation = _generation,
 		.id = (_trackingLanguage.current()
@@ -182,17 +187,26 @@ bool TranslateTracker::add(
 void TranslateTracker::switchTranslation(
 		not_null<HistoryItem*> item,
 		LanguageId id) {
-	if (Nx::Translation::AutomaticSelectedProvider()
-			== Nx::Contracts::TranslationProviderId::kTelegram) {
+	if (Nx::Translation::SelectedProvider()
+			== Nx::Translation::Provider::kTelegram) {
 		_history->session().api().transcribes().checkSummaryToTranslate(
 			item->fullId());
 	}
 	if (item->translationShowRequiresRequest(id, _providerCacheTag)) {
-		if (item->richPage() && !_provider->supportsMessageId()) {
-			item->translationDone(
-				id,
-				TextWithEntities(),
-				_providerCacheTag);
+		if (!_provider->supportsMessageId()
+				&& (item->richPage() || (item->media() && item->media()->poll())
+					|| Nx::Translation::HasAuxiliarySource(item))) {
+			const auto cacheTag = _providerCacheTag;
+			const auto owner = &_history->owner();
+			const auto fullId = item->fullId();
+			Nx::Translation::TranslateMessage(item, id,
+				Nx::Translation::AutomaticProviderFor(&_history->session(), _history->peer->id), false,
+				[=](bool success) {
+					if (const auto current = owner->message(fullId)) {
+						current->translationDone(id, success
+							? current->originalText() : TextWithEntities(), cacheTag);
+					}
+				});
 			return;
 		}
 		_itemsToRequest.emplace(item->fullId(), ItemToRequest{
@@ -419,7 +433,7 @@ void TranslateTracker::requestSome() {
 				}
 				item->translationDone(
 					to,
-					result.text.value_or(TextWithEntities()),
+					Nx::Translation::WithOriginal(item->originalText(), result.text.value_or(TextWithEntities()), false),
 					providerCacheTag);
 			}
 		},
@@ -572,7 +586,7 @@ void TranslateTracker::trackTranslationDisabled() {
 	const auto revokeIfDisabled = [=] {
 		using TranslationFlag = PeerData::TranslationFlag;
 		if (_history->peer->translationFlag() == TranslationFlag::Disabled) {
-			Nx::Translation::RevokeAutomaticCloudForDialog(
+			Nx::Translation::CancelDialogTranslation(
 				&_history->session(),
 				_history->peer->id);
 			if (_history->translatedTo()) {

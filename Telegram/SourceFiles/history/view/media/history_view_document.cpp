@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_resolver.h"
 #include "data/data_file_click_handler.h"
 #include "api/api_transcribes.h"
+#include "nx/translation/message_translation.h"
 #include "apiwrap.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
@@ -536,7 +537,7 @@ QSize Document::countOptimalSize() {
 				? tr::italic(tr::lng_audio_transcribe_long(tr::now))
 				: entry.failed
 				? tr::italic(tr::lng_attach_failed(tr::now))
-				: TextWithEntities{ entry.result }.append(
+				: Nx::Translation::AuxiliaryText(_realParent, { entry.result }).append(
 					pending
 						? Ui::Text::LottieEmoji(descriptor)
 						: TextWithEntities());

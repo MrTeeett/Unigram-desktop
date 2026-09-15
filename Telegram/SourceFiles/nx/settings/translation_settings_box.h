@@ -6,6 +6,9 @@ class SectionBuilder;
 
 namespace Nx::Settings {
 
+void AddTranslationSectionButton(
+	::Settings::Builder::SectionBuilder &builder);
+
 void AddTranslationContent(
 	::Settings::Builder::SectionBuilder &builder);
 

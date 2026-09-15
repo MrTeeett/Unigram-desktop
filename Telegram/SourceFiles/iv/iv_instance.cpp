@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "iv/iv_instance.h"
+#include "nx/translation/article_translation.h"
 
 #include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
@@ -371,6 +372,7 @@ private:
 	const Fn<void(QString)> _openChannel;
 	const Fn<void(QString)> _joinChannel;
 	QString _id;
+	std::unique_ptr<Nx::Translation::ArticleTranslation> _nxTranslation;
 	std::unique_ptr<Markdown::Controller> _markdownController;
 	std::shared_ptr<Markdown::MediaRuntime> _markdownMediaRuntime;
 	QString _markdownRuntimeUrl;
@@ -429,6 +431,7 @@ Shown::Shown(
 }
 
 void Shown::prepare(not_null<Data*> data, const QString &hash) {
+	if (_nxTranslation) _nxTranslation->cancel();
 	const auto richPage = data->richPage();
 	const auto id = data->id();
 	const auto page = _session->data().webpage(data->pageId());
@@ -478,6 +481,20 @@ Markdown::OpenOptions Shown::markdownOpenOptions(
 			FastShareLink(Main::MakeSessionShow(show, _session), url);
 		};
 	}
+	if (!_nxTranslation) _nxTranslation = std::make_unique<Nx::Translation::ArticleTranslation>(_session);
+	options.leavePage = crl::guard(this, [=] { _nxTranslation->cancel(); });
+	const auto source = page->iv ? page->iv->richPage() : nullptr;
+	const auto title = page->displayedSiteName();
+	options.extendMenu = crl::guard(this, [=](not_null<Ui::PopupMenu*> menu) {
+		_nxTranslation->addMenu(menu, source, crl::guard(this, [=](std::shared_ptr<const RichPage> translated) {
+			auto prepared = Markdown::TryPrepareNativeInstantView({
+				.richPage = translated,
+				.mediaRuntime = createMediaRuntime(page),
+			});
+			showMarkdownWindowed(std::move(prepared.content), title, {}, page, true);
+		}));
+	});
+
 	return options;
 }
 

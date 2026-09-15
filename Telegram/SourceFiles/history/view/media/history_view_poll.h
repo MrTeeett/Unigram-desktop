@@ -120,6 +120,7 @@ private:
 	not_null<PollData*> _poll;
 	std::vector<RegisteredWebpage> _registeredWebpages;
 	int _pollVersion = 0;
+	uint64 _nxTranslationVersion = 0;
 	int _totalVotes = 0;
 	bool _voted = false;
 	PollData::Flags _flags = PollData::Flags();

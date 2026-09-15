@@ -1,451 +1,180 @@
 #include "nx/translation/translation_settings.h"
-
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "lang/lang_instance.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
-
-#include <QtCore/QJsonDocument>
-#include <QtCore/QJsonObject>
-#include <QtCore/QJsonParseError>
-#include <QtCore/QUuid>
-
+#include "nx/secrets/secret_store.h"
+#include <QtCore/QJsonArray>
+#include <QtCore/QtEndian>
+#include <map>
 namespace Nx::Translation {
 namespace {
-
-constexpr auto kProviderPreference = "nx-translation-provider"_cs;
-constexpr auto kAutomaticProviderPreference
-	= "nx-translation-automatic-provider"_cs;
-constexpr auto kAutomaticConsentPreference
-	= "nx-translation-automatic-cloud-consent"_cs;
-constexpr auto kAutomaticGrantStorePreference
-	= "nx-translation-automatic-cloud-grants"_cs;
-constexpr auto kAutomaticConsentSchemaVersion = 1;
-constexpr auto kTranslationCatalogSha256 = std::string_view{
-	"dfb4b7bae656b700d97b434d4a748b281040b000dbf731d5716fa7a2bf0ac8a3"
-};
-
-struct AutomaticActivation {
-	Contracts::TranslationProviderId provider
-		= Contracts::TranslationProviderId::kUnknown;
-	QString endpoint;
-	QString id;
-};
-
-struct AutomaticPolicyScope {
-	uint64 accountId = 0;
-	uint64 peerId = 0;
-	bool global = false;
-};
-
-rpl::event_stream<Contracts::TranslationProviderId> ProviderChanges;
-rpl::event_stream<Contracts::TranslationProviderId>
-	AutomaticSelectedProviderChanges;
-rpl::event_stream<bool> AutomaticCloudEnabledChanges;
-rpl::event_stream<AutomaticPolicyScope> AutomaticPolicyChanges;
-rpl::event_stream<> CredentialChanges;
-
-[[nodiscard]] QByteArray WireName(
-		Contracts::TranslationProviderId provider) {
-	const auto wire = Contracts::ToWireName(provider);
-	return QByteArray(wire.data(), int(wire.size()));
+constexpr auto kSettings = "nx-nagram-translation"_cs;
+rpl::event_stream<> Changed;
+rpl::event_stream<Cancellation> Cancelled;
+std::map<std::pair<uint64, uint64>, uint64> ScopeGenerations;
+uint64 Generation = 0;
+std::optional<QJsonObject> SecretValues;
+Secrets::Status SecretStatus = Secrets::Status::Missing;
+QJsonObject ReadSettings() {
+	return QJsonDocument::fromJson(Core::App().settings().readPref<QByteArray>(kSettings)).object();
 }
-
-[[nodiscard]] QString FromUtf8(std::string_view value) {
-	return QString::fromUtf8(value.data(), int(value.size()));
+bool Secret(const QString &key) {
+	return Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"secret"_q].toBool();
 }
-
-[[nodiscard]] QString GrantKey(uint64 accountId, PeerId peerId) {
-	return QString::number(accountId) + '/' + QString::number(peerId.value);
-}
-
-[[nodiscard]] std::optional<QJsonObject> ParseRecord(
-		const QByteArray &serialized,
-		int expectedSize) {
-	if (serialized.isEmpty()) {
-		return std::nullopt;
-	}
-	auto error = QJsonParseError();
-	const auto document = QJsonDocument::fromJson(serialized, &error);
-	if (error.error != QJsonParseError::NoError
-		|| !document.isObject()
-		|| document.object().size() != expectedSize) {
-		return std::nullopt;
-	}
-	return document.object();
-}
-
-[[nodiscard]] bool CommonRecordIsCurrent(
-		const QJsonObject &record,
-		Contracts::TranslationProviderId provider,
-		const QString &endpoint) {
-	return record.value(u"schemaVersion"_q).toInt(-1)
-			== kAutomaticConsentSchemaVersion
-		&& record.value(u"consentVersion"_q).toInt(-1)
-			== Contracts::kAutomaticTranslationConsentVersion
-		&& record.value(u"catalogVersion"_q).toInt(-1)
-			== Contracts::kTranslationProviderContractVersion
-		&& record.value(u"catalogFingerprint"_q).toString()
-			== QString::fromLatin1(
-				kTranslationCatalogSha256.data(),
-				int(kTranslationCatalogSha256.size()))
-		&& record.value(u"provider"_q).toString()
-			== FromUtf8(Contracts::ToWireName(provider))
-		&& record.value(u"endpoint"_q).toString() == endpoint;
-}
-
-[[nodiscard]] std::optional<AutomaticActivation> ReadActivation() {
-	const auto serialized = Core::App().settings().readPref<QByteArray>(
-		kAutomaticConsentPreference);
-	const auto record = ParseRecord(serialized, 7);
-	if (!record) {
-		return std::nullopt;
-	}
-	const auto rawProvider = record->value(u"provider"_q).toString().toUtf8();
-	const auto provider = Contracts::TranslationProviderFromWireName(
-		std::string_view(rawProvider.constData(), rawProvider.size()));
-	const auto policy = Contracts::PolicyForTranslationProvider(provider);
-	const auto endpoint = FromUtf8(policy.fixedEndpoint);
-	const auto id = record->value(u"activation"_q).toString();
-	const auto uuid = QUuid(id);
-	if (provider != AutomaticSelectedProvider()
-		|| !policy.isCloud()
-		|| endpoint.isEmpty()
-		|| !CommonRecordIsCurrent(*record, provider, endpoint)
-		|| uuid.isNull()
-		|| uuid.toString(QUuid::WithoutBraces) != id) {
-		return std::nullopt;
-	}
-	return AutomaticActivation{
-		.provider = provider,
-		.endpoint = endpoint,
-		.id = id,
-	};
-}
-
-[[nodiscard]] QJsonObject CommonRecord(
-		Contracts::TranslationProviderId provider,
-		const QString &endpoint,
-		const QString &activation) {
-	return {
-		{ u"schemaVersion"_q, kAutomaticConsentSchemaVersion },
-		{ u"consentVersion"_q,
-			Contracts::kAutomaticTranslationConsentVersion },
-		{ u"catalogVersion"_q,
-			Contracts::kTranslationProviderContractVersion },
-		{ u"catalogFingerprint"_q,
-			QString::fromLatin1(
-				kTranslationCatalogSha256.data(),
-				int(kTranslationCatalogSha256.size())) },
-		{ u"provider"_q, FromUtf8(Contracts::ToWireName(provider)) },
-		{ u"endpoint"_q, endpoint },
-		{ u"activation"_q, activation },
-	};
-}
-
-[[nodiscard]] QJsonObject ReadGrantStore() {
-	const auto serialized = Core::App().settings().readPref<QByteArray>(
-		kAutomaticGrantStorePreference);
-	const auto root = ParseRecord(serialized, 2);
-	if (!root
-		|| root->value(u"schemaVersion"_q).toInt(-1)
-			!= kAutomaticConsentSchemaVersion
-		|| !root->value(u"grants"_q).isObject()) {
+QJsonObject ReadSecrets() {
+	if (SecretValues) return *SecretValues;
+	const auto result = Secrets::Read(Secrets::Slot::NagramTranslation);
+	SecretStatus = result.status;
+	if (result.status != Secrets::Status::Success && result.status != Secrets::Status::Missing) return {};
+	const auto document = QJsonDocument::fromJson(result.value.bytes());
+	if (result.status == Secrets::Status::Success && !document.isObject()) {
+		SecretStatus = Secrets::Status::InvalidValue;
 		return {};
 	}
-	return root->value(u"grants"_q).toObject();
-}
-
-void WriteGrantStore(const QJsonObject &grants) {
-	if (grants.isEmpty()) {
-		Core::App().settings().clearPref(kAutomaticGrantStorePreference);
-	} else {
-		Core::App().settings().writePref<QByteArray>(
-			kAutomaticGrantStorePreference,
-			QJsonDocument(QJsonObject{
-				{ u"schemaVersion"_q, kAutomaticConsentSchemaVersion },
-				{ u"grants"_q, grants },
-			}).toJson(QJsonDocument::Compact));
+	auto values = document.object();
+	// Read the old NXC1 record without removing it. Migration is committed only
+	// after the new vault item has been saved successfully.
+	if (!values[u"migrated"_q].toBool()) {
+		for (const auto &[slot, key] : { std::pair{ Secrets::Slot::DeepL, u"DeepLTranslateKey"_q },
+				std::pair{ Secrets::Slot::GoogleCloud, u"GoogleCloudTransKey"_q } }) {
+			if (values.contains(key)) continue;
+			const auto old = Secrets::Read(slot);
+			const auto &bytes = old.value.bytes();
+			if (old.status != Secrets::Status::Success || bytes.size() < 12 || !bytes.startsWith("NXC1")) continue;
+			const auto length = qFromBigEndian<quint32>(bytes.constData() + 4);
+			const auto context = qFromBigEndian<quint32>(bytes.constData() + 8);
+			if (length == 0 || length > 2048 || context > 256 || bytes.size() != 12 + length + context) continue;
+			values.insert(key, QString::fromUtf8(bytes.constData() + 12, length));
+		}
+		values.insert(u"migrated"_q, true);
+		if (Secrets::Write(Secrets::Slot::NagramTranslation, Secrets::Value(QJsonDocument(values).toJson(QJsonDocument::Compact))) != Secrets::Status::Success) return values;
 	}
-	Core::App().saveSettings();
+	SecretValues = values;
+	return values;
 }
-
-void CloseAutomaticCloudGate() {
-	Core::App().settings().clearPref(kAutomaticConsentPreference);
-	Core::App().settings().clearPref(kAutomaticGrantStorePreference);
-	Core::App().saveSettings();
-}
-
-void FireGlobalAutomaticPolicyChange() {
-	AutomaticPolicyChanges.fire({ .global = true });
-}
-
-void FireDialogAutomaticPolicyChange(
-		not_null<Main::Session*> session,
-		PeerId peerId) {
-	AutomaticPolicyChanges.fire({
-		.accountId = session->uniqueId(),
-		.peerId = peerId.value,
-	});
-}
-
 } // namespace
-
-Contracts::TranslationProviderId SelectedProvider() {
-	const auto stored = Core::App().settings().readPref<QByteArray>(
-		kProviderPreference);
-	if (stored.isEmpty()) {
-		return Contracts::TranslationProviderFromWireName(
-			Contracts::kDefaultTranslationProvider);
-	}
-	return Contracts::TranslationProviderFromWireName(std::string_view(
-		stored.constData(),
-		stored.size()));
+QJsonValue Option(const QString &key) {
+	const auto values = Secret(key) ? ReadSecrets() : ReadSettings();
+	return values.contains(key) ? values[key]
+		: Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"default"_q];
 }
-
-void SetSelectedProvider(Contracts::TranslationProviderId provider) {
-	if (provider == Contracts::TranslationProviderId::kUnknown
-		|| provider == SelectedProvider()) {
-		return;
+bool SetOption(const QString &key, const QJsonValue &value) {
+	if (Secret(key)) {
+		auto values = ReadSecrets();
+		if (SecretStatus != Secrets::Status::Success && SecretStatus != Secrets::Status::Missing) return false;
+		values.insert(key, value);
+		if (Secrets::Write(Secrets::Slot::NagramTranslation,
+				Secrets::Value(QJsonDocument(values).toJson(QJsonDocument::Compact))) != Secrets::Status::Success) return false;
+		SecretValues = values;
+		SecretStatus = Secrets::Status::Success;
+	} else {
+		auto values = ReadSettings();
+		values.insert(key, value);
+		Core::App().settings().writePref<QByteArray>(kSettings, QJsonDocument(values).toJson(QJsonDocument::Compact));
 	}
-	Core::App().settings().writePref<QByteArray>(
-		kProviderPreference,
-		WireName(provider));
+	if (key == u"showTranslate"_q) Core::App().settings().setTranslateButtonEnabled(value.toBool());
+	if (key == u"TelegramUIAutoTranslate"_q) Core::App().settings().setTranslateChatEnabled(value.toBool());
 	Core::App().saveSettingsDelayed();
-	ProviderChanges.fire_copy(provider);
-}
-
-rpl::producer<Contracts::TranslationProviderId> SelectedProviderValue() {
-	return ProviderChanges.events_starting_with(SelectedProvider());
-}
-
-Contracts::TranslationProviderId AutomaticSelectedProvider() {
-	const auto stored = Core::App().settings().readPref<QByteArray>(
-		kAutomaticProviderPreference);
-	return stored.isEmpty()
-		? Contracts::TranslationProviderId::kTelegram
-		: Contracts::TranslationProviderFromWireName(std::string_view(
-			stored.constData(),
-			stored.size()));
-}
-
-rpl::producer<Contracts::TranslationProviderId>
-AutomaticSelectedProviderValue() {
-	return AutomaticSelectedProviderChanges.events_starting_with(
-		AutomaticSelectedProvider());
-}
-
-bool AutomaticCloudEnabled() {
-	return ReadActivation().has_value();
-}
-
-rpl::producer<bool> AutomaticCloudEnabledValue() {
-	return AutomaticCloudEnabledChanges.events_starting_with(
-		AutomaticCloudEnabled());
-}
-
-bool EnableAutomaticCloud(Contracts::TranslationProviderId provider) {
-	const auto policy = Contracts::PolicyForTranslationProvider(provider);
-	if (!policy.isCloud() || policy.fixedEndpoint.empty()) {
-		return false;
-	} else if (const auto active = ReadActivation();
-		active && active->provider == provider) {
-		return true;
-	}
-	const auto old = AutomaticSelectedProvider();
-	CloseAutomaticCloudGate();
-	const auto endpoint = FromUtf8(policy.fixedEndpoint);
-	const auto activation = QUuid::createUuid().toString(
-		QUuid::WithoutBraces);
-	Core::App().settings().writePref<QByteArray>(
-		kAutomaticProviderPreference,
-		WireName(provider));
-	Core::App().settings().writePref<QByteArray>(
-		kAutomaticConsentPreference,
-		QJsonDocument(CommonRecord(provider, endpoint, activation)).toJson(
-			QJsonDocument::Compact));
-	Core::App().saveSettings();
-	if (old != provider) {
-		AutomaticSelectedProviderChanges.fire_copy(provider);
-	}
-	AutomaticCloudEnabledChanges.fire_copy(true);
-	FireGlobalAutomaticPolicyChange();
+	++Generation;
+	Changed.fire({});
 	return true;
 }
+rpl::producer<> Changes() { return Changed.events(); }
+uint64 Revision() { return Generation; }
+QString String(const QString &key) {
+	if (key == u"Cancel"_q) return tr::lng_cancel(tr::now);
+	if (key == u"Save"_q) return tr::lng_settings_save(tr::now);
+	if (key == u"Search"_q) return tr::lng_dlg_filter(tr::now);
+	if (key == u"Loading"_q) return tr::lng_contacts_loading(tr::now);
+	if (key == u"TranslateTo"_q) return tr::lng_translate_menu_to(tr::now);
+	if (key == u"DoNotTranslate"_q) return tr::lng_translate_settings_choose(tr::now);
+	if (key == u"ShowMore"_q) return tr::lng_stories_show_more(tr::now);
 
-void UseTelegramForAutomaticTranslation() {
-	const auto old = AutomaticSelectedProvider();
-	const auto hadCloudData = !Core::App().settings().readPref<QByteArray>(
-		kAutomaticConsentPreference).isEmpty()
-		|| !Core::App().settings().readPref<QByteArray>(
-			kAutomaticGrantStorePreference).isEmpty();
-	CloseAutomaticCloudGate();
-	Core::App().settings().writePref<QByteArray>(
-		kAutomaticProviderPreference,
-		WireName(Contracts::TranslationProviderId::kTelegram));
-	Core::App().saveSettings();
-	if (old != Contracts::TranslationProviderId::kTelegram) {
-		AutomaticSelectedProviderChanges.fire_copy(
-			Contracts::TranslationProviderId::kTelegram);
-	}
-	if (hadCloudData || old != Contracts::TranslationProviderId::kTelegram) {
-		AutomaticCloudEnabledChanges.fire_copy(false);
-		FireGlobalAutomaticPolicyChange();
-	}
-}
-
-void InvalidateAutomaticCloudConsent(Contracts::TranslationProviderId provider) {
-	if (AutomaticSelectedProvider() != provider) {
-		return;
-	}
-	const auto hadCloudData = !Core::App().settings().readPref<QByteArray>(
-		kAutomaticConsentPreference).isEmpty()
-		|| !Core::App().settings().readPref<QByteArray>(
-			kAutomaticGrantStorePreference).isEmpty();
-	if (!hadCloudData) {
-		return;
-	}
-	CloseAutomaticCloudGate();
-	AutomaticCloudEnabledChanges.fire_copy(false);
-	FireGlobalAutomaticPolicyChange();
-}
-
-std::optional<AutomaticCloudGrant> AutomaticCloudGrantFor(
-		not_null<Main::Session*> session,
-		PeerId peerId,
-		Contracts::TranslationProviderId provider) {
-	const auto active = ReadActivation();
-	if (!active || active->provider != provider) {
-		return std::nullopt;
-	}
-	const auto grants = ReadGrantStore();
-	const auto value = grants.value(GrantKey(session->uniqueId(), peerId));
-	if (!value.isObject()) {
-		return std::nullopt;
-	}
-	const auto record = value.toObject();
-	if (record.size() != 12
-		|| !CommonRecordIsCurrent(record, provider, active->endpoint)
-		|| record.value(u"activation"_q).toString() != active->id
-		|| record.value(u"accountId"_q).toString()
-			!= QString::number(session->uniqueId())
-		|| record.value(u"peerId"_q).toString()
-			!= QString::number(peerId.value)
-		|| !record.value(u"explicitOptIn"_q).toBool(false)
-		|| !record.value(u"consent"_q).toBool(false)
-		|| !record.value(u"previewShown"_q).toBool(false)) {
-		return std::nullopt;
-	}
-	return AutomaticCloudGrant{
-		.provider = provider,
-		.binding = active->id.toUtf8(),
-		.explicitOptIn = true,
-		.consent = true,
-		.previewShown = true,
-	};
-}
-
-bool GrantAutomaticCloudForDialog(
-		not_null<Main::Session*> session,
-		PeerId peerId,
-		Contracts::TranslationProviderId provider) {
-	const auto active = ReadActivation();
-	if (!active || active->provider != provider) {
-		return false;
-	}
-	auto record = CommonRecord(provider, active->endpoint, active->id);
-	record.insert(u"accountId"_q, QString::number(session->uniqueId()));
-	record.insert(u"peerId"_q, QString::number(peerId.value));
-	record.insert(u"explicitOptIn"_q, true);
-	record.insert(u"consent"_q, true);
-	record.insert(u"previewShown"_q, true);
-	auto grants = ReadGrantStore();
-	grants.insert(GrantKey(session->uniqueId(), peerId), record);
-	WriteGrantStore(grants);
-	if (!AutomaticCloudGrantFor(session, peerId, provider)) {
-		return false;
-	}
-	FireDialogAutomaticPolicyChange(session, peerId);
-	return true;
-}
-
-void RevokeAutomaticCloudForDialog(
-		not_null<Main::Session*> session,
-		PeerId peerId) {
-	auto grants = ReadGrantStore();
-	const auto key = GrantKey(session->uniqueId(), peerId);
-	if (!grants.contains(key)) {
-		return;
-	}
-	grants.remove(key);
-	WriteGrantStore(grants);
-	FireDialogAutomaticPolicyChange(session, peerId);
-}
-
-void RevokeAutomaticCloudForAccount(uint64 accountId) {
-	auto grants = ReadGrantStore();
-	auto changed = false;
-	for (auto i = grants.begin(); i != grants.end();) {
-		const auto record = i.value().toObject();
-		if (record.value(u"accountId"_q).toString()
-				== QString::number(accountId)) {
-			i = grants.erase(i);
-			changed = true;
-		} else {
-			++i;
+	const auto strings = Donor::Catalog()[u"strings"_q].toObject();
+	const auto language = Lang::GetInstance().id();
+	auto translated = strings[language].toObject()[key].toString();
+	if (translated.isEmpty()) {
+		for (auto i = strings.begin(); i != strings.end(); ++i) {
+			if (i.key().section('-', 0, 0) == language.section('-', 0, 0)) {
+				translated = i.value().toObject()[key].toString();
+				if (!translated.isEmpty()) break;
+			}
 		}
 	}
-	if (changed) {
-		WriteGrantStore(grants);
-		FireGlobalAutomaticPolicyChange();
+	return translated.isEmpty() ? strings[u"en"_q].toObject()[key].toString(key) : translated;
+}
+QString ProviderName(Provider provider) {
+	for (const auto &value : Donor::Catalog()[u"providers"_q].toArray()) {
+		const auto row = value.toObject();
+		if (row[u"id"_q].toInt() == int(provider)) return String(row[u"label"_q].toString());
 	}
+	return {};
 }
-
-Contracts::TranslationProviderId AutomaticProviderFor(
-		not_null<Main::Session*>,
-		PeerId) {
-	return AutomaticSelectedProvider();
-}
-
-QByteArray AutomaticProviderCacheTag(
-		not_null<Main::Session*> session,
-		PeerId peerId) {
-	const auto provider = AutomaticSelectedProvider();
-	const auto wire = WireName(provider);
-	if (provider == Contracts::TranslationProviderId::kTelegram) {
-		return QByteArrayLiteral("automatic/telegram");
+bool IsCloudProvider(Provider provider) { return provider != Provider::kTelegram; }
+Provider SelectedProvider() {
+	const auto id = Option(u"translationProvider"_q).toInt(1);
+	for (const auto &row : Donor::Catalog()[u"providers"_q].toArray()) {
+		if (row.toObject()[u"id"_q].toInt() == id) return Provider(id);
 	}
-	const auto active = ReadActivation();
-	if (!active || active->provider != provider) {
-		return QByteArrayLiteral("automatic/unavailable/") + wire;
-	}
-	return QByteArrayLiteral("automatic/cloud/")
-		+ wire
-		+ '/'
-		+ active->id.toUtf8()
-		+ (AutomaticCloudGrantFor(session, peerId, provider)
-			? QByteArrayLiteral("/granted")
-			: QByteArrayLiteral("/ungranted"));
+	return Provider::kGoogle;
 }
-
-rpl::producer<> AutomaticProviderChanges(
-		not_null<Main::Session*> session,
-		PeerId peerId) {
-	const auto accountId = session->uniqueId();
-	const auto rawPeerId = peerId.value;
-	return AutomaticPolicyChanges.events(
-	) | rpl::filter([=](AutomaticPolicyScope scope) {
-		return scope.global
-			|| (scope.accountId == accountId && scope.peerId == rawPeerId);
-	}) | rpl::to_empty;
+void SetSelectedProvider(Provider provider) { SetOption(u"translationProvider"_q, int(provider)); }
+rpl::producer<Provider> SelectedProviderValue() {
+	return rpl::single(SelectedProvider()) | rpl::then(Changes() | rpl::map([] { return SelectedProvider(); }));
 }
-
-void NotifyCredentialsChanged(Contracts::TranslationProviderId provider) {
-	InvalidateAutomaticCloudConsent(provider);
-	CredentialChanges.fire({});
+Provider ArticleProvider() {
+	const auto result = Option(u"EnableSeparateArticleTranslator"_q).toBool()
+		? Provider(Option(u"ArticleTranslationProvider"_q).toInt(1)) : SelectedProvider();
+	return result == Provider::kAI ? Provider::kGoogle : result;
 }
-
-rpl::producer<> CredentialsChanged() {
-	return CredentialChanges.events();
+QJsonObject AiPreset() {
+	const auto presets = Donor::Catalog()[u"presets"_q].toArray();
+	return presets.at(std::clamp(Option(u"LlmProviderPreset"_q).toInt(), 0, int(presets.size()) - 1)).toObject();
 }
-
+QString AiKey() { return Option(AiPreset()[u"key"_q].toString()).toString().trimmed(); }
+QString AiModel() {
+	const auto preset = AiPreset();
+	const auto saved = Option(preset[u"modelKey"_q].toString()).toString().trimmed();
+	return saved.isEmpty() ? preset[u"model"_q].toString() : saved;
+}
+QString AiUrl() {
+	const auto preset = AiPreset();
+	const auto saved = Option(u"LlmApiUrl"_q).toString().trimmed();
+	return preset[u"id"_q].toInt() == 0 && !saved.isEmpty() ? saved : preset[u"url"_q].toString();
+}
+bool AiAvailable() { return !AiKey().isEmpty() && !AiModel().isEmpty() && !AiUrl().isEmpty(); }
+bool IsAutomaticTranslationAvailable(not_null<Main::Session*>, PeerId, Provider provider) {
+	return Option(u"TelegramUIAutoTranslate"_q).toBool(true)
+		&& (provider != Provider::kAI || AiAvailable());
+}
+rpl::producer<Cancellation> Cancellations() { return Cancelled.events(); }
+uint64 ScopeRevision(not_null<Main::Session*> session, uint64 peerId) {
+	return ScopeGenerations[{ session->uniqueId(), 0 }]
+		+ ScopeGenerations[{ session->uniqueId(), peerId }];
+}
+void CancelDialogTranslation(not_null<Main::Session*> session, PeerId peerId) {
+	++ScopeGenerations[{ session->uniqueId(), peerId.value }];
+	Cancelled.fire({ session->uniqueId(), peerId.value });
+}
+void CancelAccountTranslation(uint64 accountId) {
+	++ScopeGenerations[{ accountId, 0 }];
+	Cancelled.fire({ accountId, 0 });
+}
+Provider AutomaticProviderFor(not_null<Main::Session*>, PeerId) {
+	return SelectedProvider();
+}
+QByteArray AutomaticProviderCacheTag(not_null<Main::Session*> session, PeerId peerId) {
+	return QByteArray::number(session->uniqueId()) + '/' + QByteArray::number(peerId.value)
+		+ '/' + QByteArray::number(int(AutomaticProviderFor(session, peerId))) + '/' + QByteArray::number(Revision())
+		+ '/' + QByteArray::number(ScopeRevision(session, peerId.value));
+}
+rpl::producer<> AutomaticProviderChanges(not_null<Main::Session*> session, PeerId peerId) {
+	return rpl::merge(Changes(), Cancellations()
+		| rpl::filter([=](Cancellation event) {
+			return event.accountId == session->uniqueId()
+				&& (!event.peerId || event.peerId == peerId.value);
+		}) | rpl::to_empty);
+}
 } // namespace Nx::Translation

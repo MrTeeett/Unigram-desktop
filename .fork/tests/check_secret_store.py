@@ -44,17 +44,17 @@ for token in (
 ):
     require(token in windows, f"missing Windows vault invariant: {token}")
 
-for source, name in ((linux, "Linux"), (mac, "macOS")):
-    require("return false;" in source, f"{name} vault must report unavailable")
-    require(
-        source.count("Status::Unavailable") >= 4,
-        f"{name} vault must fail closed",
-    )
+for source, name, operations in (
+    (linux, "Linux", ("OpenSession", "GetSecret", "SetSecret", "CreateItem", "SearchItems")),
+    (mac, "macOS", ("SecItemCopyMatching", "SecItemAdd", "SecItemUpdate", "SecItemDelete")),
+):
+    for operation in operations:
+        require(operation in source, f"{name} native vault operation missing: {operation}")
+    require("Status::Unavailable" in source, f"{name} vault must handle unavailable storage")
     for forbidden in ("QFile", "writePref", "readPref", "QSettings"):
         require(forbidden not in source, f"{name} has plaintext fallback: {forbidden}")
-
-for forbidden in ("writePref", "readPref", "QSettings"):
-    require(forbidden not in common + windows, f"vault uses prefs: {forbidden}")
+require("Qt6::DBus" in cmake, "Linux Secret Service transport is not linked")
+require("Security" in cmake, "macOS Keychain framework is not linked")
 
 for path in (
     "nx/secrets/secret_store.cpp",

@@ -556,7 +556,7 @@ void Account::loggedOut() {
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
 	if (const auto session = maybeSession()) {
-		Nx::Translation::RevokeAutomaticCloudForAccount(
+		Nx::Translation::CancelAccountTranslation(
 			session->uniqueId());
 	}
 	destroySession(DestroyReason::LoggedOut);

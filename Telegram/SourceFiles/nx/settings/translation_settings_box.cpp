@@ -1,429 +1,288 @@
 #include "nx/settings/translation_settings_box.h"
-
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "nx/secrets/secret_store.h"
-#include "nx/translation/automatic_translation_consent.h"
-#include "nx/translation/translation_credentials.h"
 #include "nx/translation/translation_settings.h"
+#include "nx/settings/translation_model_box.h"
+#include "nx/translation/donor_protocol.h"
+#include "ui/boxes/choose_language_box.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/labels.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/slide_wrap.h"
+#include "styles/style_widgets.h"
+#include "core/application.h"
+#include "spellcheck/spellcheck_types.h"
+#include "core/core_settings.h"
 #include "settings/settings_builder.h"
-#include "ui/boxes/confirm_box.h"
+#include "settings/settings_common_session.h"
+#include "ui/vertical_list.h"
+#include "styles/style_menu_icons.h"
 #include "ui/boxes/single_choice_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/checkbox.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
-
-#include <array>
-#include <utility>
-#include <vector>
-
+#include <QtCore/QJsonArray>
 namespace Nx::Settings {
 namespace {
-
+using namespace Translation;
 using Builder = ::Settings::Builder::SectionBuilder;
-using Provider = Contracts::TranslationProviderId;
-
-constexpr auto kProviders = std::array{
-	Provider::kUnknown,
-	Provider::kTelegram,
-	Provider::kCaiyunV1,
-	Provider::kDeeplFree,
-	Provider::kDeeplPro,
-	Provider::kGoogleCloudV2,
-	Provider::kGoogleWeb,
-	Provider::kYandexCloudV2,
-	Provider::kMicrosoftV3,
-	Provider::kLocalCt2,
-};
-
-[[nodiscard]] QString FromUtf8(std::string_view value) {
-	return QString::fromUtf8(value.data(), int(value.size()));
+template <typename Callback> auto Value(Callback callback) {
+	return rpl::single(callback()) | rpl::then(Changes() | rpl::map(callback));
 }
-
-[[nodiscard]] QString ProviderName(Provider provider) {
-	if (provider == Provider::kUnknown) {
-		return u"Unavailable saved provider"_q;
-	}
-	const auto policy = Contracts::PolicyForTranslationProvider(provider);
-	return FromUtf8(policy.displayName)
-		+ ((provider == Provider::kLocalCt2)
-			? u" (not available)"_q
-			: QString());
+void Header(Builder &builder, const QString &key) {
+	builder.addSkip(st::settingsPrivacySkip);
+	builder.addSubsectionTitle({ .id = u"nx/translation/"_q + key, .title = rpl::single(String(key)) });
 }
-
-[[nodiscard]] int ProviderIndex(Provider provider) {
-	const auto i = ranges::find(kProviders, provider);
-	return (i == end(kProviders)) ? 0 : int(i - begin(kProviders));
-}
-
-[[nodiscard]] QString CredentialStatus(Provider provider) {
-	const auto slot = Translation::CredentialSlot(provider);
-	if (!slot) {
-		return Translation::ProviderUsesNoCredential(provider)
-			? u"No key — experimental web endpoint"_q
-			: u"Not required"_q;
-	}
-	const auto stored = Secrets::Read(*slot);
-	switch (stored.status) {
-	case Secrets::Status::Success:
-		return Translation::ParseCredential(stored.value, provider)
-			? u"Configured"_q
-			: u"Invalid record"_q;
-	case Secrets::Status::Missing: return u"Not configured"_q;
-	case Secrets::Status::Unavailable: return u"OS vault unavailable"_q;
-	case Secrets::Status::InvalidValue: return u"Invalid record"_q;
-	case Secrets::Status::Failed: return u"Vault error"_q;
-	}
-	Unexpected("Unknown NX secret status.");
-}
-
-[[nodiscard]] bool CredentialReady(Provider provider) {
-	const auto slot = Translation::CredentialSlot(provider);
-	if (!slot) {
-		return Translation::ProviderUsesNoCredential(provider);
-	} else if (!Secrets::IsAvailable()) {
-		return false;
-	}
-	const auto stored = Secrets::Read(*slot);
-	return stored.status == Secrets::Status::Success
-		&& Translation::ParseCredential(stored.value, provider).has_value();
-}
-
-[[nodiscard]] QString ContextPlaceholder(Provider provider) {
-	return (provider == Provider::kYandexCloudV2)
-		? u"Folder ID"_q
-		: (provider == Provider::kMicrosoftV3)
-		? u"Region (optional)"_q
-		: QString();
-}
-
-void ShowCredentialResult(
-		not_null<Ui::GenericBox*> box,
-		Provider provider,
-		Secrets::Status status) {
-	if (status == Secrets::Status::Success
-		|| status == Secrets::Status::Missing) {
-		Translation::NotifyCredentialsChanged(provider);
-		box->closeBox();
-	} else if (status == Secrets::Status::Unavailable) {
-		box->showToast(u"The operating-system vault is unavailable."_q);
-	} else {
-		box->showToast(u"The credential could not be stored safely."_q);
-	}
-}
-
-void ShowCredentialBox(
-		not_null<Window::SessionController*> controller,
-		Provider provider) {
-	const auto slot = Translation::CredentialSlot(provider);
-	if (!slot || !Secrets::IsAvailable()) {
-		controller->show(Ui::MakeInformBox(
-			u"The operating-system secret vault is unavailable. "
-			u"NX will not save the key in ordinary settings."_q));
-		return;
-	}
+void EditOption(not_null<Window::SessionController*> controller, const QString &key, const QString &label) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(u"Provider credentials"_q);
-		const auto key = box->addRow(object_ptr<Ui::PasswordInput>(
-			box,
-			st::defaultInputField,
-			rpl::single(u"API key"_q)));
-		const auto placeholder = ContextPlaceholder(provider);
-		auto context = (Ui::InputField*)(nullptr);
-		if (!placeholder.isEmpty()) {
-			context = box->addRow(object_ptr<Ui::InputField>(
-				box,
-				st::defaultInputField,
-				rpl::single(placeholder)));
+		box->setTitle(String(label));
+		const auto metadata = Donor::Catalog()[u"settings"_q].toObject()[key].toObject();
+		const auto secret = metadata[u"secret"_q].toBool();
+		const auto type = metadata[u"type"_q].toString();
+		const auto value = Option(key);
+		Fn<QString()> read;
+		if (secret) {
+			const auto row = box->addRow(object_ptr<Ui::RpWidget>(box));
+			row->resize(row->width(), st::defaultInputField.heightMin);
+			const auto field = Ui::CreateChild<Ui::PasswordInput>(row, st::defaultInputField,
+				rpl::single(String(label)), value.toString());
+			row->sizeValue() | rpl::on_next([=](QSize size) {
+				field->resize(size.width(), field->height());
+			}, row->lifetime());
+			read = [=] { return field->getLastText(); };
+			box->setFocusCallback([=] { field->setFocusFast(); });
+		} else {
+			const auto field = box->addRow(object_ptr<Ui::InputField>(box, st::defaultInputField,
+				key.endsWith(u"Prompt"_q) ? Ui::InputField::Mode::MultiLine : Ui::InputField::Mode::SingleLine,
+				rpl::single(String(label)), type == u"float"_q ? QString::number(value.toDouble()) : value.toString()));
+			read = [=] { return field->getLastText(); };
+			box->setFocusCallback([=] { field->setFocusFast(); });
 		}
-		box->setFocusCallback([=] {
-			key->setFocusFast();
-		});
-		const auto save = [=] {
-			auto keyBytes = Secrets::Value(key->getLastText().toUtf8());
-			auto contextBytes = Secrets::Value(
-				context ? context->getLastText().trimmed().toUtf8() : QByteArray());
-			if (keyBytes.empty()
-				|| (provider == Provider::kYandexCloudV2
-					&& contextBytes.empty())) {
-				box->showToast(u"Fill in all required credential fields."_q);
-				return;
+		box->addButton(rpl::single(String(u"Save"_q)), [=] {
+			auto value = QJsonValue(read());
+			if (type == u"float"_q) {
+				auto valid = false;
+				const auto number = read().toDouble(&valid);
+				if (!valid || number < 0.0 || number > 2.0) return;
+				value = number;
 			}
-			auto serialized = Translation::SerializeCredential(
-				std::move(keyBytes),
-				std::move(contextBytes));
-			if (serialized.empty()) {
-				box->showToast(u"The credential format is invalid."_q);
-				return;
+			if (!SetOption(key, value)) { box->showToast(String(u"UnknownError"_q)); return; }
+			if (key == u"RestrictedLanguages"_q) {
+				auto languages = std::vector<LanguageId>();
+				for (const auto &code : read().split(',', Qt::SkipEmptyParts)) languages.push_back(LanguageId::FromName(code.trimmed()));
+				Core::App().settings().setSkipTranslationLanguages(std::move(languages));
 			}
-			if (Translation::AutomaticSelectedProvider() == provider) {
-				Translation::InvalidateAutomaticCloudConsent(provider);
-			}
-			ShowCredentialResult(
-				box,
-				provider,
-				Secrets::Write(*slot, std::move(serialized)));
-		};
-		QObject::connect(
-			key,
-			&Ui::MaskedInputField::submitted,
-			save);
-		box->addButton(rpl::single(u"Save securely"_q), save);
-		box->addButton(rpl::single(u"Cancel"_q), [=] {
 			box->closeBox();
 		});
-		box->addLeftButton(rpl::single(u"Remove stored credential"_q), [=] {
-			if (Translation::AutomaticSelectedProvider() == provider) {
-				Translation::InvalidateAutomaticCloudConsent(provider);
-			}
-			ShowCredentialResult(box, provider, Secrets::Remove(*slot));
-		});
+		box->addButton(rpl::single(String(u"Cancel"_q)), [=] { box->closeBox(); });
 	}));
 }
-
-void ShowProviderChoice(
-		not_null<Window::SessionController*> controller) {
+void Input(Builder &builder, const QString &key, const QString &label = QString(), Fn<bool()> visible = nullptr) {
+	const auto controller = builder.controller();
+	const auto title = label.isEmpty() ? key : label;
+	builder.addButton({
+		.id = u"nx/translation/"_q + key,
+		.title = rpl::single(String(title)),
+		.st = &st::settingsButtonNoIcon,
+		.label = Value([=] {
+			const auto value = Option(key);
+			return Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"secret"_q].toBool()
+				? (value.toString().isEmpty() ? QString() : u"••••••••"_q)
+				: value.isDouble() ? QString::number(value.toDouble()) : value.toString();
+		}),
+		.onClick = [=] { EditOption(controller, key, title); },
+		.shown = visible ? Value(visible) : rpl::single(true),
+	});
+}
+void Toggle(Builder &builder, const QString &key, Fn<bool()> visible = nullptr) {
+	const auto toggle = builder.addCheckbox({
+		.id = u"nx/translation/"_q + key,
+		.title = rpl::single(String(key == u"showTranslate"_q ? u"ShowTranslateButton"_q : key)),
+		.checked = Option(key).toBool(),
+		.shown = visible ? Value(visible) : rpl::single(true),
+	});
+	if (toggle) toggle->checkedChanges() | rpl::on_next([=](bool checked) {
+		if (checked != Option(key).toBool()) SetOption(key, checked);
+	}, toggle->lifetime());
+}
+void Choice(Builder &builder, const QString &key, const QString &label,
+		std::vector<QString> labels, std::vector<int> ids, Fn<bool()> visible = nullptr) {
+	const auto controller = builder.controller();
+	builder.addButton({
+		.id = u"nx/translation/"_q + key,
+		.title = rpl::single(String(label)),
+		.st = &st::settingsButtonNoIcon,
+		.label = Value([=] {
+			const auto id = Option(key).toInt();
+			const auto i = ranges::find(ids, id);
+			return i == ids.end() ? QString() : labels[i - ids.begin()];
+		}),
+		.onClick = [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				const auto i = ranges::find(ids, Option(key).toInt());
+				SingleChoiceBox(box, { .title = rpl::single(String(label)), .options = labels,
+					.initialSelection = i == ids.end() ? 0 : int(i - ids.begin()),
+					.callback = [=](int index) { if (index >= 0 && index < ids.size()) SetOption(key, ids[index]); } });
+			}));
+		},
+		.shown = visible ? Value(visible) : rpl::single(true),
+	});
+}
+void Languages(Builder &builder, const QString &key, const QString &label, bool multiple) {
+	const auto controller = builder.controller();
+	const auto selected = [=] {
+		if (key == u"RestrictedLanguages"_q) return Core::App().settings().skipTranslationLanguages();
+		auto result = std::vector<LanguageId>();
+		for (const auto &code : Option(key).toString().split(',', Qt::SkipEmptyParts)) result.push_back(LanguageId::FromName(code.trimmed()));
+		return result;
+	};
+	builder.addButton({ .id = u"nx/translation/"_q + key, .title = rpl::single(String(label)),
+		.st = &st::settingsButtonNoIcon,
+		.label = Value([=] {
+			auto names = QStringList();
+			for (const auto id : selected()) names.push_back(Ui::LanguageName(id));
+			return names.empty() && key == u"TransToLang"_q
+				? String(u"TranslationTargetApp"_q) : names.join(u", "_q);
+		}),
+		.onClick = [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				Ui::ChooseLanguageBox(box, rpl::single(String(label)), [=](std::vector<LanguageId> ids) {
+					auto codes = QStringList();
+					for (const auto id : ids) codes.push_back(id.twoLetterCode());
+					if (key == u"RestrictedLanguages"_q) Core::App().settings().setSkipTranslationLanguages(ids);
+					if (key == u"TransToLang"_q && !ids.empty()) Core::App().settings().setTranslateTo(ids.front());
+					SetOption(key, codes.join(','));
+				}, selected(), multiple, nullptr);
+				if (key == u"TransToLang"_q) {
+					box->addLeftButton(rpl::single(String(u"TranslationTargetApp"_q)), [=] {
+						Core::App().settings().setTranslateTo(LanguageId());
+						SetOption(key, QString());
+						box->closeBox();
+					});
+				}
+			}));
+		},
+	});
+}
+void Temperature(Builder &builder) {
+	const auto container = builder.container();
+	if (!container) return;
+	const auto wrap = container->add(object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(container,
+		object_ptr<Ui::VerticalLayout>(container)));
+	const auto inner = wrap->entity();
+	const auto label = inner->add(object_ptr<Ui::FlatLabel>(inner,
+		String(u"LlmTemperature"_q) + u"  %1"_q.arg(Option(u"LlmTemperature"_q).toDouble(0.7), 0, 'f', 1),
+		st::defaultFlatLabel), st::settingsScalePadding);
+	const auto slider = inner->add(object_ptr<Ui::MediaSlider>(inner, st::defaultContinuousSlider), st::settingsScalePadding);
+	slider->resize(slider->width(), st::defaultContinuousSlider.seekSize.height());
+	slider->setValue(Option(u"LlmTemperature"_q).toDouble(0.7) / 2.);
+	slider->setChangeProgressCallback([=](float64 value) {
+		label->setText(String(u"LlmTemperature"_q) + u"  %1"_q.arg(std::round(value * 20.) / 10., 0, 'f', 1));
+	});
+	slider->setChangeFinishedCallback([](float64 value) { SetOption(u"LlmTemperature"_q, std::round(value * 20.) / 10.); });
+	wrap->toggleOn(Value([] { return SupportsTemperature(AiModel()); }));
+}
+void ProviderChoice(Builder &builder, bool article) {
 	auto labels = std::vector<QString>();
-	labels.reserve(kProviders.size());
-	for (const auto provider : kProviders) {
-		labels.push_back(ProviderName(provider));
+	auto ids = std::vector<int>();
+	for (const auto &value : Donor::Catalog()[u"providers"_q].toArray()) {
+		const auto row = value.toObject();
+		const auto id = row[u"id"_q].toInt();
+		if (article && id == int(Provider::kAI)) continue;
+		ids.push_back(id);
+		labels.push_back(ProviderName(Provider(id)));
 	}
-	controller->show(Box([=, labels = std::move(labels)](
-			not_null<Ui::GenericBox*> box) {
-		SingleChoiceBox(box, {
-			.title = rpl::single(u"Translation provider"_q),
-			.options = labels,
-			.initialSelection = ProviderIndex(
-				Translation::SelectedProvider()),
-			.callback = [=](int index) {
-				if (index < 0 || index >= int(kProviders.size())) {
-					return;
-				}
-				const auto selected = kProviders[index];
-				if (selected == Provider::kUnknown) {
-					controller->show(Ui::MakeInformBox(
-						u"The saved provider id is unknown. Choose an "
-						u"explicit available provider instead."_q));
-					return;
-				} else if (selected == Provider::kLocalCt2) {
-					controller->show(Ui::MakeInformBox(
-						u"Local neural translation is visible as a "
-						u"feasibility-gated option. No runtime or model is "
-						u"bundled yet, and NX will not fall back to cloud."_q));
-					return;
-				}
-				const auto policy = Contracts::PolicyForTranslationProvider(
-					selected);
-					if (policy.isCloud()
-						&& Translation::CredentialSlot(selected)
-						&& !Secrets::IsAvailable()) {
-					controller->show(Ui::MakeInformBox(
-						u"This provider needs an operating-system secret "
-						u"vault. It is unavailable, so NX will not select "
-						u"the provider or store a plaintext key."_q));
-					return;
-				}
-				Translation::SetSelectedProvider(selected);
-			},
-		});
-	}));
+	Choice(builder, article ? u"ArticleTranslationProvider"_q : u"translationProvider"_q,
+		article ? u"ArticleTranslationProvider"_q : u"TranslationProvider"_q, labels, ids,
+		[=] { return !article || Option(u"EnableSeparateArticleTranslator"_q).toBool(); });
 }
-
-void ShowAutomaticProviderChoice(
-		not_null<Window::SessionController*> controller) {
-	auto labels = std::vector<QString>();
-	labels.reserve(kProviders.size());
-	for (const auto provider : kProviders) {
-		labels.push_back(ProviderName(provider));
+class Translator final : public ::Settings::Section<Translator> {
+public:
+	Translator(QWidget *parent, not_null<Window::SessionController*> controller)
+	: Section(parent, controller), _initialProvider(SelectedProvider()) {
+		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+		build(content, [](
+				not_null<Ui::VerticalLayout*> container,
+				not_null<Window::SessionController*> controller,
+				Fn<void(::Settings::Type)> showOther,
+				rpl::producer<>) {
+			auto builder = Builder(::Settings::Builder::WidgetContext{
+				.container = container,
+				.controller = controller,
+				.showOther = std::move(showOther),
+			});
+			AddTranslationContent(builder);
+		});
+		Ui::ResizeFitChild(this, content);
 	}
-	controller->show(Box([=, labels = std::move(labels)](
-			not_null<Ui::GenericBox*> box) {
-		SingleChoiceBox(box, {
-			.title = rpl::single(u"Automatic translation provider"_q),
-			.options = labels,
-			.initialSelection = ProviderIndex(
-				Translation::AutomaticSelectedProvider()),
-			.callback = [=](int index) {
-				if (index < 0 || index >= int(kProviders.size())) {
-					return;
-				}
-				const auto selected = kProviders[index];
-				if (selected == Provider::kTelegram) {
-					Translation::UseTelegramForAutomaticTranslation();
-				} else if (selected == Provider::kUnknown
-					|| selected == Provider::kLocalCt2) {
-					controller->show(Ui::MakeInformBox(
-						u"This provider is unavailable for automatic "
-						u"translation."_q));
-				} else if (!CredentialReady(selected)) {
-					ShowCredentialBox(controller, selected);
-				} else {
-					Translation::RequestAutomaticCloudEnable(
-						controller,
-						selected);
-				}
-			},
-		});
-	}));
-}
+	~Translator() override {
+		if (SelectedProvider() == Provider::kAI && AiKey().isEmpty()) {
+			SetSelectedProvider(_initialProvider == Provider::kAI ? Provider::kGoogle : _initialProvider);
+		}
+	}
 
+	rpl::producer<QString> title() override {
+		return rpl::single(String(u"TranslatorSettings"_q));
+	}
+
+private:
+	Provider _initialProvider;
+
+};
 } // namespace
 
-void AddTranslationContent(Builder &builder) {
-	const auto controller = builder.controller();
-	if (!controller) {
-		return;
-	}
-	builder.addSkip(st::settingsPrivacySkip);
-	builder.addSubsectionTitle({
-		.id = u"nx/translation/provider"_q,
-		.title = rpl::single(u"Translation"_q),
-		.keywords = { u"translation"_q, u"provider"_q, u"cloud"_q },
+void AddTranslationSectionButton(Builder &builder) {
+	builder.addSectionButton({
+		.title = rpl::single(String(u"TranslatorSettings"_q)),
+		.targetSection = Translator::Id(),
+		.icon = { &st::menuIconTranslate },
+		.keywords = { u"translation"_q, u"translator"_q, u"перевод"_q },
 	});
-	builder.addButton({
-		.id = u"nx/translation/provider/selected"_q,
-		.title = rpl::single(u"Manual provider"_q),
-		.st = &st::settingsButtonNoIcon,
-		.label = Translation::SelectedProviderValue(
-		) | rpl::map(ProviderName),
-		.onClick = [=] {
-			ShowProviderChoice(controller);
-		},
-		.keywords = { u"telegram"_q, u"caiyun"_q, u"lingocloud"_q,
-			u"deepl"_q, u"google"_q, u"yandex"_q, u"microsoft"_q,
-			u"local"_q },
-	});
-	builder.addButton({
-		.id = u"nx/translation/provider/automatic"_q,
-		.title = rpl::single(u"Automatic provider"_q),
-		.st = &st::settingsButtonNoIcon,
-		.label = Translation::AutomaticSelectedProviderValue(
-		) | rpl::map(ProviderName),
-		.onClick = [=] {
-			ShowAutomaticProviderChoice(controller);
-		},
-		.keywords = { u"automatic"_q, u"chat"_q, u"standing"_q,
-			u"consent"_q, u"telegram"_q, u"cloud"_q },
-	});
-	const auto automaticCloudToggle = builder.addCheckbox({
-		.id = u"nx/translation/provider/automatic-enabled"_q,
-		.title = rpl::single(u"Enable automatic cloud translation in chats"_q),
-		.checked = Core::App().settings().translateChatEnabled(),
-		.keywords = { u"automatic"_q, u"cloud"_q, u"chat"_q,
-			u"enable"_q },
-		.shown = Translation::AutomaticSelectedProviderValue(
-		) | rpl::map([](Provider provider) {
-				return Translation::CredentialSlot(provider).has_value();
-		}),
-	});
-	if (automaticCloudToggle) {
-		automaticCloudToggle->checkedChanges(
-		) | rpl::filter([](bool checked) {
-			return checked
-				!= Core::App().settings().translateChatEnabled();
-		}) | rpl::on_next([=](bool checked) {
-			const auto provider = Translation::AutomaticSelectedProvider();
-			if (!Contracts::PolicyForTranslationProvider(provider).isCloud()) {
-				automaticCloudToggle->setChecked(
-					Core::App().settings().translateChatEnabled());
-				return;
-			} else if (checked && !Translation::AutomaticCloudEnabled()) {
-				automaticCloudToggle->setChecked(false);
-				controller->show(Ui::MakeInformBox(
-					u"Confirm the automatic cloud provider first."_q));
-				return;
-			}
-			if (!checked) {
-				Translation::InvalidateAutomaticCloudConsent(provider);
-			}
-			Core::App().settings().setTranslateChatEnabled(checked);
-			Core::App().saveSettings();
-		}, automaticCloudToggle->lifetime());
-	}
-	auto credentialUpdates = rpl::merge(
-		Translation::SelectedProviderValue() | rpl::to_empty,
-		Translation::CredentialsChanged());
-	auto automaticCredentialUpdates = rpl::merge(
-		Translation::AutomaticSelectedProviderValue() | rpl::to_empty,
-		Translation::CredentialsChanged());
-	auto attributionProvider = rpl::combine(
-		Translation::SelectedProviderValue(),
-		Translation::AutomaticSelectedProviderValue(),
-		[](Provider manual, Provider automatic) {
-			return manual == Provider::kCaiyunV1
-				|| automatic == Provider::kCaiyunV1;
-		});
-	builder.addButton({
-		.id = u"nx/translation/provider/credential"_q,
-		.title = rpl::single(u"Manual provider credential"_q),
-		.st = &st::settingsButtonNoIcon,
-		.label = std::move(credentialUpdates) | rpl::map([] {
-			return CredentialStatus(Translation::SelectedProvider());
-		}),
-		.onClick = [=] {
-			ShowCredentialBox(
-				controller,
-				Translation::SelectedProvider());
-		},
-		.keywords = { u"api"_q, u"key"_q, u"credential"_q,
-			u"secret"_q },
-		.shown = Translation::SelectedProviderValue() | rpl::map([](
-				Provider provider) {
-				return Translation::CredentialSlot(provider).has_value();
-		}),
-	});
-	builder.addButton({
-		.id = u"nx/translation/provider/automatic-credential"_q,
-		.title = rpl::single(u"Automatic provider credential"_q),
-		.st = &st::settingsButtonNoIcon,
-		.label = std::move(automaticCredentialUpdates) | rpl::map([] {
-			return CredentialStatus(
-				Translation::AutomaticSelectedProvider());
-		}),
-		.onClick = [=] {
-			ShowCredentialBox(
-				controller,
-				Translation::AutomaticSelectedProvider());
-		},
-		.keywords = { u"automatic"_q, u"api"_q, u"key"_q,
-			u"credential"_q, u"secret"_q },
-		.shown = Translation::AutomaticSelectedProviderValue(
-		) | rpl::map([](Provider provider) {
-			return Translation::CredentialSlot(provider).has_value();
-		}),
-	});
-	builder.addButton({
-		.id = u"nx/translation/provider/caiyun-attribution"_q,
-		.title = rpl::single(
-			u"Translation provided by Caiyun LingoCloud · "
-			u"数据来自-彩云小译"_q),
-		.st = &st::settingsOptionDisabled,
-		.keywords = { u"caiyun"_q, u"lingocloud"_q,
-			u"attribution"_q },
-		.shown = std::move(attributionProvider),
-	});
-	builder.addButton({
-		.id = u"nx/translation/local/status"_q,
-		.title = rpl::single(u"Local neural translation"_q),
-		.st = &st::settingsOptionDisabled,
-		.label = rpl::single(u"Feasibility gate — unavailable"_q),
-		.keywords = { u"local"_q, u"offline"_q, u"ct2"_q,
-			u"neural"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(rpl::single(
-		u"Manual and automatic providers are independent. Cloud automation "
-		u"requires a standing opt-in here and a separate grant in every chat. "
-		u"All eligible messages in a granted, enabled chat are sent without "
-		u"per-message dialogs. Telegram server flags cannot grant cloud access, "
-		u"and failures never trigger fallback. Turning the NX cloud switch off "
-		u"revokes the provider opt-in and every chat grant; re-enabling requires "
-		u"fresh confirmations."_q));
 }
 
+void AddTranslationContent(Builder &builder) {
+	if (!builder.controller()) return;
+	Header(builder, u"TranslatorOptions"_q);
+	Toggle(builder, u"showTranslate"_q);
+	Toggle(builder, u"TelegramUIAutoTranslate"_q);
+	Toggle(builder, u"TranslatorKeepMarkdown"_q);
+	Header(builder, u"Translate"_q);
+	ProviderChoice(builder, false);
+	Choice(builder, u"TranslatorMode"_q, u"TranslatorMode"_q,
+		{ String(u"TranslatorWithOriginalTextOff"_q), String(u"TranslatorWithOriginalTextManualOnly"_q), String(u"TranslatorWithOriginalTextOn"_q) }, { 0, 1, 2 });
+	Languages(builder, u"TransToLang"_q, u"TranslateTo"_q, false);
+	Languages(builder, u"RestrictedLanguages"_q, u"DoNotTranslate"_q, true);
+	Languages(builder, u"PreferredTranslateTargetLang"_q, u"PreferredTranslateTargetLangName"_q, true);
+	Input(builder, u"GoogleCloudTransKey"_q, {}, [] { return SelectedProvider() == Provider::kGoogle && !Option(u"GoogleTranslateExp"_q).toBool(); });
+	Input(builder, u"DeepLTranslateKey"_q, {}, [] { return SelectedProvider() == Provider::kDeepL; });
+	Header(builder, u"AITranslatorSettings"_q);
+	Choice(builder, u"LlmProviderPreset"_q, u"LlmProviderPreset"_q,
+		{ String(u"LlmProviderCustom"_q), u"OpenAI"_q, u"Google AI Studio"_q, u"Groq"_q, u"DeepSeek"_q,
+			u"xAI"_q, u"Cerebras"_q, u"Ollama"_q, u"OpenRouter"_q, u"Vercel AI Gateway"_q }, { 0,1,2,3,4,5,6,7,8,9 });
+	const auto controller = builder.controller();
+	builder.addButton({ .id = u"nx/translation/model"_q, .title = rpl::single(String(u"LlmModelName"_q)),
+		.st = &st::settingsButtonNoIcon, .label = Value([] { return AiModel(); }),
+		.onClick = [=] { ShowTranslationModels(controller); } });
+	for (const auto &value : Donor::Catalog()[u"presets"_q].toArray()) {
+		const auto preset = value.toObject();
+		const auto id = preset[u"id"_q].toInt();
+		Input(builder, preset[u"key"_q].toString(), u"LlmApiKey"_q, [=] { return Option(u"LlmProviderPreset"_q).toInt() == id; });
+	}
+	Input(builder, u"LlmApiUrl"_q, {}, [] { return Option(u"LlmProviderPreset"_q).toInt() == 0; });
+	Input(builder, u"LlmSystemPrompt"_q);
+	Input(builder, u"LlmUserPrompt"_q);
+	Toggle(builder, u"LlmUseContext"_q);
+	Toggle(builder, u"LlmUseContextInAutoTranslate"_q, [] { return Option(u"LlmUseContext"_q).toBool(); });
+	Choice(builder, u"LlmContextSize"_q, u"LlmContextSize"_q, { u"1"_q,u"3"_q,u"5"_q,u"7"_q,u"10"_q }, { 0,1,2,3,4 }, [] { return Option(u"LlmUseContext"_q).toBool(); });
+	Temperature(builder);
+	Header(builder, u"InstantViewTranslation"_q);
+	Toggle(builder, u"EnableSeparateArticleTranslator"_q);
+	ProviderChoice(builder, true);
+	Header(builder, u"Experimental"_q);
+	Toggle(builder, u"GoogleTranslateExp"_q);
+	Toggle(builder, u"KeepTranslatorPreferences"_q);
+	builder.addDividerText(rpl::single(String(u"KeepTranslatorPreferencesNotice"_q)));
+}
 } // namespace Nx::Settings

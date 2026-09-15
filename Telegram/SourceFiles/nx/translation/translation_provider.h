@@ -1,7 +1,7 @@
 #pragma once
 
 #include "data/data_peer_id.h"
-#include "nx/contracts/nx_translation_provider.h"
+#include "nx/translation/translation_settings.h"
 
 #include <memory>
 

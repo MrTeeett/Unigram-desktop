@@ -28,6 +28,8 @@ class DynamicImage;
 class Show;
 } // namespace Ui
 
+namespace Ui { class PopupMenu; }
+
 namespace Iv {
 class Delegate;
 } // namespace Iv
@@ -257,6 +259,8 @@ enum class ViewerKind {
 };
 
 struct OpenOptions {
+	std::function<void()> leavePage;
+	std::function<void(not_null<Ui::PopupMenu*>)> extendMenu;
 	QString sourceName;
 	QString sourcePath;
 	QString sourceUrl;

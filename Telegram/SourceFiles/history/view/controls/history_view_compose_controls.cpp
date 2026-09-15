@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_controls.h"
+#include "nx/translation/input_translation.h"
 
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
@@ -3096,6 +3097,7 @@ void ComposeControls::initKeyHandler() {
 }
 
 void ComposeControls::initField() {
+	Nx::Translation::InstallInputTranslation(_show, _field, [=] { return _history; });
 	_field->setMaxHeight(st::historyComposeFieldMaxHeight);
 	updateSubmitSettings();
 	_field->cancelled(
@@ -4019,7 +4021,10 @@ void ComposeControls::setupSendMenu(
 		[=] { return sendButtonMenuDetails(); },
 		sendAction,
 		&_st.tabbed.menu,
-		&_st.tabbed.icons);
+		&_st.tabbed.icons,
+		[=](not_null<Ui::PopupMenu*> menu) {
+			Nx::Translation::AddInputTranslationActions(menu, _show, _field, _history);
+		});
 }
 
 void ComposeControls::initSendAsButton(

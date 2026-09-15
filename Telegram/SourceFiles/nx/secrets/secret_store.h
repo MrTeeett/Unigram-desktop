@@ -5,6 +5,7 @@
 namespace Nx::Secrets {
 
 enum class Slot {
+	NagramTranslation,
 	Caiyun,
 	DeepL,
 	GoogleCloud,

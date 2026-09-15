@@ -11,7 +11,7 @@
 namespace Nx::Translation {
 namespace {
 
-using Provider = Contracts::TranslationProviderId;
+
 
 class UnavailableProvider final : public Ui::TranslateProvider {
 public:
@@ -51,11 +51,10 @@ private:
 [[nodiscard]] std::unique_ptr<Ui::TranslateProvider> CreateBackend(
 		not_null<Main::Session*> session,
 		Provider provider) {
-	const auto policy = Contracts::PolicyForTranslationProvider(provider);
 	if (provider == Provider::kTelegram) {
 		return Ui::CreateMTProtoTranslateProvider(session);
-	} else if (policy.isCloud()) {
-		return CreateCloudTranslateProvider(provider);
+	} else if (IsCloudProvider(provider)) {
+		return CreateCloudTranslateProvider(session, provider);
 	}
 	return std::make_unique<UnavailableProvider>();
 }
@@ -94,7 +93,7 @@ void RegistryProvider::requestBatch(
 		const LanguageId &to,
 		Fn<void(int, Ui::TranslateProviderResult)> doneOne,
 		Fn<void()> doneAll) {
-	backend(Provider::kTelegram)->requestBatch(
+	backend(SelectedProvider())->requestBatch(
 		std::move(requests),
 		to,
 		std::move(doneOne),
@@ -127,10 +126,9 @@ std::unique_ptr<Ui::TranslateProvider> CreateAutomaticProvider(
 		Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
 			automaticRequestValid) {
 	const auto provider = AutomaticProviderFor(session, peerId);
-	const auto policy = Contracts::PolicyForTranslationProvider(provider);
 	if (provider == Provider::kTelegram) {
 		return Ui::CreateMTProtoTranslateProvider(session);
-	} else if (policy.isCloud()) {
+	} else if (IsCloudProvider(provider)) {
 		return CreateAutomaticCloudTranslateProvider(
 			session,
 			peerId,

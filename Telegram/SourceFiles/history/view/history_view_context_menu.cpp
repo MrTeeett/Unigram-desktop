@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/translation/message_translation.h"
 #include "history/view/history_view_context_menu.h"
 #include "nx/settings/download_folders.h"
 
@@ -1419,6 +1420,9 @@ void AddMessageActions(
 			list->controller()->uiShow(),
 			request.item);
 	}
+	if (request.overSelection && !request.selectedItems.empty()) {
+		Nx::Translation::AddSelectedTranslationAction(menu, list->controller(), ExtractIdsList(request.selectedItems));
+	}
 	AddSelectionAction(menu, request, list);
 	if (request.item && request.selectedItems.empty()) {
 		AddEphemeralAboutAction(menu, request.item);
@@ -1823,6 +1827,7 @@ void FillContextMenuItems(
 		}, &st::menuIconCopy);
 	}
 	if (request.overSelection
+		&& request.selectedItems.empty()
 		&& view
 		&& !Ui::SkipTranslate(list->getSelectedText().rich)) {
 		const auto owner = &view->history()->owner();
@@ -1843,7 +1848,7 @@ void FillContextMenuItems(
 		AddPhotoActions(result, lnkPhoto, item, list);
 	} else if (lnkDocument) {
 		AddDocumentActions(result, lnkDocument, item, list);
-	} else if (poll) {
+	} else if (poll && !request.overSelection && request.selectedItems.empty()) {
 		const auto context = list->elementContext();
 		AddPollActions(
 			result,
@@ -1914,28 +1919,11 @@ void FillContextMenuItems(
 				}, &st::menuIconCopy);
 			}
 
-			const auto translate = mediaHasTextForCopy
-				? (HistoryView::TransribedText(item)
-					.append('\n')
-					.append(item->originalText()))
-				: item->originalText();
-			if ((!item->translation() || !item->history()->translatedTo())
-				&& !translate.text.isEmpty()
-				&& !Ui::SkipTranslate(translate)) {
-				result->addAction(tr::lng_context_translate(tr::now), [=] {
-					if (const auto item = owner->message(itemId)) {
-						list->controller()->show(Box(
-							Ui::TranslateBox,
-							item->history()->peer,
-							mediaHasTextForCopy
-								? MsgId()
-								: item->fullId().msg,
-							translate,
-							list->hasCopyRestriction(view->data())));
-					}
-				}, &st::menuIconTranslate);
-			}
 		}
+	}
+
+	if (item && !poll && request.selectedItems.empty() && !request.overSelection) {
+		Nx::Translation::AddMessageTranslationActions(result, list->controller(), item);
 	}
 
 	AddCopyLinkAction(result, link);
@@ -2339,24 +2327,7 @@ void AddPollActions(
 		not_null<Window::SessionController*> controller,
 		bool skipRetractVote,
 		bool skipViewStats) {
-	{
-		constexpr auto kRadio = "\xf0\x9f\x94\x98";
-		const auto radio = QString::fromUtf8(kRadio);
-		auto text = poll->question;
-		for (const auto &answer : poll->answers) {
-			text.append('\n').append(radio).append(answer.text);
-		}
-		if (!Ui::SkipTranslate(text)) {
-			menu->addAction(tr::lng_context_translate(tr::now), [=] {
-				controller->show(Box(
-					Ui::TranslateBox,
-					item->history()->peer,
-					MsgId(),
-					std::move(text),
-					item->forbidsForward()));
-			}, &st::menuIconTranslate);
-		}
-	}
+	Nx::Translation::AddMessageTranslationActions(menu, controller, item);
 	if ((context != Context::History)
 		&& (context != Context::Replies)
 		&& (context != Context::Pinned)

@@ -299,23 +299,18 @@ void TranslateBar::setup(not_null<History*> history) {
 
 	button->setClickedCallback([=] {
 		const auto automaticProvider
-			= Nx::Translation::AutomaticSelectedProvider();
-		const auto automaticPolicy
-			= Nx::Contracts::PolicyForTranslationProvider(automaticProvider);
-		const auto cloudGranted = !automaticPolicy.isCloud()
-			|| Nx::Translation::AutomaticCloudGrantFor(
-				&history->session(),
-				history->peer->id,
-				automaticProvider).has_value();
+			= Nx::Translation::SelectedProvider();
+		const auto cloudGranted = Nx::Translation::IsAutomaticTranslationAvailable(
+			&history->session(), history->peer->id, automaticProvider);
 		if (history->translatedTo() && cloudGranted) {
-			Nx::Translation::RevokeAutomaticCloudForDialog(
+			Nx::Translation::CancelDialogTranslation(
 				&history->session(),
 				history->peer->id);
 			translateTo({});
 			return;
 		}
 		const auto weak = base::make_weak(history);
-		Nx::Translation::RequestAutomaticTranslationForDialog(
+		Nx::Translation::EnableChatTranslation(
 			_controller,
 			history->peer,
 			[=] {
@@ -486,7 +481,7 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 		const auto addToIgnoreList = [=] {
 			showSettingsToast(history->peer, translateOfferedFrom);
 
-			Nx::Translation::RevokeAutomaticCloudForDialog(
+			Nx::Translation::CancelDialogTranslation(
 				&history->session(),
 				history->peer->id);
 			history->peer->saveTranslationDisabled(true);
@@ -507,7 +502,7 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 	const auto hideBar = [=] {
 		showHiddenToast(history->peer);
 
-		Nx::Translation::RevokeAutomaticCloudForDialog(
+		Nx::Translation::CancelDialogTranslation(
 			&history->session(),
 			history->peer->id);
 		history->peer->saveTranslationDisabled(true);
@@ -570,7 +565,7 @@ void TranslateBar::showSettingsToast(
 						ignored);
 					if (!in) {
 						if (const auto strong = weak.get()) {
-							Nx::Translation::RequestAutomaticTranslationForDialog(
+							Nx::Translation::EnableChatTranslation(
 								strong,
 								peer,
 								[=] { peer->saveTranslationDisabled(false); });
@@ -590,7 +585,7 @@ void TranslateBar::showHiddenToast(not_null<PeerData*> peer) {
 		: tr::lng_translate_hidden_group;
 	const auto proj = tr::marked;
 	showToast(phrase(tr::now, proj), tr::lng_translate_undo(tr::now), [=] {
-		Nx::Translation::RequestAutomaticTranslationForDialog(
+		Nx::Translation::EnableChatTranslation(
 			_controller,
 			peer,
 			[=] { peer->saveTranslationDisabled(false); });

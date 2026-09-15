@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "api/api_transcribes.h"
+#include "nx/translation/message_translation.h"
 #include "history/view/history_view_service_message.h"
 #include "history/view/history_view_message.h"
 #include "history/view/media/history_view_community_added.h"
@@ -2105,7 +2106,7 @@ void Element::validateText() {
 	if (summaryShownNow) {
 		_flags |= Flag::SummaryShown;
 		if (summaryShownChanged) {
-			setTextWithLinks(summary.result);
+			setTextWithLinks(Nx::Translation::AuxiliaryText(item, summary.result));
 		}
 		clearRichPage();
 		return;

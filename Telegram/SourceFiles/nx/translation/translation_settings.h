@@ -1,66 +1,33 @@
 #pragma once
-
 #include "data/data_peer_id.h"
-#include "nx/contracts/nx_translation_provider.h"
-
-#include <QtCore/QByteArray>
-
-#include <optional>
-
-namespace Main {
-class Session;
-} // namespace Main
-
+#include "nx/contracts/nx_nagram_translation.h"
+#include <QtCore/QJsonValue>
+namespace Main { class Session; }
 namespace Nx::Translation {
-
-struct AutomaticCloudGrant {
-	Contracts::TranslationProviderId provider
-		= Contracts::TranslationProviderId::kUnknown;
-	QByteArray binding;
-	bool explicitOptIn = false;
-	bool consent = false;
-	bool previewShown = false;
-};
-
-[[nodiscard]] Contracts::TranslationProviderId SelectedProvider();
-void SetSelectedProvider(Contracts::TranslationProviderId provider);
-[[nodiscard]] rpl::producer<Contracts::TranslationProviderId>
-SelectedProviderValue();
-
-[[nodiscard]] Contracts::TranslationProviderId AutomaticSelectedProvider();
-[[nodiscard]] rpl::producer<Contracts::TranslationProviderId>
-AutomaticSelectedProviderValue();
-[[nodiscard]] bool AutomaticCloudEnabled();
-[[nodiscard]] rpl::producer<bool> AutomaticCloudEnabledValue();
-[[nodiscard]] bool EnableAutomaticCloud(
-	Contracts::TranslationProviderId provider);
-void UseTelegramForAutomaticTranslation();
-void InvalidateAutomaticCloudConsent(
-	Contracts::TranslationProviderId provider);
-
-[[nodiscard]] std::optional<AutomaticCloudGrant> AutomaticCloudGrantFor(
-	not_null<Main::Session*> session,
-	PeerId peerId,
-	Contracts::TranslationProviderId provider);
-[[nodiscard]] bool GrantAutomaticCloudForDialog(
-	not_null<Main::Session*> session,
-	PeerId peerId,
-	Contracts::TranslationProviderId provider);
-void RevokeAutomaticCloudForDialog(
-	not_null<Main::Session*> session,
-	PeerId peerId);
-void RevokeAutomaticCloudForAccount(uint64 accountId);
-[[nodiscard]] Contracts::TranslationProviderId AutomaticProviderFor(
-	not_null<Main::Session*> session,
-	PeerId peerId);
-[[nodiscard]] QByteArray AutomaticProviderCacheTag(
-	not_null<Main::Session*> session,
-	PeerId peerId);
-[[nodiscard]] rpl::producer<> AutomaticProviderChanges(
-	not_null<Main::Session*> session,
-	PeerId peerId);
-
-void NotifyCredentialsChanged(Contracts::TranslationProviderId provider);
-[[nodiscard]] rpl::producer<> CredentialsChanged();
-
+using Provider = Donor::Provider;
+[[nodiscard]] QJsonValue Option(const QString &key);
+bool SetOption(const QString &key, const QJsonValue &value);
+[[nodiscard]] rpl::producer<> Changes();
+[[nodiscard]] uint64 Revision();
+struct Cancellation { uint64 accountId = 0; uint64 peerId = 0; };
+[[nodiscard]] rpl::producer<Cancellation> Cancellations();
+[[nodiscard]] uint64 ScopeRevision(not_null<Main::Session*> session, uint64 peerId);
+[[nodiscard]] QString String(const QString &key);
+[[nodiscard]] QString ProviderName(Provider provider);
+[[nodiscard]] bool IsCloudProvider(Provider provider);
+[[nodiscard]] Provider SelectedProvider();
+void SetSelectedProvider(Provider provider);
+[[nodiscard]] rpl::producer<Provider> SelectedProviderValue();
+[[nodiscard]] Provider ArticleProvider();
+[[nodiscard]] QJsonObject AiPreset();
+[[nodiscard]] QString AiKey();
+[[nodiscard]] QString AiModel();
+[[nodiscard]] QString AiUrl();
+[[nodiscard]] bool AiAvailable();
+[[nodiscard]] bool IsAutomaticTranslationAvailable(not_null<Main::Session*> session, PeerId peerId, Provider provider);
+void CancelDialogTranslation(not_null<Main::Session*> session, PeerId peerId);
+void CancelAccountTranslation(uint64 accountId);
+[[nodiscard]] Provider AutomaticProviderFor(not_null<Main::Session*> session, PeerId peerId);
+[[nodiscard]] QByteArray AutomaticProviderCacheTag(not_null<Main::Session*> session, PeerId peerId);
+[[nodiscard]] rpl::producer<> AutomaticProviderChanges(not_null<Main::Session*> session, PeerId peerId);
 } // namespace Nx::Translation

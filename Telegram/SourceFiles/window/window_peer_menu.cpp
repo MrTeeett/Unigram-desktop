@@ -1080,9 +1080,8 @@ void Filler::addExportChat() {
 }
 
 void Filler::addTranslate() {
-	const auto automatic = Nx::Translation::AutomaticSelectedProvider();
-	const auto cloudAutomatic = Nx::Contracts::PolicyForTranslationProvider(
-		automatic).isCloud();
+	const auto automatic = Nx::Translation::SelectedProvider();
+	const auto cloudAutomatic = Nx::Translation::IsCloudProvider(automatic);
 	if (_peer->translationFlag() != PeerData::TranslationFlag::Disabled
 		|| (!_peer->session().premium() && !cloudAutomatic)
 		|| !Core::App().settings().translateChatEnabled()) {
@@ -1096,7 +1095,7 @@ void Filler::addTranslate() {
 	}
 	_addAction(tr::lng_context_translate(tr::now), [=] {
 		const auto weak = base::make_weak(history);
-		Nx::Translation::RequestAutomaticTranslationForDialog(
+		Nx::Translation::EnableChatTranslation(
 			_controller,
 			history->peer,
 			[=] {

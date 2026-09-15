@@ -1,7 +1,7 @@
 #pragma once
 
 #include "data/data_peer_id.h"
-#include "nx/contracts/nx_translation_provider.h"
+#include "nx/translation/translation_settings.h"
 
 #include <memory>
 
@@ -19,13 +19,13 @@ class Session;
 namespace Nx::Translation {
 
 [[nodiscard]] std::unique_ptr<Ui::TranslateProvider>
-CreateCloudTranslateProvider(Contracts::TranslationProviderId provider);
+CreateCloudTranslateProvider(not_null<Main::Session*> session, Provider provider, bool automatic = false);
 
 [[nodiscard]] std::unique_ptr<Ui::TranslateProvider>
 CreateAutomaticCloudTranslateProvider(
 	not_null<Main::Session*> session,
 	PeerId peerId,
-	Contracts::TranslationProviderId provider,
+	Provider provider,
 	Fn<bool(const Ui::TranslateProviderRequest &, LanguageId)>
 		automaticRequestValid);
 

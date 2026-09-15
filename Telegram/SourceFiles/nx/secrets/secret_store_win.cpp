@@ -12,6 +12,7 @@ namespace {
 
 [[nodiscard]] const wchar_t *TargetName(Slot slot) {
 	switch (slot) {
+	case Slot::NagramTranslation: return L"NX/translation/nagram";
 	case Slot::Caiyun: return L"NX/translation/caiyun";
 	case Slot::DeepL: return L"NX/translation/deepl";
 	case Slot::GoogleCloud: return L"NX/translation/google-cloud";
