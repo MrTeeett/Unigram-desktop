@@ -83,7 +83,7 @@ hooks:
       max_hunks: 4
       max_added_lines: 53
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-provider-header
     path: Telegram/SourceFiles/lang/translate_provider.h
     features:
@@ -95,7 +95,7 @@ hooks:
       max_hunks: 3
       max_added_lines: 16
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-automatic-tracker
     path: Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
     features:
@@ -105,9 +105,9 @@ hooks:
     anchor: Ui::CreateAutomaticTranslateProvider
     budget:
       max_hunks: 25
-      max_added_lines: 122
+      max_added_lines: 138
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-automatic-tracker-header
     path: Telegram/SourceFiles/history/view/history_view_translate_tracker.h
     features:
@@ -119,7 +119,7 @@ hooks:
       max_hunks: 5
       max_added_lines: 7
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-cache-source
     path: Telegram/SourceFiles/history/history_item.cpp
     features:
@@ -129,9 +129,9 @@ hooks:
     anchor: translation->providerTag == providerTag
     budget:
       max_hunks: 12
-      max_added_lines: 30
+      max_added_lines: 33
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-cache-source-header
     path: Telegram/SourceFiles/history/history_item.h
     features:
@@ -143,7 +143,7 @@ hooks:
       max_hunks: 4
       max_added_lines: 16
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-cache-source-component
     path: Telegram/SourceFiles/history/history_item_components.h
     features:
@@ -155,40 +155,640 @@ hooks:
       max_hunks: 1
       max_added_lines: 1
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-chat-consent
     path: Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
     features:
       - translation
     owner: desktop-translation
-    purpose: Require and revoke per-dialog standing cloud consent at chat translation controls.
-    anchor: RequestAutomaticTranslationForDialog
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    anchor: EnableChatTranslation
     budget:
       max_hunks: 6
       max_added_lines: 44
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-peer-menu-consent
     path: Telegram/SourceFiles/window/window_peer_menu.cpp
     features:
       - translation
     owner: desktop-translation
-    purpose: Guard the alternate translation-enable surface with per-dialog cloud consent.
-    anchor: RequestAutomaticTranslationForDialog
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    anchor: EnableChatTranslation
     budget:
       max_hunks: 4
       max_added_lines: 15
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
   - id: nx-translation-logout-purge
     path: Telegram/SourceFiles/main/main_account.cpp
     features:
       - translation
     owner: desktop-translation
-    purpose: Purge account-bound automatic cloud grants before session logout.
-    anchor: RevokeAutomaticCloudForAccount
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    anchor: CancelAccountTranslation
     budget:
       max_hunks: 2
       max_added_lines: 5
     acceptance:
-      - translation-static-regression
+      - translation-donor-regression
+  - id: nx-translation-rich-box
+    path: Telegram/SourceFiles/boxes/translate_box.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Route rich-message translation through the donor provider and preserve native preview.
+    anchor: Nx::Translation
+    budget:
+      max_hunks: 6
+      max_added_lines: 17
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-message-menu
+    path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Attach donor inline and selected-message translation actions to the native context menu.
+    anchor: Nx::Translation
+    budget:
+      max_hunks: 6
+      max_added_lines: 11
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-poll
+    path: Telegram/SourceFiles/history/view/media/history_view_poll.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Render translated poll text while retaining poll answer identity and live votes.
+    anchor: Nx::Translation
+    budget:
+      max_hunks: 5
+      max_added_lines: 12
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-poll-version
+    path: Telegram/SourceFiles/history/view/media/history_view_poll.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Invalidate poll layout when the translated overlay changes.
+    anchor: _nxTranslationVersion
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-instant-view
+    path: Telegram/SourceFiles/iv/iv_instance.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Own article translation and connect it to the native viewer menu and lifecycle.
+    anchor: Nx::Translation
+    budget:
+      max_hunks: 4
+      max_added_lines: 17
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-instant-view-options
+    path: Telegram/SourceFiles/iv/markdown/iv_markdown_common.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Expose native viewer menu and leave-page callbacks.
+    anchor: extendMenu
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-instant-view-menu
+    path: Telegram/SourceFiles/iv/markdown/iv_markdown_controller.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Invoke article menu and leave-page callbacks from the native viewer.
+    anchor: extendMenu
+    budget:
+      max_hunks: 3
+      max_added_lines: 6
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-input
+    path: Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Attach input translation to native compose and send-menu extension points.
+    anchor: Nx::Translation
+    budget:
+      max_hunks: 3
+      max_added_lines: 6
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-send-menu
+    path: Telegram/SourceFiles/menu/menu_send.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Allow the caller to extend the prepared send menu.
+    anchor: extendMenu
+    budget:
+      max_hunks: 2
+      max_added_lines: 6
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-send-menu-header
+    path: Telegram/SourceFiles/menu/menu_send.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Declare the optional send-menu extension callback.
+    anchor: extendMenu
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - translation-donor-regression
+  - id: nx-general-data-data-auto-download
+    path: Telegram/SourceFiles/data/data_auto_download.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-dialogs-dialogs-entry
+    path: Telegram/SourceFiles/dialogs/dialogs_entry.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-dialogs-dialogs-inner-widget
+    path: Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 5
+      max_added_lines: 7
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-dialogs-ui-dialogs-message-view
+    path: Telegram/SourceFiles/dialogs/ui/dialogs_message_view.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-info-profile-info-profile-actions
+    path: Telegram/SourceFiles/info/profile/info_profile_actions.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 22
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-lang-lang-keys
+    path: Telegram/SourceFiles/lang/lang_keys.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-lang-lang-tag
+    path: Telegram/SourceFiles/lang/lang_tag.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-settings-sections-settings-main
+    path: Telegram/SourceFiles/settings/sections/settings_main.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 16
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-ui-widgets-chat-filters-tabs-strip
+    path: Telegram/SourceFiles/ui/widgets/chat_filters_tabs_strip.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 19
+      max_added_lines: 27
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-window-main-window
+    path: Telegram/SourceFiles/window/main_window.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 26
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-window-window-main-menu
+    path: Telegram/SourceFiles/window/window_main_menu.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-translation-transcript
+    path: Telegram/SourceFiles/history/view/media/history_view_document.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Render the translated finalized transcript while preserving the transcription result.
+    anchor: Nx::Translation::AuxiliaryText
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - translation-donor-regression
+  - id: nx-translation-summary
+    path: Telegram/SourceFiles/history/view/history_view_element.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Render translated summary text separately from the original summary.
+    anchor: Nx::Translation::AuxiliaryText
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - translation-donor-regression
+  - id: nx-general-telegram-sourcefiles-core-ui-integration-cpp
+    path: Telegram/SourceFiles/core/ui_integration.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-core-ui-integration-h
+    path: Telegram/SourceFiles/core/ui_integration.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: hideDividers
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-data-data-document-cpp
+    path: Telegram/SourceFiles/data/data_document.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 5
+      max_added_lines: 10
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-data-data-document-h
+    path: Telegram/SourceFiles/data/data_document.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: data_document
+    budget:
+      max_hunks: 4
+      max_added_lines: 6
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-data-data-document-media-cpp
+    path: Telegram/SourceFiles/data/data_document_media.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: data_document_media
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-data-data-file-click-handler-cpp
+    path: Telegram/SourceFiles/data/data_file_click_handler.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-dialogs-dialogs-widget-cpp
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 21
+      max_added_lines: 36
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-dialogs-dialogs-widget-h
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: dialogs_widget
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-dialogs-dialogs-widget-style
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.style
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: dialogs_widget
+    budget:
+      max_hunks: 1
+      max_added_lines: 6
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-history-view-history-view-context-menu-cpp
+    path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 11
+      max_added_lines: 16
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-info-profile-tabs-info-profile-tabs-host-cpp
+    path: Telegram/SourceFiles/info/profile/tabs/info_profile_tabs_host.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 12
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-media-view-media-view-overlay-widget-cpp
+    path: Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-cpp
+    path: Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-h
+    path: Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-session-cpp
+    path: Telegram/SourceFiles/mtproto/session.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 9
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-session-h
+    path: Telegram/SourceFiles/mtproto/session.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-session-private-cpp
+    path: Telegram/SourceFiles/mtproto/session_private.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: clientMetadata
+    budget:
+      max_hunks: 5
+      max_added_lines: 12
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-mtproto-special-config-request-cpp
+    path: Telegram/SourceFiles/mtproto/special_config_request.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 17
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-storage-file-download-cpp
+    path: Telegram/SourceFiles/storage/file_download.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 10
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-ui-image-image-location-cpp
+    path: Telegram/SourceFiles/ui/image/image_location.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 11
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-window-window-filters-menu-cpp
+    path: Telegram/SourceFiles/window/window_filters_menu.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Nx::General
+    budget:
+      max_hunks: 12
+      max_added_lines: 18
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-cmake-nx-cmake
+    path: Telegram/cmake/nx.cmake
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: nx/settings/
+    budget:
+      max_hunks: 6
+      max_added_lines: 31
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-lib-ui-ui-integration-h
+    path: Telegram/lib_ui/ui/integration.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: hideDividers
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-lib-ui-ui-widgets-box-content-divider-cpp
+    path: Telegram/lib_ui/ui/widgets/box_content_divider.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: hideDividers
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-lib-ui-ui-widgets-menu-menu-separator-cpp
+    path: Telegram/lib_ui/ui/widgets/menu/menu_separator.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: hideDividers
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-lib-ui-ui-widgets-shadow-cpp
+    path: Telegram/lib_ui/ui/widgets/shadow.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: hideDividers
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: nx-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
+    path: Telegram/SourceFiles/ui/widgets/chat_filters_tabs_mode.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: chat_filters_tabs_mode
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
