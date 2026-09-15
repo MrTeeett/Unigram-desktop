@@ -1,0 +1,127 @@
+schema_version: 1
+id: general-settings
+title: NagramX General settings — native port
+catalog_ids:
+  - F-UI-001
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/docs/general-settings.md
+  - .fork/features/general-settings.yml
+  - .fork/hooks.yml
+  - .fork/tests/check_general_settings.py
+  - .fork/tests/check_network_gateway.py
+  - Telegram/SourceFiles/nx/contracts/nx_nagram_general.h
+  - Telegram/SourceFiles/nx/settings/chat_filters.h
+  - Telegram/SourceFiles/nx/settings/dns_resolver.cpp
+  - Telegram/SourceFiles/nx/settings/dns_resolver.h
+  - Telegram/SourceFiles/nx/settings/download_folders.cpp
+  - Telegram/SourceFiles/nx/settings/download_folders.h
+  - Telegram/SourceFiles/nx/settings/general_settings.cpp
+  - Telegram/SourceFiles/nx/settings/general_settings.h
+  - Telegram/SourceFiles/nx/settings/general_settings_section.cpp
+  - Telegram/SourceFiles/nx/settings/general_settings_section.h
+  - Telegram/SourceFiles/nx/settings/map_preview.h
+  - Telegram/SourceFiles/nx/settings/mtproto_metadata.h
+integration_paths:
+  - Telegram/SourceFiles/core/ui_integration.cpp
+  - Telegram/SourceFiles/core/ui_integration.h
+  - Telegram/SourceFiles/data/data_auto_download.cpp
+  - Telegram/SourceFiles/data/data_document.cpp
+  - Telegram/SourceFiles/data/data_document.h
+  - Telegram/SourceFiles/data/data_document_media.cpp
+  - Telegram/SourceFiles/data/data_file_click_handler.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_entry.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_widget.h
+  - Telegram/SourceFiles/dialogs/dialogs_widget.style
+  - Telegram/SourceFiles/dialogs/ui/dialogs_message_view.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+  - Telegram/SourceFiles/info/profile/info_profile_actions.cpp
+  - Telegram/SourceFiles/info/profile/tabs/info_profile_tabs_host.cpp
+  - Telegram/SourceFiles/lang/lang_keys.cpp
+  - Telegram/SourceFiles/lang/lang_tag.cpp
+  - Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp
+  - Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.cpp
+  - Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.h
+  - Telegram/SourceFiles/mtproto/session.cpp
+  - Telegram/SourceFiles/mtproto/session.h
+  - Telegram/SourceFiles/mtproto/session_private.cpp
+  - Telegram/SourceFiles/mtproto/special_config_request.cpp
+  - Telegram/SourceFiles/settings/sections/settings_main.cpp
+  - Telegram/SourceFiles/storage/file_download.cpp
+  - Telegram/SourceFiles/ui/image/image_location.cpp
+  - Telegram/SourceFiles/ui/widgets/chat_filters_tabs_mode.h
+  - Telegram/SourceFiles/ui/widgets/chat_filters_tabs_strip.cpp
+  - Telegram/SourceFiles/window/main_window.cpp
+  - Telegram/SourceFiles/window/window_filters_menu.cpp
+  - Telegram/SourceFiles/window/window_main_menu.cpp
+  - Telegram/cmake/nx.cmake
+  - Telegram/lib_ui/ui/integration.h
+  - Telegram/lib_ui/ui/widgets/box_content_divider.cpp
+  - Telegram/lib_ui/ui/widgets/menu/menu_separator.cpp
+  - Telegram/lib_ui/ui/widgets/shadow.cpp
+hooks:
+  - nx-general-data-data-auto-download
+  - nx-general-dialogs-dialogs-entry
+  - nx-general-dialogs-dialogs-inner-widget
+  - nx-general-dialogs-ui-dialogs-message-view
+  - nx-general-info-profile-info-profile-actions
+  - nx-general-lang-lang-keys
+  - nx-general-lang-lang-tag
+  - nx-general-settings-sections-settings-main
+  - nx-general-ui-widgets-chat-filters-tabs-strip
+  - nx-general-window-main-window
+  - nx-general-window-window-main-menu
+  - nx-general-telegram-sourcefiles-core-ui-integration-cpp
+  - nx-general-telegram-sourcefiles-core-ui-integration-h
+  - nx-general-telegram-sourcefiles-data-data-document-cpp
+  - nx-general-telegram-sourcefiles-data-data-document-h
+  - nx-general-telegram-sourcefiles-data-data-document-media-cpp
+  - nx-general-telegram-sourcefiles-data-data-file-click-handler-cpp
+  - nx-general-telegram-sourcefiles-dialogs-dialogs-widget-cpp
+  - nx-general-telegram-sourcefiles-dialogs-dialogs-widget-h
+  - nx-general-telegram-sourcefiles-dialogs-dialogs-widget-style
+  - nx-general-telegram-sourcefiles-history-view-history-view-context-menu-cpp
+  - nx-general-telegram-sourcefiles-info-profile-tabs-info-profile-tabs-host-cpp
+  - nx-general-telegram-sourcefiles-media-view-media-view-overlay-widget-cpp
+  - nx-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-cpp
+  - nx-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-h
+  - nx-general-telegram-sourcefiles-mtproto-session-cpp
+  - nx-general-telegram-sourcefiles-mtproto-session-h
+  - nx-general-telegram-sourcefiles-mtproto-session-private-cpp
+  - nx-general-telegram-sourcefiles-mtproto-special-config-request-cpp
+  - nx-general-telegram-sourcefiles-storage-file-download-cpp
+  - nx-general-telegram-sourcefiles-ui-image-image-location-cpp
+  - nx-general-telegram-sourcefiles-window-window-filters-menu-cpp
+  - nx-general-telegram-cmake-nx-cmake
+  - nx-general-telegram-lib-ui-ui-integration-h
+  - nx-general-telegram-lib-ui-ui-widgets-box-content-divider-cpp
+  - nx-general-telegram-lib-ui-ui-widgets-menu-menu-separator-cpp
+  - nx-general-telegram-lib-ui-ui-widgets-shadow-cpp
+  - nx-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
+external_endpoints:
+  - https://1.1.1.1/dns-query
+  - https://1.0.0.1/dns-query
+  - https://8.8.8.8/dns-query
+  - https://8.8.4.4/dns-query
+  - https://[2606:4700:4700::1001]/dns-query
+  - https://[2001:4860:4860::8844]/dns-query
+  - User-configured HTTPS DoH endpoints
+  - https://static-maps.yandex.ru/1.x/
+dependencies:
+  - nx-settings
+upstream_touch_budget:
+  max_files: 38
+  max_hunks: 154
+  max_added_lines: 349
+acceptance_tests:
+  - id: general-settings-static-regression
+    kind: static
+    command: python3 -B .fork/tests/check_general_settings.py
+  - id: general-settings-runtime-smoke
+    kind: manual
+    requirement: Check persistence, on/off reversibility, navigation recovery, folder badges, profile privacy, video quality and manual-versus-automatic downloads; unavailable catalog rows must not be editable.

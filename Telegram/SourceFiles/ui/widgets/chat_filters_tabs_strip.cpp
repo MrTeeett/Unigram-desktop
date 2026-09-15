@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/chat_filters_tabs_strip.h"
+#include "nx/settings/general_settings.h"
+#include "nx/settings/chat_filters.h"
 
 #include "api/api_chat_filters_remove_manager.h"
 #include "boxes/choose_filter_box.h"
@@ -68,7 +70,7 @@ void ShowMenu(
 
 	auto id = FilterId(0);
 	{
-		const auto &list = session->data().chatsFilters().list();
+		const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 		if (index < 0 || index >= list.size()) {
 			return;
 		}
@@ -143,7 +145,7 @@ void ShowFiltersListMenu(
 		not_null<State*> state,
 		int active,
 		Fn<void(int)> changeActive) {
-	const auto &list = session->data().chatsFilters().list();
+	const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 
 	state->menu = base::make_unique_q<Ui::PopupMenu>(
 		parent,
@@ -152,7 +154,8 @@ void ShowFiltersListMenu(
 	const auto reorderAll = session->user()->isPremium();
 	const auto maxLimit = (reorderAll ? 1 : 0)
 		+ Data::PremiumLimits(session).dialogFiltersCurrent();
-	const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit;
+	const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit
+			- (Nx::General::HideAllChats(session->data().chatsFilters().list()) ? 1 : 0);
 
 	for (auto i = 0; i < list.size(); ++i) {
 		const auto title = list[i].title();
@@ -234,7 +237,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 	const auto state = wrap->lifetime().make_state<State>();
 	const auto reassignUnreadValue = [=] {
 		state->reorderLifetime.destroy();
-		const auto &list = session->data().chatsFilters().list();
+		const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 		auto includeMuted = Data::IncludeMutedCounterFoldersValue();
 		for (auto i = 0; i < list.size(); i++) {
 			rpl::combine(
@@ -246,7 +249,9 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 				const auto chats = state.chats;
 				const auto chatsMuted = state.chatsMuted;
 				const auto muted = (chatsMuted + state.marksMuted);
-				const auto count = (chats + state.marks)
+				const auto mode = Nx::General::Int(u"IgnoreUnreadCount"_q);
+				includeMuted = includeMuted && mode != 1;
+				const auto count = (mode == 2) ? 0 : (chats + state.marks)
 					- (includeMuted ? 0 : muted);
 				const auto isMuted = includeMuted && (count == muted);
 				slider->setUnreadCount(i, count, isMuted);
@@ -265,9 +270,9 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 			}
 
 			const auto filters = &session->data().chatsFilters();
-			const auto &list = filters->list();
+			const auto list = Nx::General::VisibleChatFilters(filters->list());
 			if (!session->user()->isPremium()) {
-				if (list[0].id() != FilterId()) {
+				if (filters->list()[0].id() != FilterId()) {
 					filters->moveAllToFront();
 				}
 			}
@@ -282,6 +287,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 			base::reorder(order, oldPosition, newPosition);
 
 			state->ignoreRefresh = true;
+			Nx::General::RestoreHiddenAllChats(order, filters->list());
 			filters->saveOrder(order);
 			state->ignoreRefresh = false;
 		};
@@ -315,7 +321,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 						: slider->width();
 					if (x >= left && x < right) {
 						const auto &list
-							= session->data().chatsFilters().list();
+							= Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 						return (i < list.size())
 							? list[i].id()
 							: FilterId();
@@ -325,7 +331,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 			},
 			[=] { return state->lastFilterId.value_or(FilterId()); },
 			[=](FilterId id) {
-				const auto &list = session->data().chatsFilters().list();
+				const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 				for (auto i = 0; i < list.size(); i++) {
 					if (list[i].id() == id) {
 						slider->selectSection(i);
@@ -372,15 +378,15 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 		choose(filter.id());
 	};
 
-	const auto filterByIndex = [=](int index) -> const Data::ChatFilter& {
-		const auto &list = session->data().chatsFilters().list();
+	const auto filterByIndex = [=](int index) -> Data::ChatFilter {
+		const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 		Assert(index >= 0 && index < list.size());
 		return list[index];
 	};
 
 	const auto rebuild = [=] {
-		const auto &list = session->data().chatsFilters().list();
-		if ((list.size() <= 1 && !slider->width()) || state->ignoreRefresh) {
+		const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
+		if ((session->data().chatsFilters().list().size() <= 1 && !slider->width()) || state->ignoreRefresh) {
 			return;
 		}
 		const auto context = Core::TextContext({ .session = session });
@@ -415,7 +421,8 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 			const auto reorderAll = session->user()->isPremium();
 			const auto maxLimit = (reorderAll ? 1 : 0)
 				+ Data::PremiumLimits(session).dialogFiltersCurrent();
-			const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit;
+			const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit
+			- (Nx::General::HideAllChats(session->data().chatsFilters().list()) ? 1 : 0);
 			slider->setLockedFrom((premiumFrom >= list.size())
 				? 0
 				: premiumFrom);
@@ -425,7 +432,8 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 			if (state->reorder) {
 				state->reorder->cancel();
 				state->reorder->clearPinnedIntervals();
-				if (!reorderAll) {
+				if (!reorderAll && !Nx::General::HideAllChats(
+						session->data().chatsFilters().list())) {
 					state->reorder->addPinnedInterval(0, 1);
 				}
 				state->reorder->addPinnedInterval(
@@ -468,7 +476,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 		if (trackActiveFilterAndUnreadAndReorder) {
 			controller->activeChatsFilter(
 			) | rpl::on_next([=](FilterId id) {
-				const auto &list = session->data().chatsFilters().list();
+				const auto &list = Nx::General::VisibleChatFilters(session->data().chatsFilters().list());
 				for (auto i = 0; i < list.size(); ++i) {
 					if (list[i].id() == id) {
 						slider->setActiveSection(i);
@@ -505,7 +513,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 					[=](int i) { slider->setActiveSection(i); });
 			}
 		}, state->rebuildLifetime);
-		wrap->toggle((list.size() > 1), anim::type::instant);
+		wrap->toggle((session->data().chatsFilters().list().size() > 1), anim::type::instant);
 
 		if (state->reorder) {
 			state->reorder->start();
@@ -520,6 +528,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 		slider->setTabsMode(HorizontalChatsFiltersTabsMode(mode));
 		scrollToIndex(slider->activeSection(), anim::type::instant);
 	}, wrap->lifetime());
+	Nx::General::Changes() | rpl::on_next(rebuild, wrap->lifetime());
 	rebuild();
 
 	session->data().chatsFilters().isChatlistChanged(
@@ -527,7 +536,7 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 		if (!id || !state->lastFilterId || (id != state->lastFilterId)) {
 			return;
 		}
-		for (const auto &filter : session->data().chatsFilters().list()) {
+		for (const auto &filter : Nx::General::VisibleChatFilters(session->data().chatsFilters().list())) {
 			if (filter.id() == id) {
 				applyFilter(filter);
 				return;

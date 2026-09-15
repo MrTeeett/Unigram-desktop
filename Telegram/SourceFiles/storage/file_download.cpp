@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/file_download.h"
+#include "nx/settings/map_preview.h"
 
 #include "data/data_document.h"
 #include "data/data_session.h"
@@ -521,6 +522,13 @@ std::unique_ptr<FileLoader> CreateFileLoader(
 			autoLoading,
 			cacheTag);
 	}, [&](const GeoPointLocation &data) {
+		if (Nx::General::Int(u"MapPreviewProvider"_q) == 2) {
+			result = std::make_unique<FromMemoryLoader>(session, QByteArray(), toFile,
+				0, 0, locationType, toCache, LoadFromCloudOrLocal, autoLoading, cacheTag);
+		} else if (Nx::General::Int(u"MapPreviewProvider"_q) == 1) {
+			result = std::make_unique<webFileLoader>(session,
+				Nx::General::MapPreviewUrl(data), toFile, fromCloud, autoLoading, cacheTag);
+		} else {
 		result = std::make_unique<mtpFileLoader>(
 			session,
 			data,
@@ -529,6 +537,8 @@ std::unique_ptr<FileLoader> CreateFileLoader(
 			fromCloud,
 			autoLoading,
 			cacheTag);
+
+		}
 	}, [&](const PlainUrlLocation &data) {
 		result = std::make_unique<webFileLoader>(
 			session,

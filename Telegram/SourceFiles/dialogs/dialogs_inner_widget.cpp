@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_inner_widget.h"
+#include "nx/settings/general_settings.h"
 
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/ui/chat_search_empty.h"
@@ -153,6 +154,7 @@ constexpr auto kPreviewPostsLimit = 3;
 }
 
 [[nodiscard]] UserData *MaybeBotWithApp(Row *row) {
+	if (Nx::General::Bool(u"DisableBotOpenButton"_q)) return nullptr;
 	if (row) {
 		if (const auto history = row->key().history()) {
 			if (const auto user = history->peer->asUser()) {
@@ -668,7 +670,7 @@ void InnerWidget::refreshWithCollapsedRows(bool toTop) {
 	const auto archive = !_shownList->empty()
 		? _shownList->begin()->get()->folder()
 		: nullptr;
-	const auto inMainMenu = session().settings().archiveInMainMenu();
+	const auto inMainMenu = session().settings().archiveInMainMenu() || Nx::General::Bool(u"HideArchive"_q);
 	if (archive && (session().settings().archiveCollapsed() || inMainMenu)) {
 		if (_selected && _selected->folder() == archive) {
 			_selected = nullptr;
@@ -1397,7 +1399,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		if (_searchIn) {
 			p.translate(0, searchInChatSkip());
 			if (_previewResults.empty() && _searchResults.empty()) {
-				p.fillRect(0, 0, fullWidth, st::lineWidth, st::shadowFg);
+				if (!Nx::General::Bool(u"HideDividers"_q)) {
+					p.fillRect(0, 0, fullWidth, st::lineWidth, st::shadowFg);
+				}
 			}
 		}
 		if (!_hashtagResults.empty()) {
@@ -4785,7 +4789,7 @@ bool InnerWidget::needCollapsedRowsRefresh() const {
 	const auto archiveIsCollapsed = (archive != nullptr)
 		&& session().settings().archiveCollapsed();
 	const auto archiveIsInMainMenu = (archive != nullptr)
-		&& session().settings().archiveInMainMenu();
+		&& (session().settings().archiveInMainMenu() || Nx::General::Bool(u"HideArchive"_q));
 	return archiveIsInMainMenu
 		? (collapsedHasArchive || !_skipTopDialog)
 		: archiveIsCollapsed

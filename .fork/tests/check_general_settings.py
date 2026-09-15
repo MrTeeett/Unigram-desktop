@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Static general-settings checks. Does not invoke a compiler or build tool."""
+import json
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCES = ROOT / "Telegram/SourceFiles"
+
+
+def require(value, message):
+    if not value:
+        raise SystemExit(message)
+
+
+catalog_source = (SOURCES / "nx/contracts/nx_nagram_general.h").read_text()
+catalog = json.loads(re.search(r'R"nx_general\((.*)\)nx_general"', catalog_source).group(1))
+rows = [row for group in catalog["groups"] for row in group["settings"]]
+require(len([r for r in rows if not r.get("dependent")]) == 53, "Missing general screenshot settings")
+settings = (SOURCES / "nx/settings/general_settings.cpp").read_text()
+section = (SOURCES / "nx/settings/general_settings_section.cpp").read_text()
+dialogs_widget = (SOURCES / "dialogs/dialogs_widget.cpp").read_text()
+require('#include "nx/settings/general_settings.h"' in dialogs_widget,
+        "Dialogs widget must include the NX settings declarations it uses")
+require("!Available(key)" in settings, "Unavailable options must reject writes")
+require("!General::Available(key)" in section and "setDisabled(true)" in section,
+        "UI must disable unavailable options")
+require('"nx-general-v1"' in settings and "auto values = Stored()" in settings,
+        "Use native preferences and preserve unknown stored keys")
+require("setTryIPv6" in settings and "setDownloadPath" in settings and "setCustomFontFamily" in settings,
+        "Reuse native platform settings")
+require(re.search(r"if \(account->sessionExists\(\)\)\s*\{\s*account->mtp\(\)\.restart\(\);", settings),
+        "Restart connections only for accounts with a session")
+require(re.search(r"if \(const auto session = account->maybeSession\(\)\)\s*\{\s*"
+                  r"session->data\(\)\.refreshChatListUnreadOnTop\(\);", settings),
+        "Use the nullable session pointer when refreshing unread ordering")
+require(settings.count("value.toDouble() != value.toInt()") == 2,
+        "Both reads and writes must validate integer choices")
+window = (SOURCES / "window/main_window.cpp").read_text()
+window_constructor = window.split("MainWindow::MainWindow(", 1)[1].split("\n}\n", 1)[0]
+window_init = window.split("void MainWindow::init() {", 1)[1].split("\n}\n", 1)[0]
+require("sessionControllerValue(" not in window_constructor
+        and "sessionControllerChanges(" not in window_constructor
+        and "Nx::General::Changes()" not in window_constructor,
+        "Title subscriptions must not access the controller during window construction")
+require(window.count("_controller->sessionControllerValue(") == 1
+        and "_controller->sessionControllerValue(" in window_init
+        and "Nx::General::Changes()" in window_init,
+        "Install title subscriptions once in MainWindow::init after controller construction")
+require(window_init.index("refreshTitleWidget();")
+        < window_init.index("_controller->sessionControllerValue("),
+        "Prepare the title widget before subscribing to immediate session values")
+require("if (session)" in window_init and "session->activeChatsFilter()" in window_init
+        and "return rpl::single(rpl::empty);" in window_init
+        and re.search(r"rpl::flatten_latest\(\)\s*\|\s*rpl::on_next\(\[=\]\s*\{\s*"
+                      r"updateTitle\(\);\s*\}, lifetime\(\)\);", window_init),
+        "Keep null-session handling, folder switching and the window subscription lifetime")
+auto_download = (SOURCES / "data/data_auto_download.cpp").read_text()
+require(auto_download.count("Nx::General::BlockAutomaticDownload") == 2,
+        "Missing automatic document download guards")
+document_header = (SOURCES / "data/data_document.h").read_text()
+require('#include "data/data_file_origin.h"' in document_header,
+        "Data::FileOrigin default arguments require the complete type")
+folder = (SOURCES / "ui/widgets/chat_filters_tabs_strip.cpp").read_text()
+require('Nx::General::Int(u"IgnoreUnreadCount"_q)' in folder, "Missing folder counter hook")
+require('"IgnoreUnreadCount"' not in (SOURCES / "dialogs/ui/dialogs_layout.cpp").read_text(),
+        "Folder setting must not suppress individual chat badges")
+main_settings = (SOURCES / "settings/sections/settings_main.cpp").read_text()
+nx_settings = (SOURCES / "nx/settings/nx_settings.cpp").read_text()
+require("ShowStickersRowToplevel" not in main_settings and 'u"nx/stickers"' not in main_settings,
+        "The fork sticker shortcut must not appear in standard Telegram settings")
+require('General::Bool(u"ShowStickersRowToplevel"_q)' in nx_settings
+        and 'u"nx/stickers"_q' in nx_settings and "StickersBox::Section::Installed" in nx_settings,
+        "Keep the sticker shortcut inside the NX settings root")
+print("NX Desktop general settings: static checks passed (not compiled)")

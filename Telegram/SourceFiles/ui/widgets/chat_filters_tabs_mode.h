@@ -27,7 +27,7 @@ enum class ChatsFiltersTabsMode {
 [[nodiscard]] inline ChatsFiltersTabsMode VerticalChatsFiltersTabsMode(
 		ChatsFiltersTabsMode mode) {
 	return (mode == ChatsFiltersTabsMode::Default)
-		? ChatsFiltersTabsMode::TextAndIcons
+		? ChatsFiltersTabsMode::TextOnly
 		: mode;
 }
 

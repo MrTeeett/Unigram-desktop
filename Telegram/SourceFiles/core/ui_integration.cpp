@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/ui_integration.h"
+#include "nx/settings/general_settings.h"
 
 #include "api/api_text_entities.h"
 #include "core/local_url_handlers.h"
@@ -308,6 +309,10 @@ void UiIntegration::touchCounterIncrement() {
 
 int UiIntegration::touchCounterNow() {
 	return _touchCounter;
+}
+
+bool UiIntegration::hideDividers() {
+	return Nx::General::Bool(u"HideDividers"_q);
 }
 
 bool UiIntegration::screenIsLocked() {

@@ -250,6 +250,7 @@ private:
 	void updateJumpToDateVisibility(bool fast = false);
 	void updateSearchFromVisibility(bool fast = false);
 	void updateControlsGeometry();
+	void showSearchField();
 	void refreshTopBars();
 	void showSearchInTopBar(anim::type animated);
 	void checkUpdateStatus();
@@ -332,6 +333,8 @@ private:
 		object_ptr<Ui::AbstractButton> under;
 	} _mainMenu;
 	object_ptr<Ui::IconButton> _searchForNarrowLayout;
+	object_ptr<Ui::IconButton> _nxDownloads;
+	bool _nxSearchRequested = false;
 	object_ptr<Ui::InputField> _search;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _chooseFromUser;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _jumpToDate;

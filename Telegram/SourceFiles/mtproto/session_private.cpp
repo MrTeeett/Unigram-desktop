@@ -551,6 +551,11 @@ mtpMsgId SessionPrivate::placeToContainer(
 }
 
 MTPVector<MTPJSONObjectValue> SessionPrivate::prepareInitParams() {
+	if (_options->clientMetadata.mode != 0) {
+		return MTP_vector<MTPJSONObjectValue>(1, MTP_jsonObjectValue(
+			MTP_string("tz_offset"),
+			MTP_jsonNumber(MTP_double(_options->clientMetadata.timezoneOffset))));
+	}
 	const auto local = QDateTime::currentDateTime();
 	const auto utc = QDateTime(local.date(), local.time(), Qt::UTC);
 	const auto shift = base::unixtime::now() - (TimeId)::time(nullptr);
@@ -676,16 +681,18 @@ void SessionPrivate::tryToSend() {
 	int32 initSize = 0, initSizeInInts = 0;
 	if (needsLayer) {
 		Assert(_options != nullptr);
-		const auto systemLangCode = _options->systemLangCode;
-		const auto cloudLangCode = _options->cloudLangCode;
+		const auto &metadata = _options->clientMetadata;
+		const auto real = metadata.mode == 0;
+		const auto systemLangCode = real ? _options->systemLangCode : metadata.systemLangCode;
+		const auto cloudLangCode = real ? _options->cloudLangCode : metadata.langCode;
 		const auto langPackName = _options->langPackName;
-		const auto deviceModel = (_currentDcType == DcType::Cdn)
+		const auto deviceModel = !real ? metadata.deviceModel : (_currentDcType == DcType::Cdn)
 			? "n/a"
 			: _instance->deviceModel();
-		const auto systemVersion = (_currentDcType == DcType::Cdn)
+		const auto systemVersion = !real ? metadata.systemVersion : (_currentDcType == DcType::Cdn)
 			? "n/a"
 			: _instance->systemVersion();
-		const auto appVersion = ComputeAppVersion();
+		const auto appVersion = real ? ComputeAppVersion() : metadata.appVersion;
 		const auto proxyType = _options->proxy.type;
 		const auto mtprotoProxy = (proxyType == ProxyData::Type::Mtproto)
 			|| (proxyType == ProxyData::Type::Web);

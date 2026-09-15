@@ -10,6 +10,18 @@ PRIVATE
     nx/contracts/nx_translation_provider.h
     nx/settings/nx_settings.cpp
     nx/settings/nx_settings.h
+    nx/contracts/nx_nagram_general.h
+    nx/settings/download_folders.cpp
+    nx/settings/download_folders.h
+    nx/settings/dns_resolver.cpp
+    nx/settings/dns_resolver.h
+    nx/settings/chat_filters.h
+    nx/settings/map_preview.h
+    nx/settings/mtproto_metadata.h
+    nx/settings/general_settings.cpp
+    nx/settings/general_settings.h
+    nx/settings/general_settings_section.cpp
+    nx/settings/general_settings_section.h
     nx/settings/translation_settings_box.cpp
     nx/settings/translation_settings_box.h
     nx/secrets/secret_store.cpp

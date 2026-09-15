@@ -7,11 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/flags.h"
 #include "base/binary_guard.h"
-#include "data/data_types.h"
-#include "data/data_cloud_file.h"
+#include "base/flags.h"
 #include "core/file_location.h"
+#include "data/data_cloud_file.h"
+#include "data/data_file_origin.h"
+#include "data/data_types.h"
 
 class HistoryItem;
 class PhotoData;
@@ -429,4 +430,5 @@ QString DocumentFileNameForSave(
 	not_null<const DocumentData*> data,
 	bool forceSavingAs = false,
 	const QString &already = QString(),
-	const QDir &dir = QDir());
+	const QDir &dir = QDir(),
+	Data::FileOrigin origin = Data::FileOrigin());

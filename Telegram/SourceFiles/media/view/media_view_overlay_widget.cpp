@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_overlay_widget.h"
+#include "nx/settings/download_folders.h"
 
 #include "apiwrap.h"
 #include "api/api_attached_stickers.h"
@@ -3458,6 +3459,7 @@ void OverlayWidget::downloadMedia() {
 	} else {
 		path = Core::App().settings().downloadPath();
 	}
+	path = Nx::General::DownloadDirectory(session, _message ? Data::FileOrigin(_message->fullId()) : Data::FileOrigin(), path);
 	if (path.isEmpty()) return;
 	QString toName;
 	if (_document) {

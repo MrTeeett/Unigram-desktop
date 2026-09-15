@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_document.h"
+#include "nx/settings/download_folders.h"
+#include "nx/settings/general_settings.h"
 
 #include "data/data_document_resolver.h"
 #include "data/data_session.h"
@@ -174,6 +176,7 @@ QString FileNameUnsafe(
 	}();
 	if (path.isEmpty()) return QString();
 	if (name.isEmpty()) name = u".unknown"_q;
+	if (dir.path() != u"."_q) path = dir.absolutePath() + '/';
 	if (name.at(0) == QChar::fromLatin1('.')) {
 		if (!QDir().exists(path)) QDir().mkpath(path);
 		return filedialogDefaultName(prefix, name, path);
@@ -233,7 +236,8 @@ QString DocumentFileNameForSave(
 		not_null<const DocumentData*> data,
 		bool forceSavingAs,
 		const QString &already,
-		const QDir &dir) {
+		const QDir &dir,
+		Data::FileOrigin origin) {
 	auto alreadySavingFilename = data->loadingFilePath();
 	if (!alreadySavingFilename.isEmpty()) {
 		return alreadySavingFilename;
@@ -278,6 +282,10 @@ QString DocumentFileNameForSave(
 		prefix = u"doc"_q;
 	}
 
+	const auto folder = Nx::General::DownloadDirectory(&data->session(), origin);
+	const auto inChatFolder = Nx::General::Bool(u"SaveToChatSubfolder"_q)
+		&& v::is<Data::FileOriginMessage>(origin.data);
+	if (inChatFolder && folder.isEmpty()) return {};
 	return FileNameForSave(
 		&data->session(),
 		caption,
@@ -285,7 +293,7 @@ QString DocumentFileNameForSave(
 		prefix,
 		name,
 		forceSavingAs,
-		dir);
+		inChatFolder ? QDir(folder) : dir);
 }
 
 Data::FileOrigin StickerData::setOrigin() const {

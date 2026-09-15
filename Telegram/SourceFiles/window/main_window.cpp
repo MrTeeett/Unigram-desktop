@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/main_window.h"
+#include "nx/settings/general_settings.h"
+#include "data/data_chat_filters.h"
 
 #include "api/api_updates.h"
 #include "storage/localstorage.h"
@@ -565,6 +567,17 @@ void MainWindow::init() {
 	}
 	refreshTitleWidget();
 
+	Nx::General::Changes() | rpl::on_next([=] { updateTitle(); }, lifetime());
+	_controller->sessionControllerValue(
+	) | rpl::map([](SessionController *session) -> rpl::producer<> {
+		if (session) {
+			return session->activeChatsFilter() | rpl::map([] { return rpl::empty; });
+		}
+		return rpl::single(rpl::empty);
+	}) | rpl::flatten_latest() | rpl::on_next([=] {
+		updateTitle();
+	}, lifetime());
+
 	updateTitle();
 	updateWindowIcon();
 }
@@ -856,7 +869,7 @@ void MainWindow::updateTitle() {
 	const auto session = locked ? nullptr : _controller->sessionController();
 	const auto user = (session
 		&& !settings.hideAccountName
-		&& Core::App().domain().accountsAuthedCount() > 1)
+		&& (Nx::General::Bool(u"CustomTitleUserName"_q) || Core::App().domain().accountsAuthedCount() > 1))
 		? st::wrap_rtl(session->authedName())
 		: QString();
 	const auto separateSharedMediaTitle = session
@@ -871,7 +884,18 @@ void MainWindow::updateTitle() {
 		: Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
 	if (!thread) {
-		setTitle((user.isEmpty() ? u"Telegram"_q : user) + added);
+		auto custom = Nx::General::Get(u"CustomTitle"_q).toString();
+		auto folderTitle = QString();
+		if (session && !settings.hideChatName && Nx::General::Bool(u"FolderNameAsTitle"_q)) {
+			for (const auto &filter : session->session().data().chatsFilters().list()) {
+				if (filter.id() == session->activeChatsFilterCurrent()) {
+					folderTitle = filter.title().text.text;
+					break;
+				}
+			}
+		}
+		setTitle((!folderTitle.isEmpty() ? folderTitle
+			: !user.isEmpty() ? user : custom.isEmpty() ? u"NX"_q : custom) + added);
 		return;
 	}
 	const auto history = thread->owningHistory();

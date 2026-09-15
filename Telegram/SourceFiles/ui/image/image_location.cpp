@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/image/image_location.h"
+#include "nx/settings/map_preview.h"
 
 #include "ui/image/image.h"
 #include "platform/platform_specific.h"
@@ -696,6 +697,11 @@ InMemoryKey inMemoryKey(const WebFileLocation &location) {
 }
 
 InMemoryKey inMemoryKey(const GeoPointLocation &location) {
+	if (Nx::General::Int(u"MapPreviewProvider"_q) == 1) {
+		return inMemoryKey(PlainUrlLocation{ Nx::General::MapPreviewUrl(location) });
+	} else if (Nx::General::Int(u"MapPreviewProvider"_q) == 2) {
+		return {};
+	}
 	return InMemoryKey(
 		(uint64(base::SafeRound(
 			std::abs(location.lat + 360.) * 1000000)) << 32)
@@ -943,7 +949,10 @@ DownloadLocation DownloadLocation::convertToModernPeerPhoto(
 
 Storage::Cache::Key DownloadLocation::cacheKey() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return Data::GeoPointCacheKey(data);
+		return Nx::General::Int(u"MapPreviewProvider"_q) == 1
+			? Data::UrlCacheKey(Nx::General::MapPreviewUrl(data))
+			: Nx::General::Int(u"MapPreviewProvider"_q) == 2
+			? Storage::Cache::Key() : Data::GeoPointCacheKey(data);
 	}, [](const StorageFileLocation &data) {
 		return data.valid()
 			? data.cacheKey()
@@ -971,7 +980,7 @@ Storage::Cache::Key DownloadLocation::bigFileBaseCacheKey() const {
 
 bool DownloadLocation::valid() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return true;
+		return Nx::General::Int(u"MapPreviewProvider"_q) != 2;
 	}, [](const StorageFileLocation &data) {
 		return data.valid();
 	}, [](const WebFileLocation &data) {

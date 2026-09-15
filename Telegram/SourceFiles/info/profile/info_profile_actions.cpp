@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
+#include "nx/settings/general_settings.h"
+#include "ui/image/image_location.h"
 
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_participants.h"
@@ -1651,7 +1653,7 @@ Section DetailsFiller::makeInfo() {
 				user->session().supportHelper().infoTextValue(user));
 		}
 
-		{
+		if (!user->isSelf() || !Nx::General::Bool(u"HidePhone"_q)) {
 			const auto phoneLabel = addInfoOneLine(
 				tr::lng_info_mobile_label(),
 				PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
@@ -3469,6 +3471,25 @@ void AddDetails(
 		sublist,
 		origin);
 	stack.finalize();
+	if (!topic && !sublist && Nx::General::Int(u"IdDcType"_q)) {
+		auto id = peer->isUser()
+			? qint64(peer->id.to<UserId>().bare)
+			: peer->isChannel()
+			? qint64(peer->id.to<ChannelId>().bare)
+			: qint64(peer->id.to<ChatId>().bare);
+		if (Nx::General::Int(u"IdDcType"_q) == 2 && !peer->isUser()) {
+			id = peer->isChannel() ? -1000000000000LL - id : -id;
+		}
+		const auto location = peer->userpicLocation();
+		const auto storage = std::get_if<StorageFileLocation>(&location.file().data);
+		const auto dc = (storage && storage->dcId() > 0)
+			? QString::number(storage->dcId()) : u"—"_q;
+		const auto label = layout->add(object_ptr<Ui::FlatLabel>(
+			layout.data(),
+			u"ID: %1 · Photo DC: %2"_q.arg(id).arg(dc),
+			st::infoLabel), st::infoProfileLabeledPadding);
+		label->setSelectable(true);
+	}
 	container->add(std::move(layout));
 }
 

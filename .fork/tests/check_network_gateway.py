@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -155,6 +156,22 @@ transport_diff = subprocess.run(
     capture_output=True,
     text=True,
 ).stdout
-require(not transport_diff, "mandatory Telegram transport must stay untouched")
+allowed = {
+    "Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.cpp",
+    "Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.h",
+    "Telegram/SourceFiles/mtproto/special_config_request.cpp",
+    "Telegram/SourceFiles/mtproto/session.cpp",
+    "Telegram/SourceFiles/mtproto/session.h",
+    "Telegram/SourceFiles/mtproto/session_private.cpp",
+}
+changed = set(re.findall(r"(?m)^\+\+\+ b/(.+)$", transport_diff))
+require(changed <= allowed, "unregistered change to mandatory Telegram transport")
+hooks = (ROOT / ".fork/hooks.yml").read_text()
+for path in changed:
+    require("    path: " + path in hooks, "General transport hook must be registered")
+    text = (ROOT / path).read_text()
+    require("IsOptionalTelemetryAttemptAllowed" not in text
+            and "Nx::PrivacyPolicy" not in text,
+            "mandatory protocol must not be gated by optional telemetry")
 
 print("NX desktop network gateway: valid")

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/tabs/info_profile_tabs_host.h"
+#include "nx/settings/general_settings.h"
 
 #include "info/profile/tabs/info_profile_tabs_strip.h"
 #include "info/profile/tabs/adapters/info_profile_tab_media.h"
@@ -448,7 +449,17 @@ void TabsHost::syncStripTitles() {
 }
 
 void TabsHost::ensureActiveVisible() {
-	const auto firstVisible = firstVisibleIndex();
+	auto firstVisible = firstVisibleIndex();
+	if (!_userChosenTab && firstVisible >= 0
+		&& _tabs[firstVisible].profileTab == Data::ProfileTab::Gifts
+		&& Nx::General::Bool(u"PreferCommonGroupsTab"_q)) {
+		for (auto i = 0; i != int(_tabs.size()); ++i) {
+			if (_tabsShown[i] && _tabs[i].id == u"common-groups"_q) {
+				firstVisible = i;
+				break;
+			}
+		}
+	}
 	const auto activeIndex = _activeId.isEmpty()
 		? -1
 		: int(ranges::find(_tabs, _activeId, &MediaTabDescriptor::id)

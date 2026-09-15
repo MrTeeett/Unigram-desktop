@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_filters_menu.h"
+#include "nx/settings/chat_filters.h"
 
 #include "menu/menu_mark_as_read.h"
 #include "mainwindow.h"
@@ -118,6 +119,7 @@ FiltersMenu::FiltersMenu(
 FiltersMenu::~FiltersMenu() = default;
 
 void FiltersMenu::setup() {
+	Nx::General::Changes() | rpl::on_next([=] { refresh(); }, _outer.lifetime());
 	setupDragAndDrop();
 	setupMainMenuIcon();
 	_menu.setIsMenuButton(true);
@@ -270,7 +272,7 @@ void FiltersMenu::scrollToButton(not_null<Ui::RpWidget*> widget) {
 }
 
 void FiltersMenu::applyFilterAt(int start, int delta) {
-	const auto &list = _session->session().data().chatsFilters().list();
+	const auto &list = Nx::General::VisibleChatFilters(_session->session().data().chatsFilters().list());
 	const auto count = int(list.size());
 	// Move focus to the folder at `start`, then in the `delta` direction,
 	// stopping at the bounds (no wrap). Arrow keys only move focus; activation
@@ -292,7 +294,7 @@ void FiltersMenu::applyFilterAt(int start, int delta) {
 }
 
 void FiltersMenu::moveToFilter(int delta) {
-	const auto &list = _session->session().data().chatsFilters().list();
+	const auto &list = Nx::General::VisibleChatFilters(_session->session().data().chatsFilters().list());
 	const auto count = int(list.size());
 	// Move relative to the currently focused folder, so navigation continues
 	// from a locked one (which only takes focus, without becoming active); fall
@@ -312,7 +314,7 @@ void FiltersMenu::moveToFilter(int delta) {
 
 void FiltersMenu::moveToFilterEdge(int delta) {
 	const auto count = int(
-		_session->session().data().chatsFilters().list().size());
+		Nx::General::VisibleChatFilters(_session->session().data().chatsFilters().list()).size());
 	applyFilterAt((delta > 0) ? 0 : (count - 1), delta);
 }
 
@@ -358,13 +360,15 @@ void FiltersMenu::refresh() {
 	_reorder->clearPinnedIntervals();
 	const auto maxLimit = (reorderAll ? 1 : 0)
 		+ Data::PremiumLimits(&_session->session()).dialogFiltersCurrent();
-	const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit;
-	if (!reorderAll) {
+	const auto hideAll = Nx::General::HideAllChats(filters->list());
+	const auto visible = Nx::General::VisibleChatFilters(filters->list());
+	const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit - (hideAll ? 1 : 0);
+	if (!reorderAll && !hideAll) {
 		_reorder->addPinnedInterval(0, 1);
 	}
 	_reorder->addPinnedInterval(
 		premiumFrom,
-		std::max(1, int(filters->list().size()) - maxLimit));
+		std::max(1, int(visible.size()) - premiumFrom));
 
 	// Remember which folder holds keyboard focus so the roving Tab-stop can be
 	// re-established on its replacement after the rebuild: the new buttons are
@@ -380,10 +384,13 @@ void FiltersMenu::refresh() {
 
 	auto now = base::flat_map<int, base::unique_qptr<Ui::SideBarButton>>();
 	const auto &currentFilter = _session->activeChatsFilterCurrent();
-	for (const auto &filter : filters->list()) {
+	if (hideAll && !_session->activeChatsFilterCurrent()) {
+		_session->setActiveChatsFilter(visible.front().id());
+	}
+	for (const auto &filter : visible) {
 		const auto nextIsLocked = (now.size() >= premiumFrom);
 		if (nextIsLocked && (currentFilter == filter.id())) {
-			_session->setActiveChatsFilter(FilterId(0));
+			_session->setActiveChatsFilter(visible.front().id());
 		}
 		auto button = prepareButton(
 			_list,
@@ -810,9 +817,9 @@ void FiltersMenu::applyReorder(
 	}
 
 	const auto filters = &_session->session().data().chatsFilters();
-	const auto &list = filters->list();
+	const auto list = Nx::General::VisibleChatFilters(filters->list());
 	if (!premium()) {
-		if (list[0].id() != FilterId()) {
+		if (filters->list()[0].id() != FilterId()) {
 			filters->moveAllToFront();
 		}
 	}
@@ -831,6 +838,7 @@ void FiltersMenu::applyReorder(
 	base::reorder(order, oldPosition, newPosition);
 
 	_ignoreRefresh = true;
+	Nx::General::RestoreHiddenAllChats(order, filters->list());
 	filters->saveOrder(order);
 	_ignoreRefresh = false;
 }

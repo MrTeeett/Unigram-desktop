@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_context_menu.h"
+#include "nx/settings/download_folders.h"
 
 #include "api/api_attached_stickers.h"
 #include "api/api_editing.h"
@@ -322,7 +323,7 @@ bool HasEditMessageAction(
 	return true;
 }
 
-void SavePhotoToFile(not_null<PhotoData*> photo) {
+void SavePhotoToFile(not_null<PhotoData*> photo, FullMsgId contextId) {
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;
@@ -333,7 +334,8 @@ void SavePhotoToFile(not_null<PhotoData*> photo) {
 		Core::App().getFileDialogParent(),
 		tr::lng_save_photo(tr::now),
 		u"JPEG Image (*.jpg);;"_q + FileDialog::AllFilesFilter(),
-		filedialogDefaultName(u"photo"_q, u".jpg"_q),
+		filedialogDefaultName(u"photo"_q, u".jpg"_q,
+			Nx::General::DownloadDirectory(&photo->session(), contextId)),
 		crl::guard(&photo->session(), [=](const QString &result) {
 			if (!result.isEmpty()) {
 				media->saveToFile(result);
@@ -374,7 +376,7 @@ void AddPhotoActions(
 			base::fn_delayed(
 				st::defaultDropdownMenu.menu.ripple.hideDuration,
 				&photo->session(),
-				[=] { SavePhotoToFile(photo); }),
+				[=] { SavePhotoToFile(photo, contextId); }),
 			&st::menuIconSaveImage);
 		menu->addAction(tr::lng_context_copy_image(tr::now), [=] {
 			const auto item = photo->owner().message(contextId);

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/weak_ptr.h"
+#include "nx/settings/dns_resolver.h"
 
 #include <QtCore/QPointer>
 #include <QtNetwork/QNetworkReply>
@@ -95,6 +96,7 @@ private:
 		const QStringList &ips,
 		crl::time expireAt)> _callback;
 
+	Nx::General::DnsResolver _nxResolver{ this };
 	QNetworkAccessManager _manager;
 	std::map<AttemptKey, Attempts> _attempts;
 	std::map<AttemptKey, std::vector<ServiceWebRequest>> _requests;

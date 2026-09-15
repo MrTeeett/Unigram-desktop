@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "nx/settings/mtproto_metadata.h"
+
 #include "base/timer.h"
 #include "mtproto/mtproto_response.h"
 #include "mtproto/mtproto_proxy_data.h"
@@ -41,6 +43,7 @@ struct SessionOptions {
 		bool useHttp,
 		bool useTcp);
 
+	Nx::General::ClientMetadata clientMetadata;
 	QString systemLangCode;
 	QString cloudLangCode;
 	QString langPackName;

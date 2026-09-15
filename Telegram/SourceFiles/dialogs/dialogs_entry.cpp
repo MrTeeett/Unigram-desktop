@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_entry.h"
+#include "nx/settings/general_settings.h"
 
 #include "dialogs/dialogs_key.h"
 #include "dialogs/dialogs_indexed_list.h"
@@ -218,7 +219,7 @@ void Entry::updateChatListSortPosition() {
 		return;
 	}
 	const auto sortKeyByDate = DialogPosFromDate(adjustedChatListTimeId());
-	_sortKeyByDate = (owner().dialogsUnreadOnTop()
+	_sortKeyByDate = ((owner().dialogsUnreadOnTop() || Nx::General::Bool(u"SortByUnread"_q))
 		&& hasUnreadUnmutedForSort())
 		? UnreadOnTopDialogPos(sortKeyByDate)
 		: sortKeyByDate;
@@ -252,6 +253,9 @@ uint64 Entry::computeSortPosition(FilterId filterId) const {
 
 bool Entry::hasUnreadUnmutedForSort() const {
 	const auto state = chatListUnreadState();
+	if (Nx::General::Bool(u"SortByUnread"_q)) {
+		return state.messages > 0 || state.marks > 0 || state.mentions > 0 || state.reactions > 0;
+	}
 	return (state.messages > state.messagesMuted)
 		|| (state.marks > state.marksMuted)
 		|| (state.reactions > state.reactionsMuted)

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/credits_amount.h"
 #include "lang/lang_keys.h"
+#include "nx/settings/general_settings.h"
 #include "ui/text/text.h"
 #include "base/qt/qt_common_adapters.h"
 #include "base/qt/qt_string_view.h"
@@ -919,6 +920,10 @@ int NonZeroPartToInt(QString value) {
 
 ShortenedCount FormatCountToShort(int64 number, bool onlyK) {
 	auto result = ShortenedCount{ number };
+	if (Nx::General::Bool(u"DisableNumberRounding"_q)) {
+		result.string = QString::number(number);
+		return result;
+	}
 	const auto abs = std::abs(number);
 	const auto shorten = [&](int64 divider, char multiplier) {
 		const auto sign = (number > 0) ? 1 : -1;

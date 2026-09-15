@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
+#include "nx/settings/general_settings.h"
 
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -503,7 +504,7 @@ void MainMenu::setupArchive() {
 		const auto f = folder();
 		return f
 			&& (!f->chatsList()->empty() || f->storiesCount() > 0)
-			&& controller->session().settings().archiveInMainMenu();
+			&& (controller->session().settings().archiveInMainMenu() || Nx::General::Bool(u"HideArchive"_q));
 	};
 
 	const auto wrap = _menu->add(
