@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/history_view_top_bar_widget.h"
 
 #include "history/history.h"
@@ -387,6 +388,14 @@ void TopBarWidget::showPeerMenu() {
 	}
 	const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
 	Window::FillDialogsEntryMenu(_controller, _activeChat, addAction);
+	if (Nx::Chats::Bool(u"ChatMenuItemHideTitle"_q)) {
+		_menu->addAction(Nx::Chats::Localized(_nxTitleHidden
+			? QJsonObject{ { u"ru"_q, u"Показать заголовок"_q }, { u"en"_q, u"Show title"_q } }
+			: Nx::Chats::Metadata(u"ChatMenuItemHideTitle"_q)[u"title"_q].toObject()), [=] {
+			_nxTitleHidden = !_nxTitleHidden;
+			update();
+		});
+	}
 	if (_menu->empty()) {
 		_menu = nullptr;
 	} else {
@@ -518,6 +527,7 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 }
 
 void TopBarWidget::paintTopBar(Painter &p) {
+	if (_nxTitleHidden && !_chooseForReportReason) return;
 	if (!_activeChat.key || _narrowRatio == 1.) {
 		return;
 	}
@@ -874,6 +884,7 @@ void TopBarWidget::setActiveChat(
 	const auto peerChanged = (_activeChat.key.history()
 		!= activeChat.key.history());
 
+	_nxTitleHidden = false;
 	_activeChat = activeChat;
 	_titlePeerText.clear();
 	_back->clearState();

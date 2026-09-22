@@ -213,6 +213,7 @@ private:
 	const bool _primaryWindow = false;
 	ActiveChat _activeChat;
 	QString _customTitleText;
+	bool _nxTitleHidden = false;
 	std::unique_ptr<EmojiInteractionSeenAnimation> _emojiInteractionSeen;
 	rpl::lifetime _activeChatLifetime;
 

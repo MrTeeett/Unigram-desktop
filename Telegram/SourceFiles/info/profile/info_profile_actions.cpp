@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
+#include "nx/settings/chat_settings.h"
+#include "ui/widgets/buttons.h"
 #include "nx/settings/general_settings.h"
 #include "ui/image/image_location.h"
 
@@ -79,6 +81,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/settings_common.h"
 #include "support/support_helper.h"
 #include "ui/boxes/peer_qr_box.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/boxes/report_box_graphics.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/credits_graphics.h"
@@ -1846,10 +1849,26 @@ Section DetailsFiller::makeInfo() {
 
 		const auto about = addInfoLine(tr::lng_info_about_label(), _topic
 			? rpl::single(TextWithEntities())
-			: AboutWithAdvancedValue(_peer));
+			: AboutWithAdvancedValue(_peer), Nx::Chats::Bool(u"ShowFullAbout"_q)
+				? st::infoLabeled : st::nxChatAboutCollapsed);
 		if (!_topic) {
 			addTranslateToMenu(about.text, AboutWithAdvancedValue(_peer));
 			SetupAboutPeerIdDrag(about.text, _peer);
+			if (!Nx::Chats::Bool(u"ShowFullAbout"_q)) {
+				const auto peer = _peer;
+				const auto button = result->add(object_ptr<Ui::LinkButton>(result,
+					Nx::Chats::Localized({ { u"ru"_q, u"Показать полностью"_q },
+						{ u"en"_q, u"Show full description"_q } })), st::infoProfileLabeledPadding);
+				button->setClickedCallback([=] {
+					if (const auto strong = weak.get()) {
+						strong->show(Ui::MakeInformBox(
+							AboutWithEntities(peer, peer->about())));
+					}
+				});
+				AboutValue(_peer) | rpl::on_next([=](const TextWithEntities &text) {
+					button->setVisible(!text.empty());
+				}, button->lifetime());
+			}
 		}
 	}
 	raw->toggleOn(tracker.atLeastOneShownValue());

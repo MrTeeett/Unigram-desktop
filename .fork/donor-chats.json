@@ -1,0 +1,39 @@
+{
+  "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
+  "license": "NagramX donor: GPL-3.0; upstream per-file notices retained. See .fork/translation/COPYING for the donor license.",
+  "catalogSha256": "a672b85a719b1cee5fcd8dbeedc2a5353d934692a5608553178f4b31bd2cda2b",
+  "generatedPath": "Telegram/SourceFiles/nx/contracts/nx_nagram_chats.h",
+  "generatedSha256": "3fe03a4147861195a8f9bc82d3b58dceee9b73b5e2e816997556754ceebe522e",
+  "referenceFiles": [
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoChatSettingsActivity.java",
+      "sha256": "70e2b5abafd96d4381c7978e6d1d0c70761a8e561603e10dc7b3db07d52f11ba",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java",
+      "sha256": "e0d613565fdad2152f8bd6d15e5bfdbf268603947a0e3ba963cc6ae0be5fbe28",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt",
+      "sha256": "04aa808d73a05ea94007dbc9ccba2708af0606c2523c6f0a219e8f76e0e45435",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AndroidUtil.java",
+      "sha256": "e10327f7b0bfdff7766f5841cf608029872bcb1c6557c9ac38b8986a8f04967d",
+      "matchesRevision": true
+    }
+  ],
+  "scope": {
+    "ayu": "P6-CHAT-001 (disabled placeholders)",
+    "cloudTranscription": "P6-CHAT-002 (disabled placeholder, native Telegram default)",
+    "localVoiceRecognition": "excluded",
+    "desktopSystemShare": "P6-CHAT-003 (Android only in this port)"
+  },
+  "qrDecoder": {
+    "manifest": "Telegram/ThirdParty/nx_quirc/UPSTREAM.json",
+    "license": "ISC"
+  }
+}

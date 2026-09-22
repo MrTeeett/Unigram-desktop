@@ -38,6 +38,7 @@ public:
 	void setVideo(PhotoSize size, QByteArray content);
 
 	[[nodiscard]] bool loaded() const;
+	void clearLocalData();
 	[[nodiscard]] float64 progress() const;
 
 	[[nodiscard]] bool autoLoadThumbnailAllowed(

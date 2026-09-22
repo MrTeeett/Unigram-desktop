@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "window/window_peer_menu.h"
 
 #include "base/call_delayed.h"
@@ -124,8 +125,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/ui_integration.h"
 #include "export/export_manager.h"
-#include "boxes/peers/edit_participants_box.h"
 #include "boxes/peers/edit_peer_info_box.h"
+#include "boxes/peers/edit_participants_box.h"
+#include "history/admin_log/history_admin_log_section.h"
 #include "boxes/peers/manage_community_box.h"
 #include "boxes/premium_preview_box.h"
 #include "styles/style_chat.h"
@@ -320,6 +322,7 @@ private:
 	void addTopicLink();
 	void addManageTopic();
 	void addManageChat();
+	void addChatShortcuts();
 	void addCreatePoll();
 	void addCreateTodoList();
 	void addThemeEdit();
@@ -1022,6 +1025,9 @@ void Filler::addBanFromChannel() {
 }
 
 void Filler::addViewDiscussion() {
+	if (!Nx::Chats::Bool(u"ChatMenuItemLinkedChat"_q)) {
+		return;
+	}
 	const auto channel = _peer->asBroadcast();
 	if (!channel) {
 		return;
@@ -1287,6 +1293,49 @@ void Filler::addManageTopic() {
 	}, &st::menuIconEdit);
 }
 
+void Filler::addChatShortcuts() {
+	if (!_peer) return;
+	const auto peer = not_null(_peer);
+	const auto controller = _controller;
+	const auto channel = peer->asChannel();
+	const auto chat = peer->asChat();
+	const auto add = [&](const QString &key, Fn<void()> callback) {
+		if (Nx::Chats::Bool(key)) _addAction(
+			Nx::Chats::Localized(Nx::Chats::Metadata(key)[u"title"_q].toObject()),
+			crl::guard(controller, std::move(callback)), nullptr);
+	};
+	if ((channel && channel->canViewAdmins()) || (chat && chat->amIn())) {
+		add(u"ChannelAdministrators"_q, [=] { ParticipantsBoxController::Start(controller, peer, ParticipantsBoxController::Role::Admins); });
+	}
+	if ((channel && channel->canViewMembers()) || (chat && chat->amIn())) {
+		add(u"GroupMembers"_q, [=] { ParticipantsBoxController::Start(controller, peer, ParticipantsBoxController::Role::Members); });
+	}
+	if (channel && (channel->hasAdminRights() || channel->amCreator())) {
+		add(u"EventLog"_q, [=] { controller->showSection(std::make_shared<AdminLog::SectionMemento>(channel)); });
+	}
+	if ((channel && channel->canEditPermissions()) || (chat && chat->canEditPermissions())) {
+		add(u"ChannelPermissions"_q, [=] { ShowEditChatPermissions(controller, peer); });
+	}
+	add(u"ChatMenuItemToBeginning"_q, [=] { controller->showPeerHistory(peer, SectionShow::Way::Forward, MsgId(1)); });
+	add(u"ChatMenuItemGoToMessage"_q, [=] {
+		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(Nx::Chats::Localized(Nx::Chats::Metadata(u"ChatMenuItemGoToMessage"_q)[u"title"_q].toObject()));
+			const auto field = box->addRow(object_ptr<Ui::InputField>(box,
+				st::defaultInputField, Ui::InputField::Mode::SingleLine,
+				rpl::single(u"ID"_q)));
+			box->setFocusCallback([=] { field->setFocusFast(); });
+			box->addButton(tr::lng_box_ok(), crl::guard(controller, [=] {
+				auto valid = false;
+				const auto id = field->getLastText().toLongLong(&valid);
+				if (!valid || id <= 0 || id > 2147483647) { field->showError(); return; }
+				box->closeBox();
+				controller->showPeerHistory(peer, SectionShow::Way::Forward, MsgId(id));
+			}));
+			box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+		}));
+	});
+}
+
 void Filler::addManageChat() {
 	if (!EditPeerInfoBox::Available(_peer)) {
 		return;
@@ -1304,6 +1353,9 @@ void Filler::addManageChat() {
 }
 
 void Filler::addBoostChat() {
+	if (!Nx::Chats::Bool(u"ChatMenuItemBoostGroup"_q)) {
+		return;
+	}
 	if (const auto channel = _peer->asChannel()) {
 		if (channel->isMonoforum()) {
 			return;
@@ -1333,7 +1385,7 @@ void Filler::addViewStatistics() {
 		const auto canViewEarn = (channel->flags() & Flag::CanViewRevenue);
 		const auto canViewCreditsEarn
 			= (channel->flags() & Flag::CanViewCreditsRevenue);
-		if (canGetStats) {
+		if (canGetStats && Nx::Chats::Bool(u"Statistics"_q)) {
 			_addAction(tr::lng_stats_title(tr::now), [=] {
 				if ([[maybe_unused]] const auto strong = weak.get()) {
 					using namespace Info;
@@ -1932,6 +1984,7 @@ void Filler::fillContextMenuActions() {
 }
 
 void Filler::fillHistoryActions() {
+	addChatShortcuts();
 	addToggleMuteSubmenu(true);
 	addCreateTopic();
 	addInfo();

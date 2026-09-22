@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "core/ui_integration.h"
 #include "nx/settings/general_settings.h"
 
@@ -23,9 +24,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/basic_click_handlers.h"
 #include "ui/emoji_config.h"
 #include "ui/toast/toast.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/ui_utility.h"
 #include "lang/lang_keys.h"
 #include "platform/platform_specific.h"
 #include "boxes/url_auth_box.h"
+#include "boxes/abstract_box.h"
 #include "core/phone_click_handler.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
@@ -419,6 +423,22 @@ bool UiIntegration::handleUrlClick(
 		return true;
 	}
 
+	const auto my = context.value<ClickHandlerContext>();
+	if (Nx::Chats::Bool(u"ConfirmAllLinks"_q) && !my.userConfirmedUrl) {
+		auto confirm = Ui::MakeConfirmBox({
+			.text = tr::lng_open_this_link(tr::now) + '\n' + url,
+			.confirmed = [=](Fn<void()> close) {
+				close();
+				auto approved = my;
+				approved.userConfirmedUrl = true;
+				UrlClickHandler::Open(url, QVariant::fromValue(approved));
+			},
+			.confirmText = tr::lng_open_link(),
+		});
+		if (my.show) my.show->showBox(std::move(confirm));
+		else Ui::show(std::move(confirm));
+		return true;
+	}
 	if (UrlClickHandler::IsEmail(url)) {
 		File::OpenEmailLink(url);
 		return true;

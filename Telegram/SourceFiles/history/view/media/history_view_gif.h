@@ -70,6 +70,7 @@ public:
 	void updatePressed(QPoint point) override;
 
 	bool uploading() const override;
+	[[nodiscard]] QImage clipboardFrame() const;
 
 	DocumentData *getDocument() const override {
 		return _data;

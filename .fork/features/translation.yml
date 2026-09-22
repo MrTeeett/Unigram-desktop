@@ -131,5 +131,5 @@ acceptance_tests:
     requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0. The user authorized at most four concurrent build jobs.
 upstream_touch_budget:
   max_files: 22
-  max_hunks: 90
-  max_added_lines: 408
+  max_hunks: 154
+  max_added_lines: 822

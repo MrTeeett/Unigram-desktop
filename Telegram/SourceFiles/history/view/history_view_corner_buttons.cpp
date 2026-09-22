@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_corner_buttons.h"
+#include "nx/settings/chat_settings.h"
 
 #include "ui/chat/chat_style.h"
 #include "ui/controls/jump_down_button.h"
@@ -236,6 +237,12 @@ void CornerButtons::calculateNextReplyReturn() {
 }
 
 void CornerButtons::pushReplyReturn(not_null<HistoryItem*> item) {
+	if (Nx::Chats::Bool(u"rememberAllBackMessages"_q)) {
+		_replyReturns.removeAll(item->fullId());
+		while (_replyReturns.size() >= 128) {
+			_replyReturns.removeFirst();
+		}
+	}
 	_replyReturns.push_back(item->fullId());
 	_replyReturn = item;
 

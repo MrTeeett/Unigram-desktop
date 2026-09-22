@@ -1,8 +1,9 @@
 #include "nx/translation/input_translation.h"
+#include "nx/settings/chat_settings.h"
 #include "nx/translation/translation_provider.h"
 #include "nx/translation/cloud_translate_provider.h"
 #include "boxes/translate_box.h"
-#include "chat_helpers/compose/compose_show.h"
+#include "main/session/session_show.h"
 #include "history/history.h"
 #include "data/data_peer.h"
 #include "lang/translate_mtproto_provider.h"
@@ -20,6 +21,7 @@
 namespace Nx::Translation {
 namespace {
 std::map<Ui::InputField*, Fn<History*()>> CurrentHistory;
+std::map<Ui::InputField*, std::shared_ptr<Main::SessionShow>> CurrentShow;
 TextWithEntities Slice(const TextWithEntities &text, int from, int till) {
 	from = std::clamp(from, 0, int(text.text.size()));
 	till = std::clamp(till, from, int(text.text.size()));
@@ -31,7 +33,7 @@ TextWithEntities Slice(const TextWithEntities &text, int from, int till) {
 	}
 	return result;
 }
-void TranslateInput(std::shared_ptr<ChatHelpers::Show> show,
+void TranslateInput(std::shared_ptr<Main::SessionShow> show,
 		not_null<Ui::InputField*> field, History *history,
 		LanguageId language, Provider provider, bool selection) {
 	if (!history) return;
@@ -72,7 +74,7 @@ void TranslateInput(std::shared_ptr<ChatHelpers::Show> show,
 } // namespace
 
 void AddInputTranslationActions(not_null<Ui::PopupMenu*> menu,
-		std::shared_ptr<ChatHelpers::Show> show, not_null<Ui::InputField*> field,
+		std::shared_ptr<Main::SessionShow> show, not_null<Ui::InputField*> field,
 		History *history, bool selection) {
 	if (!history || field->getLastText().trimmed().isEmpty()
 			|| (selection && !field->textCursor().hasSelection())) return;
@@ -95,15 +97,35 @@ void AddInputTranslationActions(not_null<Ui::PopupMenu*> menu,
 	});
 }
 
-void InstallInputTranslation(std::shared_ptr<ChatHelpers::Show> show,
+void InstallInputTranslation(std::shared_ptr<Main::SessionShow> show,
 		not_null<Ui::InputField*> field, Fn<History*()> history) {
 	if (CurrentHistory.contains(field)) return;
 	CurrentHistory[field] = history;
-	QObject::connect(field, &QObject::destroyed, [=] { CurrentHistory.erase(field); });
+	CurrentShow[field] = show;
+	QObject::connect(field, &QObject::destroyed, [=] {
+		CurrentHistory.erase(field);
+		CurrentShow.erase(field);
+	});
 	field->addContextMenuHook([=](Ui::InputField::ContextMenuRequest request) {
 		request.customizePopupMenu([=](not_null<Ui::PopupMenu*> menu) {
+			if (field->textCursor().hasSelection()) return;
 			AddInputTranslationActions(menu, show, field, history(), field->textCursor().hasSelection());
 		});
 	});
+}
+
+bool CanTranslateSelection(not_null<Ui::InputField*> field) {
+	const auto i = CurrentHistory.find(field);
+	return i != CurrentHistory.end() && i->second()
+		&& field->textCursor().hasSelection();
+}
+
+void TranslateSelection(not_null<Ui::InputField*> field) {
+	if (!CanTranslateSelection(field)) return;
+	const auto history = CurrentHistory.at(field)();
+	const auto scope = u"InputLanguage/%1/%2"_q.arg(history->session().uniqueId()).arg(history->peer->id.value);
+	const auto target = LanguageId::FromName(Option(scope).toString(
+		Option(u"TransInputToLang"_q).toString(u"en"_q)));
+	TranslateInput(CurrentShow.at(field), field, history, target, SelectedProvider(), true);
 }
 } // namespace Nx::Translation

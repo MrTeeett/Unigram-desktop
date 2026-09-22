@@ -754,4 +754,13 @@ detailedSettingsButtonStyle: DetailedSettingsButtonStyle {
 	descriptionRightSkip: 4px;
 }
 
+nxGeneralSettingsButtonStyle: DetailedSettingsButtonStyle(detailedSettingsButtonStyle) {
+	button: SettingsButton(settingsButtonNoIconLocked) {
+		style: defaultTextStyle;
+		textBg: transparent;
+		textBgOver: transparent;
+		padding: margins(22px, 8px, 22px, 8px);
+	}
+}
+
 settingsToastStarIcon: icon {{ "toast/star", toastFg }};

@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "media/player/media_player_instance.h"
 
 #include "data/data_document.h"
@@ -1377,7 +1378,8 @@ void Instance::emitUpdate(AudioMsgId::Type type, CheckCallback check) {
 		if (data->isPlaying && state.state == State::StoppedAtEnd) {
 			if (repeat(data) == RepeatMode::One) {
 				play(data->current);
-			} else if (OptionDisableAutoplayNext.value()) {
+			} else if (OptionDisableAutoplayNext.value()
+				|| (type == AudioMsgId::Type::Voice && Nx::Chats::Bool(u"DontAutoPlayNextVoice"_q))) {
 				finished = true;
 			} else if (!moveInPlaylist(data, 1, true)) {
 				finished = true;

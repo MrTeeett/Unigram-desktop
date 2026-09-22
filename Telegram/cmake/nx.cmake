@@ -20,6 +20,23 @@ PRIVATE
     nx/settings/map_preview.h
     nx/settings/mtproto_metadata.h
     nx/settings/general_settings.cpp
+    nx/settings/chat_formatting.cpp
+    nx/settings/chat_formatting.h
+    nx/settings/chat_forward.cpp
+    nx/settings/chat_forward.h
+    nx/settings/chat_media.cpp
+    nx/settings/chat_media.h
+    nx/settings/chat_presence.cpp
+    nx/settings/chat_presence.h
+    nx/settings/chat_presence_color.h
+    nx/settings/chat_qr.cpp
+    nx/settings/chat_qr.h
+    nx/settings/chat_text.h
+    nx/settings/chat_settings.cpp
+    nx/settings/chat_settings.h
+    nx/settings/chat_settings_section.cpp
+    nx/settings/chat_settings_section.h
+    nx/contracts/nx_nagram_chats.h
     nx/settings/general_settings.h
     nx/settings/general_settings_section.cpp
     nx/settings/general_settings_section.h
@@ -60,6 +77,21 @@ PRIVATE
     nx/privacy_policy.cpp
     nx/privacy_policy.h
 )
+
+set(nx_quirc_dir ${src_loc}/../ThirdParty/nx_quirc/lib)
+add_library(nx_quirc STATIC
+    ${nx_quirc_dir}/quirc.c
+    ${nx_quirc_dir}/identify.c
+    ${nx_quirc_dir}/decode.c
+    ${nx_quirc_dir}/version_db.c
+)
+set_target_properties(nx_quirc PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+target_include_directories(nx_quirc PRIVATE ${nx_quirc_dir})
+set_source_files_properties(${src_loc}/nx/settings/chat_qr.cpp PROPERTIES INCLUDE_DIRECTORIES ${nx_quirc_dir})
+if (NOT WIN32)
+    target_link_libraries(nx_quirc PUBLIC m)
+endif()
+target_link_libraries(Telegram PRIVATE nx_quirc)
 
 if (WIN32)
     nice_target_sources(Telegram ${src_loc}

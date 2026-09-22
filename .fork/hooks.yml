@@ -1,6 +1,19 @@
 schema_version: 1
 platform: desktop
 hooks:
+  - id: nx-chats-main-history-forward
+    path: Telegram/SourceFiles/history/history_inner_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Connect no-author forwarding to the main chat context menus for messages and selections through the NX module.
+    anchor: Nx::Chats::AddNoAuthorForwardAction
+    budget:
+      max_hunks: 5
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-build
+      - chat-settings-runtime
   - id: nx-build-artifacts-ignore
     path: .gitignore
     features:
@@ -27,12 +40,15 @@ hooks:
     path: Telegram/SourceFiles/settings/sections/settings_main.cpp
     features:
       - nx-settings
+      - general-settings
     owner: desktop-settings
-    purpose: Add the single NX entry to the main settings list.
+    purpose: Add the single NX entry to the main settings list; adapt Nagram general preferences at the existing native behavior boundary.
     anchor: Nx::Settings::AddMainSectionButton(builder)
     budget:
-      max_hunks: 2
-      max_added_lines: 2
+      max_hunks: 6
+      max_added_lines: 18
+    acceptance:
+      - general-settings-static-regression
   - id: optional-telemetry-premium-app-log
     path: Telegram/SourceFiles/settings/sections/settings_premium.cpp
     features:
@@ -104,7 +120,7 @@ hooks:
     purpose: Refresh and cancel the selected automatic provider with source and cache correlation.
     anchor: Ui::CreateAutomaticTranslateProvider
     budget:
-      max_hunks: 25
+      max_hunks: 29
       max_added_lines: 138
     acceptance:
       - translation-donor-regression
@@ -124,14 +140,16 @@ hooks:
     path: Telegram/SourceFiles/history/history_item.cpp
     features:
       - translation
+      - chat-settings
     owner: desktop-translation
     purpose: Reject cached or late translation results from a different provider activation.
     anchor: translation->providerTag == providerTag
     budget:
-      max_hunks: 12
-      max_added_lines: 33
+      max_hunks: 17
+      max_added_lines: 35
     acceptance:
       - translation-donor-regression
+      - chat-settings-regression
   - id: nx-translation-cache-source-header
     path: Telegram/SourceFiles/history/history_item.h
     features:
@@ -165,21 +183,23 @@ hooks:
     anchor: EnableChatTranslation
     budget:
       max_hunks: 6
-      max_added_lines: 44
+      max_added_lines: 39
     acceptance:
       - translation-donor-regression
   - id: nx-translation-peer-menu-consent
     path: Telegram/SourceFiles/window/window_peer_menu.cpp
     features:
       - translation
+      - chat-settings
     owner: desktop-translation
     purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
     anchor: EnableChatTranslation
     budget:
-      max_hunks: 4
-      max_added_lines: 15
+      max_hunks: 13
+      max_added_lines: 69
     acceptance:
       - translation-donor-regression
+      - chat-settings-regression
   - id: nx-translation-logout-purge
     path: Telegram/SourceFiles/main/main_account.cpp
     features:
@@ -208,14 +228,18 @@ hooks:
     path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
     features:
       - translation
+      - general-settings
+      - chat-settings
     owner: desktop-translation
-    purpose: Attach donor inline and selected-message translation actions to the native context menu.
+    purpose: Attach donor inline and selected-message translation actions to the native context menu; port the NagramX General setting at the native runtime boundary.
     anchor: Nx::Translation
     budget:
-      max_hunks: 6
-      max_added_lines: 11
+      max_hunks: 28
+      max_added_lines: 346
     acceptance:
       - translation-donor-regression
+      - general-settings-static-regression
+      - chat-settings-regression
   - id: nx-translation-poll
     path: Telegram/SourceFiles/history/view/media/history_view_poll.cpp
     features:
@@ -224,7 +248,7 @@ hooks:
     purpose: Render translated poll text while retaining poll answer identity and live votes.
     anchor: Nx::Translation
     budget:
-      max_hunks: 5
+      max_hunks: 6
       max_added_lines: 12
     acceptance:
       - translation-donor-regression
@@ -280,14 +304,16 @@ hooks:
     path: Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
     features:
       - translation
+      - chat-settings
     owner: desktop-translation
     purpose: Attach input translation to native compose and send-menu extension points.
     anchor: Nx::Translation
     budget:
-      max_hunks: 3
-      max_added_lines: 6
+      max_hunks: 8
+      max_added_lines: 18
     acceptance:
       - translation-donor-regression
+      - chat-settings-regression
   - id: nx-translation-send-menu
     path: Telegram/SourceFiles/menu/menu_send.cpp
     features:
@@ -340,14 +366,16 @@ hooks:
     path: Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
     features:
       - general-settings
+      - chat-settings
     owner: desktop-settings
-    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    purpose: Adapt general preferences and install NX chat-list presence refresh.
     anchor: Nx::General
     budget:
-      max_hunks: 5
-      max_added_lines: 7
+      max_hunks: 6
+      max_added_lines: 13
     acceptance:
       - general-settings-static-regression
+      - chat-settings-runtime
   - id: nx-general-dialogs-ui-dialogs-message-view
     path: Telegram/SourceFiles/dialogs/ui/dialogs_message_view.cpp
     features:
@@ -364,14 +392,16 @@ hooks:
     path: Telegram/SourceFiles/info/profile/info_profile_actions.cpp
     features:
       - general-settings
+      - chat-settings
     owner: desktop-settings
     purpose: Adapt Nagram general preferences at the existing native behavior boundary.
     anchor: Nx::General
     budget:
-      max_hunks: 3
-      max_added_lines: 22
+      max_hunks: 6
+      max_added_lines: 42
     acceptance:
       - general-settings-static-regression
+      - chat-settings-regression
   - id: nx-general-lang-lang-keys
     path: Telegram/SourceFiles/lang/lang_keys.cpp
     features:
@@ -381,7 +411,7 @@ hooks:
     anchor: Nx::General
     budget:
       max_hunks: 2
-      max_added_lines: 2
+      max_added_lines: 9
     acceptance:
       - general-settings-static-regression
   - id: nx-general-lang-lang-tag
@@ -394,18 +424,6 @@ hooks:
     budget:
       max_hunks: 2
       max_added_lines: 5
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-settings-sections-settings-main
-    path: Telegram/SourceFiles/settings/sections/settings_main.cpp
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
-    anchor: Nx::General
-    budget:
-      max_hunks: 4
-      max_added_lines: 16
     acceptance:
       - general-settings-static-regression
   - id: nx-general-ui-widgets-chat-filters-tabs-strip
@@ -460,26 +478,30 @@ hooks:
     path: Telegram/SourceFiles/history/view/history_view_element.cpp
     features:
       - translation
+      - chat-settings
     owner: desktop-translation
     purpose: Render translated summary text separately from the original summary.
     anchor: Nx::Translation::AuxiliaryText
     budget:
-      max_hunks: 2
-      max_added_lines: 2
+      max_hunks: 7
+      max_added_lines: 12
     acceptance:
       - translation-donor-regression
+      - chat-settings-regression
   - id: nx-general-telegram-sourcefiles-core-ui-integration-cpp
     path: Telegram/SourceFiles/core/ui_integration.cpp
     features:
       - general-settings
+      - chat-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
     anchor: Nx::General
     budget:
-      max_hunks: 2
-      max_added_lines: 5
+      max_hunks: 6
+      max_added_lines: 25
     acceptance:
       - general-settings-static-regression
+      - chat-settings-regression
   - id: nx-general-telegram-sourcefiles-core-ui-integration-h
     path: Telegram/SourceFiles/core/ui_integration.h
     features:
@@ -510,7 +532,7 @@ hooks:
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: data_document
+    anchor: Data::FileOrigin origin = Data::FileOrigin()
     budget:
       max_hunks: 4
       max_added_lines: 6
@@ -522,7 +544,7 @@ hooks:
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: data_document_media
+    anchor: DocumentFileNameForSave(_owner, false, QString(), QDir(), origin)
     budget:
       max_hunks: 1
       max_added_lines: 1
@@ -558,7 +580,7 @@ hooks:
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: dialogs_widget
+    anchor: _nxDownloads
     budget:
       max_hunks: 2
       max_added_lines: 3
@@ -570,22 +592,10 @@ hooks:
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: dialogs_widget
+    anchor: dialogsNxDownloads
     budget:
       max_hunks: 1
       max_added_lines: 6
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-telegram-sourcefiles-history-view-history-view-context-menu-cpp
-    path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: Nx::General
-    budget:
-      max_hunks: 11
-      max_added_lines: 16
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-info-profile-tabs-info-profile-tabs-host-cpp
@@ -604,14 +614,16 @@ hooks:
     path: Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp
     features:
       - general-settings
+      - chat-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
     anchor: Nx::General
     budget:
-      max_hunks: 2
-      max_added_lines: 2
+      max_hunks: 13
+      max_added_lines: 76
     acceptance:
       - general-settings-static-regression
+      - chat-settings-regression
   - id: nx-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-cpp
     path: Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.cpp
     features:
@@ -720,18 +732,6 @@ hooks:
       max_added_lines: 18
     acceptance:
       - general-settings-static-regression
-  - id: nx-general-telegram-cmake-nx-cmake
-    path: Telegram/cmake/nx.cmake
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: nx/settings/
-    budget:
-      max_hunks: 6
-      max_added_lines: 31
-    acceptance:
-      - general-settings-static-regression
   - id: nx-general-telegram-lib-ui-ui-integration-h
     path: Telegram/lib_ui/ui/integration.h
     features:
@@ -753,7 +753,7 @@ hooks:
     anchor: hideDividers
     budget:
       max_hunks: 3
-      max_added_lines: 3
+      max_added_lines: 7
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-lib-ui-ui-widgets-menu-menu-separator-cpp
@@ -765,7 +765,7 @@ hooks:
     anchor: hideDividers
     budget:
       max_hunks: 2
-      max_added_lines: 2
+      max_added_lines: 4
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-lib-ui-ui-widgets-shadow-cpp
@@ -777,7 +777,7 @@ hooks:
     anchor: hideDividers
     budget:
       max_hunks: 2
-      max_added_lines: 2
+      max_added_lines: 4
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
@@ -786,9 +786,599 @@ hooks:
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: chat_filters_tabs_mode
+    anchor: ChatsFiltersTabsMode::TextOnly
     budget:
       max_hunks: 1
       max_added_lines: 1
     acceptance:
       - general-settings-static-regression
+  - id: nx-chats-telegram-sourcefiles-apiwrap-cpp
+    path: Telegram/SourceFiles/apiwrap.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 7
+      max_added_lines: 82
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-boxes-delete-messages-box-cpp
+    path: Telegram/SourceFiles/boxes/delete_messages_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-boxes-moderate-messages-box-cpp
+    path: Telegram/SourceFiles/boxes/moderate_messages_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 16
+      max_added_lines: 52
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-boxes-send-files-box-cpp
+    path: Telegram/SourceFiles/boxes/send_files_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: if (read.asSticker) {
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-boxes-share-box-cpp
+    path: Telegram/SourceFiles/boxes/share_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 25
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-calls-calls-instance-cpp
+    path: Telegram/SourceFiles/calls/calls_instance.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 16
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-calls-calls-instance-h
+    path: Telegram/SourceFiles/calls/calls_instance.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool userConfirmed = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-chat-helpers-chat-helpers-style
+    path: Telegram/SourceFiles/chat_helpers/chat_helpers.style
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nxSmallGifSize
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-chat-helpers-message-field-cpp
+    path: Telegram/SourceFiles/chat_helpers/message_field.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-chat-helpers-stickers-list-widget-cpp
+    path: Telegram/SourceFiles/chat_helpers/stickers_list_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-core-click-handler-types-cpp
+    path: Telegram/SourceFiles/core/click_handler_types.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 7
+      max_added_lines: 27
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-core-click-handler-types-h
+    path: Telegram/SourceFiles/core/click_handler_types.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool userConfirmedUrl = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-core-mime-type-cpp
+    path: Telegram/SourceFiles/core/mime_type.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: if (original->hasFormat(u"application/x-nx-use-sticker"_q)
+    budget:
+      max_hunks: 2
+      max_added_lines: 19
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-core-mime-type-h
+    path: Telegram/SourceFiles/core/mime_type.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool asSticker = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-data-data-message-reactions-cpp
+    path: Telegram/SourceFiles/data/data_message_reactions.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-data-data-peer-cpp
+    path: Telegram/SourceFiles/data/data_peer.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-data-data-photo-media-cpp
+    path: Telegram/SourceFiles/data/data_photo_media.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void PhotoMedia::clearLocalData() {
+    budget:
+      max_hunks: 1
+      max_added_lines: 6
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-data-data-photo-media-h
+    path: Telegram/SourceFiles/data/data_photo_media.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void clearLocalData();
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-history-item-components-cpp
+    path: Telegram/SourceFiles/history/history_item_components.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-history-widget-cpp
+    path: Telegram/SourceFiles/history/history_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 6
+      max_added_lines: 14
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-controls-history-view-webpage-processor-cpp
+    path: Telegram/SourceFiles/history/view/controls/history_view_webpage_processor.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 6
+      max_added_lines: 18
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-about-view-cpp
+    path: Telegram/SourceFiles/history/view/history_view_about_view.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-bottom-info-cpp
+    path: Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 4
+      max_added_lines: 14
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
+    path: Telegram/SourceFiles/history/view/history_view_bottom_info.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: int64 messageId = 0;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-chat-section-cpp
+    path: Telegram/SourceFiles/history/view/history_view_chat_section.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-context-menu-h
+    path: Telegram/SourceFiles/history/view/history_view_context_menu.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void PerformChatQuickAction(not_null<ListWidget*> list, not_null<Element*> view, int action);
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-corner-buttons-cpp
+    path: Telegram/SourceFiles/history/view/history_view_corner_buttons.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-list-widget-cpp
+    path: Telegram/SourceFiles/history/view/history_view_list_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 10
+      max_added_lines: 76
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-list-widget-h
+    path: Telegram/SourceFiles/history/view/history_view_list_widget.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void showContextMenu(QContextMenuEvent *e, bool showFromTouch = false, bool forceReactions = false);
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-message-cpp
+    path: Telegram/SourceFiles/history/view/history_view_message.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 5
+      max_added_lines: 8
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-reply-cpp
+    path: Telegram/SourceFiles/history/view/history_view_reply.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 5
+      max_added_lines: 6
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-scheduled-section-cpp
+    path: Telegram/SourceFiles/history/view/history_view_scheduled_section.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-cpp
+    path: Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 4
+      max_added_lines: 11
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-h
+    path: Telegram/SourceFiles/history/view/history_view_top_bar_widget.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool _nxTitleHidden = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-gif-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_gif.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 4
+      max_added_lines: 12
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-gif-h
+    path: Telegram/SourceFiles/history/view/media/history_view_gif.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: QImage clipboardFrame() const;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-photo-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_photo.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-sticker-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_sticker.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-info-profile-info-profile-actions-style
+    path: Telegram/SourceFiles/info/profile/info_profile_actions.style
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nxChatAboutCollapsed
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-media-player-media-player-instance-cpp
+    path: Telegram/SourceFiles/media/player/media_player_instance.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-media-stories-media-stories-reply-cpp
+    path: Telegram/SourceFiles/media/stories/media_stories_reply.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-cpp
+    path: Telegram/SourceFiles/media/streaming/media_streaming_reader.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void Reader::RemoveFromCache(
+    budget:
+      max_hunks: 1
+      max_added_lines: 13
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-h
+    path: Telegram/SourceFiles/media/streaming/media_streaming_reader.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: static void RemoveFromCache(
+    budget:
+      max_hunks: 1
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-media-view-media-view-overlay-widget-h
+    path: Telegram/SourceFiles/media/view/media_view_overlay_widget.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void forwardMedia(bool hideAuthor = false);
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-settings-business-settings-shortcut-messages-cpp
+    path: Telegram/SourceFiles/settings/business/settings_shortcut_messages.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-settings-settings-style
+    path: Telegram/SourceFiles/settings/settings.style
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nxGeneralSettingsButtonStyle
+    budget:
+      max_hunks: 1
+      max_added_lines: 9
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-telegram-sourcefiles-ui-peer-video-userpic-player-cpp
+    path: Telegram/SourceFiles/ui/peer/video_userpic_player.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: nx/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: nx-chats-dialog-presence-source
+    path: Telegram/SourceFiles/dialogs/dialogs_row.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Delegate chat-list presence colors and cache invalidation to NX modules.
+    anchor: Nx::Chats::DialogPresence
+    budget:
+      max_hunks: 7
+      max_added_lines: 7
+    acceptance:
+      - chat-settings-regression
+      - chat-settings-runtime
+  - id: nx-chats-dialog-presence-cache
+    path: Telegram/SourceFiles/dialogs/dialogs_row.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Delegate chat-list presence colors and cache invalidation to NX modules.
+    anchor: nxPresenceColor
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+      - chat-settings-runtime

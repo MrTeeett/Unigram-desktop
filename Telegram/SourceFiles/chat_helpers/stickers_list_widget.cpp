@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "chat_helpers/stickers_list_widget.h"
 
 #include "base/options.h"
@@ -3061,6 +3062,9 @@ void StickersListWidget::refreshMySets() {
 void StickersListWidget::refreshFeaturedSets() {
 	auto wasFeaturedSetsCount = base::take(_featuredSetsCount);
 	auto wereOfficial = base::take(_officialSets);
+	if (Nx::Chats::Bool(u"DisableTrending"_q)) {
+		return;
+	}
 	_officialSets.reserve(
 		session().data().stickers().featuredSetsOrder().size()
 		+ wereOfficial.size()
@@ -3315,6 +3319,11 @@ void StickersListWidget::refreshRecentStickers(bool performResize) {
 	clearSelection();
 
 	auto recentPack = collectRecentStickers();
+	if (!_isEffects && recentPack.size() > Nx::Chats::Int(u"maxRecentStickerCount"_q)) {
+		recentPack.erase(
+			recentPack.begin() + Nx::Chats::Int(u"maxRecentStickerCount"_q),
+			recentPack.end());
+	}
 	if (_section == Section::Stickers) {
 		_recentShownCount = recentPack.size();
 	}
@@ -3391,7 +3400,7 @@ void StickersListWidget::refreshFavedStickers() {
 }
 
 void StickersListWidget::refreshMegagroupStickers(GroupStickersPlace place) {
-	if (!_features.megagroupSet || !_megagroupSet || _isMasks) {
+	if (Nx::Chats::Bool(u"hideGroupSticker"_q) || !_features.megagroupSet || !_megagroupSet || _isMasks) {
 		return;
 	}
 	auto canEdit = _megagroupSet->canEditStickers();

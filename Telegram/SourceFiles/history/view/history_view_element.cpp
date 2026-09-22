@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/history_view_element.h"
 
 #include "apiwrap.h"
@@ -1363,7 +1364,7 @@ void Element::checkSpecialOnlyEmoji() {
 
 void Element::hideSpoilers() {
 	if (_text.hasSpoilers()) {
-		_text.setSpoilerRevealed(false, anim::type::instant);
+		_text.setSpoilerRevealed(Nx::Chats::Bool(u"showSpoilersDirectly"_q), anim::type::instant);
 	}
 	if (_media) {
 		_media->hideSpoilers();
@@ -1504,7 +1505,10 @@ bool Element::isTopicRootReply() const {
 }
 
 bool Element::hidesBottomInfo() const {
-	return data()->isWelcomeTemplate();
+	return data()->isWelcomeTemplate()
+		|| (Nx::Chats::Bool(u"HideTimeForSticker"_q) && data()->media()
+			&& data()->media()->document()
+			&& data()->media()->document()->sticker());
 }
 
 int Element::skipBlockWidth() const {
@@ -2202,6 +2206,9 @@ void Element::setTextWithLinks(
 			refreshMedia(nullptr);
 		}
 	}
+	if (Nx::Chats::Bool(u"showSpoilersDirectly"_q)) {
+		_text.setSpoilerRevealed(true, anim::type::instant);
+	}
 	InitElementTextPart(this, _text);
 	if (const auto next = _text.nextFormattedDateUpdate()) {
 		history()->session().data().registerFormattedDateUpdate(next, this);
@@ -2858,7 +2865,7 @@ void Element::setupReactions(Element *replacing) {
 void Element::refreshReactions() {
 	using namespace Reactions;
 	auto reactionsData = InlineListDataFromMessage(this);
-	if (reactionsData.reactions.empty()) {
+	if (Nx::Chats::Bool(u"HideReactions"_q) || reactionsData.reactions.empty()) {
 		setReactions(nullptr);
 		return;
 	}

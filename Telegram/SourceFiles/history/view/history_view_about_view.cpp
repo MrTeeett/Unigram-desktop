@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/history_view_about_view.h"
 
 #include "api/api_peer_colors.h"
@@ -279,6 +280,9 @@ auto GenerateChatIntro(
 		pushText({ description }, title.isEmpty()
 			? st::chatIntroTitleMargin
 			: st::chatIntroMargin);
+		if (Nx::Chats::Bool(u"DontSendGreetingSticker"_q)) {
+			return;
+		}
 		const auto sticker = [=] {
 			using Tag = ChatHelpers::StickerLottieSize;
 			auto sticker = data.sticker;

@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "calls/calls_instance.h"
 
 #include "calls/calls_call.h"
@@ -211,6 +212,21 @@ void Instance::startOutgoingCall(
 			tr::now,
 			lt_user,
 			user->name())));
+		return;
+	}
+	if (Nx::Chats::Bool(u"AskBeforeCalling"_q) && !args.userConfirmed) {
+		const auto weak = base::make_weak(&user->session());
+		Ui::show(Ui::MakeConfirmBox({
+			.text = (args.video ? tr::lng_call_start_video(tr::now) : tr::lng_call_start(tr::now)) + u": "_q + user->name() + '?',
+			.confirmed = crl::guard(this, [=](Fn<void()> close) {
+				close();
+				if (!weak) return;
+				auto confirmed = args;
+				confirmed.userConfirmed = true;
+				startOutgoingCall(user, confirmed);
+			}),
+			.confirmText = tr::lng_call_start(),
+		}));
 		return;
 	}
 	requestPermissionsOrFail(crl::guard(this, [=] {

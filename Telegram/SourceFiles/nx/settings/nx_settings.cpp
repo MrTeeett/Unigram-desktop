@@ -7,6 +7,7 @@
 #include "nx/settings/general_settings.h"
 #include "nx/settings/translation_settings_box.h"
 #include "nx/settings/general_settings_section.h"
+#include "nx/settings/chat_settings_section.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/wrap/vertical_layout.h"
@@ -152,6 +153,7 @@ const ::Settings::SectionBuildMethod kRootSection = [](
 	});
 	AddGeneralSectionButton(builder);
 	AddTranslationSectionButton(builder);
+	AddChatSectionButton(builder);
 	if (General::Bool(u"ShowStickersRowToplevel"_q)) {
 		builder.addButton({
 			.id = u"nx/stickers"_q,

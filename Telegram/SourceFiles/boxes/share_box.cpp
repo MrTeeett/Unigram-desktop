@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/share_box.h"
+#include "nx/settings/chat_settings.h"
 
 #include "api/api_premium.h"
 #include "base/call_delayed.h"
@@ -1870,12 +1871,27 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 				return thread;
 			}();
 
-			if (!comment.text.isEmpty()) {
-				auto message = Api::MessageToSend(
-					Api::SendAction(effectiveThread, options));
-				message.textWithTags = comment;
-				message.action.clearDraft = false;
-				api.sendMessage(std::move(message));
+			const auto commentAfter = Nx::Chats::Bool(u"SendCommentAfterForward"_q);
+			auto commentOptions = options;
+			commentOptions.starsApproved = comment.empty() ? 0 : std::min(
+				options.starsApproved,
+				peer->starsPerMessageChecked());
+			options.starsApproved -= commentOptions.starsApproved;
+			if (commentAfter && commentOptions.scheduled > 0
+				&& commentOptions.scheduled < Api::kScheduledUntilOnlineTimestamp - 1) {
+				++commentOptions.scheduled;
+			}
+			const auto sendComment = [&] {
+				if (!comment.empty()) {
+					auto message = Api::MessageToSend(
+						Api::SendAction(effectiveThread, commentOptions));
+					message.textWithTags = comment;
+					message.action.clearDraft = false;
+					api.sendMessage(std::move(message));
+				}
+			};
+			if (!commentAfter) {
+				sendComment();
 			}
 
 			const auto topicRootId = effectiveThread->topicRootId();
@@ -2016,6 +2032,9 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 							const MTP::Response &) {
 						requestFail(error, requestKey);
 					});
+			}
+			if (commentAfter) {
+				sendComment();
 			}
 		}
 		if (state->requests.empty()) {

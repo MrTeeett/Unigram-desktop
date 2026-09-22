@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_inner_widget.h"
+#include "nx/settings/chat_presence.h"
 #include "nx/settings/general_settings.h"
 
 #include "dialogs/dialogs_three_state_icon.h"
@@ -381,6 +382,11 @@ InnerWidget::InnerWidget(
 	}, lifetime());
 
 	setupOnlineStatusCheck();
+	Nx::Chats::InstallPresenceUpdates(this, [=] {
+		_rowsScrollCache.clear();
+		_cachedRows.clear();
+		update();
+	});
 
 	rpl::merge(
 		session().data().chatsListChanges(),

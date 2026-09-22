@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/history_view_bottom_info.h"
 
 #include "ui/chat/message_bubble.h"
@@ -492,7 +493,11 @@ void BottomInfo::layoutDateText() {
 		: updated
 		? (tr::lng_ephemeral_updated(tr::now) + ' ')
 		: (_data.flags & Data::Flag::Edited)
-		? (tr::lng_edited(tr::now) + ' ')
+		? ((Nx::Chats::Bool(u"UseEditedIcon"_q)
+			? u"✎"_q
+			: Nx::Chats::Get(u"CustomEditedMessage"_q).toString().isEmpty()
+			? tr::lng_edited(tr::now)
+			: Nx::Chats::Get(u"CustomEditedMessage"_q).toString()) + ' ')
 		: (_data.flags & Data::Flag::EstimateDate)
 		? (tr::lng_approximate(tr::now) + ' ')
 		: _data.scheduleRepeatPeriod
@@ -504,8 +509,13 @@ void BottomInfo::layoutDateText() {
 		? FormatEditedDate(_data.date, _data.editedDate)
 		: edited + ((_data.flags & Data::Flag::ForwardedDate)
 		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: QLocale().toString(_data.date.time(), QLocale::ShortFormat));
-	const auto afterAuthor = prefix + date;
+		: (Nx::Chats::Bool(u"showSeconds"_q)
+			? QLocale().toString(_data.date.time(), QLocale::LongFormat)
+			: QLocale().toString(_data.date.time(), QLocale::ShortFormat)));
+	const auto afterAuthor = prefix
+		+ (Nx::Chats::Bool(u"ShowMessageID"_q) && _data.messageId != 0
+			? QString::number(_data.messageId) + u"  "_q : QString())
+		+ date;
 	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
 	const auto authorWidth = st::msgDateFont->width(author);
 	const auto maxWidth = st::maxSignatureSize;
@@ -663,6 +673,7 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 
 	auto result = BottomInfo::Data();
 	result.date = message->dateTime();
+	result.messageId = item->isRegular() ? item->id.bare : 0;
 	result.effectId = item->effectId();
 	if (message->hasOutLayout()) {
 		result.flags |= Flag::OutLayout;

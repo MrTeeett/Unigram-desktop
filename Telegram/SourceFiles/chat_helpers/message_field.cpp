@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "chat_helpers/message_field.h"
 
 #include "history/history_widget.h"
@@ -25,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/ui_integration.h"
+#include "nx/settings/chat_formatting.h"
 #include "lottie/lottie_icon.h"
 #include "info/profile/info_profile_icon.h"
 #include "ui/text/text_utilities.h"
@@ -540,6 +542,7 @@ auto InitMessageFieldHandlers(MessageFieldHandlersArgs &&args)
 		return passed && passed();
 	};
 	const auto field = args.field;
+	Nx::Chats::SetupFormatting(field, args.show, args.session);
 	const auto session = args.session;
 	field->setTagMimeProcessor(FieldTagMimeProcessor(
 		session,

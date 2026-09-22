@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/history_item_components.h"
 
 #include "api/api_text_entities.h"
@@ -383,6 +384,9 @@ void HistoryMessageForwarded::create(
 				Ui::Text::Wrapped(phrase, EntityType::CustomUrl, QString()), // Link 1.
 				tr::marked);
 		}
+	}
+	if (Nx::Chats::Bool(u"DateOfForwardedMsg"_q) && originalDate) {
+		phrase.text += u" · "_q + QDateTime::fromSecsSinceEpoch(originalDate).toString(u"dd.MM.yyyy HH:mm"_q);
 	}
 	text.setMarkedText(st::fwdTextStyle, phrase, kMarkupTextOptions, context);
 

@@ -26,6 +26,13 @@ constexpr auto kVideoHeights = std::array{ 0, 0, 1440, 1080, 720, 144 };
 std::optional<QJsonObject> Values;
 rpl::event_stream<> Changed;
 
+QJsonValue PlatformDefault(const QJsonObject &row) {
+	const auto values = row[u"platformDefaults"_q].toObject();
+	return values.contains(u"desktop"_q)
+		? values[u"desktop"_q]
+		: row[u"default"_q];
+}
+
 const QJsonObject &Stored() {
 	if (!Values) {
 		Values = QJsonDocument::fromJson(
@@ -77,7 +84,7 @@ QJsonObject Metadata(const QString &key) {
 
 QJsonValue Get(const QString &key) {
 	const auto row = Metadata(key);
-	const auto fallback = row[u"default"_q];
+	const auto fallback = PlatformDefault(row);
 	if (!Core::IsAppLaunched()) {
 		return fallback;
 	}
@@ -133,7 +140,8 @@ int Int(const QString &key) {
 bool Set(const QString &key, const QJsonValue &input) {
 	auto value = input;
 	const auto row = Metadata(key);
-	if (!Available(key) || row[u"default"_q].type() != value.type()) {
+	const auto fallback = PlatformDefault(row);
+	if (!Available(key) || fallback.type() != value.type()) {
 		return false;
 	}
 	if (row[u"type"_q] == u"choice"_q) {
@@ -152,7 +160,7 @@ bool Set(const QString &key, const QJsonValue &input) {
 		if (!offset) return false;
 		value = QString::number(*offset);
 	} else if (key.startsWith(u"MtProto"_q) && value.isString()) {
-		value = SanitizeMetadata(value.toString(), row[u"default"_q].toString());
+		value = SanitizeMetadata(value.toString(), fallback.toString());
 	}
 	if (key == u"IPv6"_q) {
 		Core::App().settings().proxy().setTryIPv6(value.toBool());
@@ -257,11 +265,18 @@ QString SanitizeMetadata(QString value, const QString &fallback) {
 ClientMetadata ReadClientMetadata() {
 	auto result = ClientMetadata();
 	result.mode = Int(u"MtProtoMetadataMode"_q);
+	const auto platformDefault = [](const QString &key) {
+		return PlatformDefault(Metadata(key)).toString();
+	};
 	const auto field = [&](const QString &key, const QString &fallback) {
 		return (result.mode == 2) ? SanitizeMetadata(Get(key).toString(), fallback) : fallback;
 	};
-	result.deviceModel = field(u"MtProtoDeviceModel"_q, u"Android"_q);
-	result.systemVersion = field(u"MtProtoSystemVersion"_q, u"Android"_q);
+	result.deviceModel = field(
+		u"MtProtoDeviceModel"_q,
+		platformDefault(u"MtProtoDeviceModel"_q));
+	result.systemVersion = field(
+		u"MtProtoSystemVersion"_q,
+		platformDefault(u"MtProtoSystemVersion"_q));
 	result.appVersion = field(u"MtProtoAppVersion"_q, u"1.0"_q);
 	result.langCode = field(u"MtProtoLangCode"_q, u"en"_q);
 	result.systemLangCode = field(u"MtProtoSystemLangCode"_q, u"en"_q);

@@ -23,7 +23,7 @@ dialogs_widget = (SOURCES / "dialogs/dialogs_widget.cpp").read_text()
 require('#include "nx/settings/general_settings.h"' in dialogs_widget,
         "Dialogs widget must include the NX settings declarations it uses")
 require("!Available(key)" in settings, "Unavailable options must reject writes")
-require("!General::Available(key)" in section and "setDisabled(true)" in section,
+require("General::Available(key)" in section and "setDisabled(true)" in section,
         "UI must disable unavailable options")
 require('"nx-general-v1"' in settings and "auto values = Stored()" in settings,
         "Use native preferences and preserve unknown stored keys")
@@ -36,6 +36,16 @@ require(re.search(r"if \(const auto session = account->maybeSession\(\)\)\s*\{\s
         "Use the nullable session pointer when refreshing unread ordering")
 require(settings.count("value.toDouble() != value.toInt()") == 2,
         "Both reads and writes must validate integer choices")
+require("PlatformDefault(row)" in settings
+        and 'u"Android"_q' not in settings.split("ClientMetadata ReadClientMetadata()", 1)[1],
+        "Desktop MTProto metadata must use desktop-specific private defaults")
+require("class GeneralSettingsButton" in section
+        and "_title.countHeight(_titleWidth)" in section
+        and "std::min(_label.maxWidth(), available)" in section
+        and "available * 2 / 5" not in section
+        and 'row[u"description"_q]' in section
+        and "DownloadPathLabel" in section,
+        "NX setting rows must wrap titles and render donor descriptions")
 window = (SOURCES / "window/main_window.cpp").read_text()
 window_constructor = window.split("MainWindow::MainWindow(", 1)[1].split("\n}\n", 1)[0]
 window_init = window.split("void MainWindow::init() {", 1)[1].split("\n}\n", 1)[0]

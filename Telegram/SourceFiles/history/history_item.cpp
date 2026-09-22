@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/translation/message_translation.h"
 #include "history/history_item.h"
+#include "nx/settings/chat_text.h"
 
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
@@ -3975,7 +3976,7 @@ TextWithEntities HistoryItem::translatedTextWithLocalEntities() const {
 	if (isService()) {
 		return {};
 	}
-	auto result = withLocalEntities(translatedText());
+	auto result = Nx::Chats::FilterZalgo(withLocalEntities(translatedText()));
 
 	if (hideLinks()) {
 		const auto isUrl = [](const EntityInText &entity) {

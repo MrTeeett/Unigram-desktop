@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "data/data_peer.h"
 
 #include "api/api_sensitive_content.h"
@@ -2014,7 +2015,7 @@ bool PeerData::wallPaperOverriden() const {
 }
 
 const Data::WallPaper *PeerData::wallPaper() const {
-	return _wallPaper.get();
+	return Nx::Chats::Bool(u"PremiumItemCustomWallpaper"_q) ? _wallPaper.get() : nullptr;
 }
 
 bool PeerData::hasActiveStories() const {

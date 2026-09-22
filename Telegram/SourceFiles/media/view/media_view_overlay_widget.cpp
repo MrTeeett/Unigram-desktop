@@ -5,7 +5,12 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
+#include "nx/settings/chat_media.h"
+#include "editor/photo_editor_common.h"
+#include "editor/photo_editor_layer_widget.h"
 #include "media/view/media_view_overlay_widget.h"
+#include "mainwidget.h"
 #include "nx/settings/download_folders.h"
 
 #include "apiwrap.h"
@@ -684,6 +689,20 @@ OverlayWidget::OverlayWidget()
 	_layerBg->setHideByBackgroundClick(true);
 
 	_recognition.setSources(&_recognitionResult, &_staticContent);
+	const auto pauseWhenInactive = [=] {
+		if (Nx::Chats::Bool(u"AutoPauseVideo"_q) && _streamed
+			&& !_streamed->instance.player().paused()) {
+			_streamed->instance.pause();
+		}
+	};
+	QObject::connect(qApp, &QGuiApplication::applicationStateChanged,
+		_widget, [=](Qt::ApplicationState state) {
+			if (state != Qt::ApplicationActive) pauseWhenInactive();
+		});
+	Core::App().passcodeLockChanges(
+	) | rpl::on_next([=](bool locked) {
+		if (locked) pauseWhenInactive();
+	}, lifetime());
 
 	CrashReports::SetAnnotation("OpenGL Renderer", "[not-initialized]");
 
@@ -1476,7 +1495,8 @@ QSize OverlayWidget::videoSize() const {
 bool OverlayWidget::streamingRequiresControls() const {
 	return !_stories
 		&& _document
-		&& (!_document->isAnimation() || _document->isVideoMessage());
+		&& (!_document->isAnimation() || _document->isVideoMessage()
+			|| Nx::Chats::Bool(u"TakeGIFasVideo"_q));
 }
 
 QImage OverlayWidget::videoFrame() const {
@@ -2285,13 +2305,49 @@ void OverlayWidget::fillContextMenuActions(
 			&st::mediaMenuIconShowInFolder);
 	}
 	const auto hasRecognitionSelection = _recognition.hasSelection();
+	if (!hasCopyMediaRestriction() && _session && !_session->windows().empty()) {
+		if (Nx::Chats::Bool(u"MediaViewerMenuItemScanQRCode"_q)
+			&& ((_photoMedia && _photoMedia->loaded()) || videoShown() || !_staticContent.isNull())) {
+			addAction(Nx::Chats::Localized(Nx::Chats::Metadata(
+				u"MediaViewerMenuItemScanQRCode"_q)[u"title"_q].toObject()), [=] {
+				if (!_session || _session->windows().empty() || hasCopyMediaRestriction()) return;
+				const auto image = videoShown() ? videoFrame()
+					: (_photoMedia && _photoMedia->image(Data::PhotoSize::Large))
+					? _photoMedia->image(Data::PhotoSize::Large)->original() : _staticContent;
+				Nx::Chats::ShowQrCodes(uiShow(), image);
+			}, &st::mediaMenuIconCopy);
+		}
+		if (Nx::Chats::Bool(u"MediaViewerMenuItemSetProfilePhoto"_q)
+			&& _photoMedia && _photoMedia->loaded()) {
+			addAction(Nx::Chats::Localized(Nx::Chats::Metadata(
+				u"MediaViewerMenuItemSetProfilePhoto"_q)[u"title"_q].toObject()), [=] {
+				if (!_session || _session->windows().empty() || hasCopyMediaRestriction()) return;
+				const auto image = _photoMedia ? _photoMedia->image(Data::PhotoSize::Large) : nullptr;
+				if (!image) return;
+				const auto controller = _session->windows().front();
+				const auto session = _session;
+				auto original = image->original();
+				close();
+				Editor::PrepareProfilePhoto(controller->content(), &controller->window(), {
+					.confirm = tr::lng_profile_set_photo_button(tr::now),
+					.cropType = Editor::EditorData::CropType::Ellipse,
+					.keepAspectRatio = true,
+				}, crl::guard(session, [=](QImage &&image) {
+					session->api().peerPhoto().upload(session->user(), { std::move(image) });
+				}), std::move(original));
+			}, &st::mediaMenuIconProfile);
+		}
+	}
 	if (hasRecognitionSelection) {
 		addAction(
 			tr::lng_context_copy_selected(tr::now),
 			[=] { copyRecognitionSelection(); },
 			&st::mediaMenuIconCopy);
 	}
-	if (!hasRecognitionSelection && !hasCopyMediaRestriction()) {
+	if (!hasRecognitionSelection && !hasCopyMediaRestriction()
+		&& ((_document && _streamed)
+			? Nx::Chats::Bool(u"MediaViewerMenuItemCopyFrame"_q)
+			: Nx::Chats::Bool(u"MediaViewerMenuItemCopyPhoto"_q))) {
 		if ((_document && documentContentShown()) || (_photo && _photoMedia->loaded())) {
 			addAction(
 				((_document && _streamed)
@@ -2308,7 +2364,13 @@ void OverlayWidget::fillContextMenuActions(
 			[=] { showAttachedStickers(); },
 			&st::mediaMenuIconStickers);
 	}
-	if (_message && _message->allowsForward()) {
+	if (Nx::Chats::Bool(u"MediaViewerMenuItemNoQuoteForward"_q)
+		&& _message && _message->allowsForward() && !hasCopyMediaRestriction()) {
+		addAction(Nx::Chats::Localized(Nx::Chats::Metadata(
+			u"NoQuoteForward"_q)[u"title"_q].toObject()),
+			[=] { forwardMedia(true); }, &st::mediaMenuIconForward);
+	}
+	if (Nx::Chats::Bool(u"MediaViewerMenuItemForward"_q) && _message && _message->allowsForward()) {
 		addAction(
 			tr::lng_mediaview_forward(tr::now),
 			[=] { forwardMedia(); },
@@ -2339,7 +2401,7 @@ void OverlayWidget::fillContextMenuActions(
 			}, state->lifetime);
 		}
 	}
-	if (story && story->canShare()) {
+	if (Nx::Chats::Bool(u"MediaViewerMenuItemForward"_q) && story && story->canShare()) {
 		addAction(tr::lng_mediaview_forward(tr::now), [=] {
 			_stories->shareRequested();
 		}, &st::mediaMenuIconForward);
@@ -2388,7 +2450,7 @@ void OverlayWidget::fillContextMenuActions(
 			&st::mediaMenuIconShowAll);
 	}
 	[&] { // Set userpic.
-		if (!_peer || !_photo || (_peer->userpicPhotoId() == _photo->id)) {
+		if (!Nx::Chats::Bool(u"MediaViewerMenuItemSetProfilePhoto"_q) || !_peer || !_photo || (_peer->userpicPhotoId() == _photo->id)) {
 			return;
 		}
 		using Type = SharedMediaType;
@@ -3571,7 +3633,7 @@ void OverlayWidget::showInFolder() {
 	}
 }
 
-void OverlayWidget::forwardMedia() {
+void OverlayWidget::forwardMedia(bool hideAuthor) {
 	if (!_session) {
 		return;
 	}
@@ -3586,7 +3648,11 @@ void OverlayWidget::forwardMedia() {
 		if (!_windowed) {
 			close();
 		}
-		Window::ShowForwardMessagesBox(active.front(), { 1, id });
+		Window::ShowForwardMessagesBox(active.front(), Data::ForwardDraft{
+			.ids = { id },
+			.options = hideAuthor ? Data::ForwardOptions::NoSenderNames
+				: Data::ForwardOptions::PreserveInfo,
+		});
 	}
 }
 
@@ -5590,7 +5656,7 @@ void OverlayWidget::restartAtSeekPosition(crl::time position) {
 	};
 	if (!_streamed->withSound) {
 		options.mode = Streaming::Mode::Video;
-		options.loop = !_stories;
+		options.loop = !_stories && !Nx::Chats::Bool(u"TakeGIFasVideo"_q);
 	} else {
 		Assert(_document != nullptr);
 		const auto messageId = _message ? _message->fullId() : FullMsgId();

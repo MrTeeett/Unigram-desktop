@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/controls/history_view_webpage_processor.h"
 
 #include "base/unixtime.h"
@@ -15,6 +16,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+
+#include <QtCore/QUrl>
 
 namespace HistoryView::Controls {
 
@@ -152,11 +155,19 @@ void WebpageResolver::request(const QString &link, bool force) {
 		_cache.emplace(link, nullptr);
 		_resolved.fire_copy(link);
 	};
+	auto previewLink = link;
+	auto previewUrl = QUrl(link);
+	if (Nx::Chats::Bool(u"FixLinkPreview"_q)
+		&& (previewUrl.host().compare(u"x.com"_q, Qt::CaseInsensitive) == 0
+			|| previewUrl.host().compare(u"twitter.com"_q, Qt::CaseInsensitive) == 0)) {
+		previewUrl.setHost(u"fixupx.com"_q);
+		previewLink = previewUrl.toString();
+	}
 	_requestLink = link;
 	_requestId = _api.request(
 		MTPmessages_GetWebPagePreview(
 			MTP_flags(0),
-			MTP_string(link),
+			MTP_string(previewLink),
 			MTPVector<MTPMessageEntity>()
 	)).done([=](
 			const MTPmessages_WebPagePreview &result,
@@ -243,7 +254,11 @@ rpl::producer<> WebpageProcessor::repaintRequests() const {
 }
 
 Data::WebPageDraft WebpageProcessor::draft() const {
-	return _draft;
+	auto result = _draft;
+	if (!result.manual && Nx::Chats::Bool(u"DisableLinkPreviewByDefault"_q)) {
+		result.removed = true;
+	}
+	return result;
 }
 
 std::shared_ptr<WebpageResolver> WebpageProcessor::resolver() const {
@@ -362,7 +377,7 @@ void WebpageProcessor::checkPreview() {
 		apply({ .removed = true });
 		_draft.removed = false;
 		return;
-	} else if (_draft.manual) {
+	} else if (_draft.manual || Nx::Chats::Bool(u"DisableLinkPreviewByDefault"_q)) {
 		return;
 	} else if (_links == _parsedLinks) {
 		return;

@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "nx/settings/chat_settings.h"
 #include "history/view/controls/history_view_compose_controls.h"
 #include "nx/translation/input_translation.h"
 
@@ -2464,7 +2465,9 @@ void ComposeControls::showForGrab() {
 }
 
 TextWithTags ComposeControls::getTextWithAppliedMarkdown() const {
-	return _field->getTextWithAppliedMarkdown();
+	return Nx::Chats::Bool(u"DisableMarkdown"_q)
+		? _field->getTextWithTags()
+		: _field->getTextWithAppliedMarkdown();
 }
 
 void ComposeControls::clear(bool keepReply) {
@@ -3230,8 +3233,8 @@ void ComposeControls::initFieldAutocomplete() {
 }
 
 void ComposeControls::updateFieldPlaceholder() {
-	_voiceRecordBar->setPauseInsteadSend(_history
-		&& _history->peer->starsPerMessageChecked() > 0);
+	_voiceRecordBar->setPauseInsteadSend(Nx::Chats::Bool(u"ConfirmAVMessage"_q)
+		|| (_history && _history->peer->starsPerMessageChecked() > 0));
 
 	if (!isEditingMessage() && _isInlineBot) {
 		_field->setPlaceholder(
@@ -3305,6 +3308,11 @@ void ComposeControls::updateFieldPlaceholder() {
 			return tr::lng_message_ph();
 		}
 	}();
+	if (Nx::Chats::Bool(u"TypeMessageHintUseGroupName"_q) && _history
+		&& !isEditingMessage() && !_isInlineBot
+		&& !_history->peer->starsPerMessageChecked()) {
+		normal = rpl::single(_history->peer->name());
+	}
 	_field->setPlaceholder(rpl::combine(
 		_fieldCustomPlaceholder.value(),
 		std::move(normal)
@@ -5532,6 +5540,7 @@ bool ComposeControls::updateSendAsButton(
 		? Main::SendAsType::VideoStream
 		: Main::SendAsType::Message;
 	if (!_features.sendAs
+		|| Nx::Chats::Bool(u"hideSendAsChannel"_q)
 		|| !peer
 		|| isEditingMessage()
 		|| !session().sendAsPeers().shouldChoose({ peer, type })) {

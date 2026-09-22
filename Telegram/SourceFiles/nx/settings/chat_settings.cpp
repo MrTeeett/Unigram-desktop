@@ -1,0 +1,133 @@
+#include "nx/settings/chat_settings.h"
+#include "nx/contracts/nx_nagram_chats.h"
+
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "lang/lang_instance.h"
+#include "nx/translation/translation_settings.h"
+#include "rpl/merge.h"
+#include "rpl/event_stream.h"
+
+#include <QtCore/QJsonArray>
+
+namespace Nx::Chats {
+namespace {
+
+constexpr auto kSettings = "nx-chats-v1";
+std::optional<QJsonObject> Values;
+rpl::event_stream<> Changed;
+
+QJsonValue PlatformDefault(const QJsonObject &row) {
+	const auto values = row[u"platformDefaults"_q].toObject();
+	return values.contains(u"desktop"_q)
+		? values[u"desktop"_q]
+		: row[u"default"_q];
+}
+
+const QJsonObject &Stored() {
+	if (!Values) {
+		Values = QJsonDocument::fromJson(
+			Core::App().settings().readPref<QByteArray>(kSettings)).object();
+	}
+	return *Values;
+}
+
+} // namespace
+
+QJsonObject Metadata(const QString &key) {
+	static const auto options = [] {
+		auto result = QJsonObject();
+		for (const auto &group : Catalog()[u"groups"_q].toArray()) {
+			for (const auto &value : group.toObject()[u"settings"_q].toArray()) {
+				const auto row = value.toObject();
+				result.insert(row[u"key"_q].toString(), row);
+			}
+		}
+		return result;
+	}();
+	return options[key].toObject();
+}
+
+QJsonValue Get(const QString &key) {
+	const auto row = Metadata(key);
+	const auto fallback = PlatformDefault(row);
+	if (!Core::IsAppLaunched()) {
+		return fallback;
+	}
+	if (key == u"showTranslate"_q) {
+		return Translation::Option(key);
+	}
+	const auto value = Stored().value(key);
+	if (value.type() != fallback.type()) {
+		return fallback;
+	}
+	if (value.isString() && (value.toString().size() > 1024
+			|| value.toString().contains(QChar(0)))) {
+		return fallback;
+	}
+	if (row[u"type"_q] == u"choice"_q) {
+		const auto choices = row[u"values"_q].toArray();
+		if (!choices.contains(value) || value.toDouble() != value.toInt()) {
+			return fallback;
+		}
+	}
+	return value;
+}
+
+bool Bool(const QString &key) {
+	return Get(key).toBool();
+}
+
+bool Available(const QString &key) {
+	return Metadata(key)[u"implemented"_q].toArray().contains(u"desktop"_q);
+}
+
+int Int(const QString &key) {
+	return Get(key).toInt();
+}
+
+bool Set(const QString &key, const QJsonValue &input) {
+	auto value = input;
+	const auto row = Metadata(key);
+	const auto fallback = PlatformDefault(row);
+	if (!Available(key) || fallback.type() != value.type()) {
+		return false;
+	}
+	if (row[u"type"_q] == u"choice"_q) {
+		const auto choices = row[u"values"_q].toArray();
+		if (!choices.contains(value) || value.toDouble() != value.toInt()) {
+			return false;
+		}
+	}
+	if (value.isString() && (value.toString().size() > 1024
+		|| value.toString().contains(QChar(0)))) {
+		return false;
+	}
+	if (key == u"showTranslate"_q) {
+		return Translation::SetOption(key, value);
+	}
+	auto values = Stored();
+	values.insert(key, value);
+	Core::App().settings().writePref<QByteArray>(
+		kSettings,
+		QJsonDocument(values).toJson(QJsonDocument::Compact));
+	Values = std::move(values);
+	Core::App().saveSettingsDelayed();
+	Changed.fire({});
+	return true;
+}
+
+rpl::producer<> Changes() {
+	return rpl::merge(Changed.events(), Translation::Changes());
+}
+
+QString Localized(const QJsonObject &labels) {
+	const auto language = Lang::GetInstance().id().section('-', 0, 0);
+	return labels[language].toString(labels[u"en"_q].toString());
+}
+
+QString Title() {
+	return Localized(Catalog()[u"title"_q].toObject());
+}
+
+} // namespace Nx::Chats

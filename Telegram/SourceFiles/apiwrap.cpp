@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "apiwrap.h"
+#include "nx/settings/chat_settings.h"
 
 #include "api/api_authorizations.h"
 #include "api/api_attached_stickers.h"
@@ -151,6 +152,43 @@ using UpdatedFileReferences = Data::UpdatedFileReferences;
 		}
 	}
 	return nullptr;
+}
+
+[[nodiscard]] bool ForwardBeforeComment(ApiWrap &api, Api::SendAction &action) {
+	if (!Nx::Chats::Bool(u"SendCommentAfterForward"_q)) {
+		return true;
+	}
+	const auto history = action.history;
+	const auto topicRootId = action.replyTo.topicRootId;
+	const auto monoforumPeerId = action.replyTo.monoforumPeerId;
+	auto draft = history->resolveForwardDraft(topicRootId, monoforumPeerId);
+	if (draft.items.empty()) {
+		return true;
+	}
+	const auto error = GetErrorForSending(history->peer, {
+		.topicRootId = topicRootId,
+		.forward = &draft.items,
+	});
+	if (error) {
+		if (const auto show = ShowForPeer(history->peer)) {
+			Data::ShowSendErrorToast(show, history->peer, error);
+		}
+		return false;
+	}
+	const auto stars = int(std::min<int64>(
+		action.options.starsApproved,
+		int64(draft.items.size()) * history->peer->starsPerMessageChecked()));
+	auto forwardAction = action;
+	forwardAction.clearDraft = false;
+	forwardAction.options.starsApproved = stars;
+	history->setForwardDraft(topicRootId, monoforumPeerId, {});
+	api.forwardMessages(std::move(draft), std::move(forwardAction));
+	action.options.starsApproved -= stars;
+	if (action.options.scheduled > 0
+		&& action.options.scheduled < Api::kScheduledUntilOnlineTimestamp - 1) {
+		++action.options.scheduled;
+	}
+	return true;
 }
 
 void ShowChannelsLimitBox(not_null<PeerData*> peer) {
@@ -4427,6 +4465,9 @@ void ApiWrap::sendRichMessage(
 		const MTPInputRichMessage &richMessage,
 		SendAction action) {
 	Expects(page != nullptr);
+	if (!ForwardBeforeComment(*this, action)) {
+		return;
+	}
 
 	const auto history = action.history;
 	const auto peer = history->peer;
@@ -4711,6 +4752,10 @@ void ApiWrap::sendMessage(
 		}
 		return;
 	}
+	if (!ForwardBeforeComment(*this, action)) {
+		return;
+	}
+	message.action = action;
 	if (Api::SendDice(message)) {
 		return;
 	}
@@ -5664,32 +5709,48 @@ void ApiWrap::requestBotCommonGroups(
 	}
 	_botCommonGroupsRequests.emplace(bot, done);
 	const auto finish = [=](std::vector<not_null<PeerData*>> list) {
-		_botCommonGroups.emplace(bot, std::move(list));
+		_botCommonGroups.emplace_or_assign(bot, std::move(list));
 		if (const auto callback = _botCommonGroupsRequests.take(bot)) {
 			(*callback)();
 		}
 	};
-	const auto limit = 100;
-	request(MTPmessages_GetCommonChats(
-		bot->inputUser(),
-		MTP_long(0), // max_id
-		MTP_int(limit)
-	)).done([=](const MTPmessages_Chats &result) {
-		const auto chats = result.match([](const auto &data) {
-			return &data.vchats().v;
-		});
-		auto &owner = session().data();
-		auto list = std::vector<not_null<PeerData*>>();
-		list.reserve(chats->size());
-		for (const auto &chat : *chats) {
-			if (const auto peer = owner.processChat(chat)) {
-				list.push_back(peer);
+	struct State {
+		std::vector<not_null<PeerData*>> list;
+		base::flat_set<PeerId> seen;
+	};
+	const auto state = std::make_shared<State>();
+	const auto requestPage = [=](const auto &requestPage, uint64 after) -> void {
+		constexpr auto kLimit = 100;
+		request(MTPmessages_GetCommonChats(
+			bot->inputUser(),
+			MTP_long(after),
+			MTP_int(kLimit)
+		)).done([=](const MTPmessages_Chats &result) {
+			const auto chats = result.match([](const auto &data) {
+				return &data.vchats().v;
+			});
+			auto &owner = session().data();
+			const auto previousSize = state->list.size();
+			auto last = uint64(0);
+			for (const auto &chat : *chats) {
+				last = chat.match([](const auto &data) { return data.vid().v; });
+				if (const auto peer = owner.processChat(chat)) {
+					if (state->seen.emplace(peer->id).second) {
+						state->list.push_back(peer);
+					}
+				}
 			}
-		}
-		finish(std::move(list));
-	}).fail([=] {
-		finish({});
-	}).send();
+			if (chats->size() == kLimit && state->list.size() > previousSize
+				&& last && last != after) {
+				requestPage(requestPage, last);
+			} else {
+				finish(std::move(state->list));
+			}
+		}).fail([=] {
+			finish({});
+		}).send();
+	};
+	requestPage(requestPage, 0);
 }
 
 void ApiWrap::saveSelfBio(const QString &text) {
