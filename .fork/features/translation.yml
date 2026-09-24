@@ -41,6 +41,8 @@ owned_paths:
   - Telegram/SourceFiles/nx/translation/translation_entities.h
   - Telegram/SourceFiles/nx/translation/translation_http.cpp
   - Telegram/SourceFiles/nx/translation/translation_http.h
+  - Telegram/SourceFiles/nx/translation/translation_loading.cpp
+  - Telegram/SourceFiles/nx/translation/translation_loading.h
   - Telegram/SourceFiles/nx/translation/translation_provider.cpp
   - Telegram/SourceFiles/nx/translation/translation_provider.h
   - Telegram/SourceFiles/nx/translation/translation_settings.cpp
@@ -53,6 +55,7 @@ integration_paths:
   - Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
   - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
   - Telegram/SourceFiles/history/view/history_view_element.cpp
+  - Telegram/SourceFiles/history/view/history_view_message.cpp
   - Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
   - Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
   - Telegram/SourceFiles/history/view/history_view_translate_tracker.h
@@ -94,6 +97,7 @@ hooks:
   - nx-translation-send-menu-header
   - nx-translation-transcript
   - nx-translation-summary
+  - nx-chats-telegram-sourcefiles-history-view-history-view-message-cpp
 external_endpoints:
   - https://translate-pa.googleapis.com/v1/translate
   - https://translate.google.com/translate_a/single
@@ -128,8 +132,8 @@ acceptance_tests:
     requirement: Verify the pinned donor request and response formats, formatting preservation, fallback behavior and AI optional-parameter compatibility using offline fixtures.
   - id: translation-donor-build
     kind: build
-    requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0. The user authorized at most four concurrent build jobs.
+    requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0 with one worker/job.
 upstream_touch_budget:
-  max_files: 22
-  max_hunks: 154
-  max_added_lines: 822
+  max_files: 23
+  max_hunks: 162
+  max_added_lines: 840

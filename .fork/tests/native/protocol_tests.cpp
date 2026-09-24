@@ -2,12 +2,17 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonArray>
 #include <QtCore/QUrlQuery>
+#include <QtCore/QUuid>
 #include <cstdio>
 #include <cstdlib>
 namespace Nx::Translation {
 QJsonObject Overrides;
+int GoogleKeyReads = 0;
+int DeepLKeyReads = 0;
 QString Url = u"https://api.openai.com/v1"_q;
 QJsonValue Option(const QString &key) {
+	if (key == u"GoogleCloudTransKey"_q) ++GoogleKeyReads;
+	if (key == u"DeepLTranslateKey"_q) ++DeepLKeyReads;
 	return Overrides.contains(key) ? Overrides[key]
 		: Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"default"_q];
 }
@@ -30,18 +35,43 @@ int main(int argc, char **argv) {
 	Check(QUrlQuery(google.url).queryItemValue(u"query.text"_q, QUrl::FullyDecoded) == text, "Google query Unicode and delimiters");
 	const auto signedGoogle = request(Provider::kGoogle, 1);
 	Check(signedGoogle.headers.contains("x-android-cert") && QUrlQuery(signedGoogle.url).hasQueryItem(u"params.request_token"_q), "Google signed fallback");
+	Check(GoogleKeyReads == 0, "keyless Google and fallback never access the secret store");
 	Overrides.insert(u"GoogleTranslateExp"_q, false);
 	Overrides.insert(u"GoogleCloudTransKey"_q, u"configured-key"_q);
 	const auto paid = request(Provider::kGoogle);
+	Check(GoogleKeyReads == 1, "configured Google mode reads its key");
 	Check(QUrlQuery(QString::fromUtf8(paid.body)).queryItemValue(u"q"_q, QUrl::FullyDecoded) == text && paid.body.contains("format=text") && !paid.url.hasQuery() && !paid.get, "Google configured key request");
 	Overrides = {};
 	const auto yandex = request(Provider::kYandex);
 	Check(QString::fromUtf8(yandex.body).contains(u"text="_q), "Yandex form request");
 	Check(request(Provider::kLingo).headers.contains("X-Authorization"), "Lingo donor token");
 	Check(request(Provider::kRealMicrosoft).headers.value("X-Mt-Signature").startsWith("MSTranslatorAndroidApp::"), "Microsoft signed request");
-	Check(request(Provider::kDeepL).url.host() == u"api-free.deepl.com"_q || request(Provider::kDeepL).url.host() == u"oneshot.kef.free.deepl.com"_q, "DeepL no-key endpoint");
+	const auto keylessDeepL = request(Provider::kDeepL);
+	Check(keylessDeepL.url.host() == u"oneshot.kef.free.deepl.com"_q, "DeepL no-key endpoint");
+	Check(DeepLKeyReads == 1 && !keylessDeepL.headers.contains("Authorization"), "DeepL no-key mode does not send credentials");
+	const auto deepLBody = QJsonDocument::fromJson(keylessDeepL.body).object();
+	const auto instanceId = deepLBody[u"app_information"_q].toObject()[u"instance_id"_q].toString();
+	Check(!QUuid(instanceId).isNull() && instanceId.size() == 36, "DeepL donor instance uses a hyphenated UUID");
+	const auto nextDeepL = PrepareDonorRequest(Provider::kDeepL, u"Different text"_q, u"zh-TW"_q, 0, {}, {});
+	const auto nextDeepLBody = QJsonDocument::fromJson(nextDeepL.body).object();
+	Check(nextDeepLBody[u"app_information"_q].toObject()[u"instance_id"_q].toString() == instanceId, "DeepL reuses the donor session identity across messages and languages");
+	Check(deepLBody[u"text"_q].toArray() == QJsonArray{ text }
+		&& nextDeepLBody[u"text"_q].toArray() == QJsonArray{ u"Different text"_q }
+		&& nextDeepLBody[u"target_lang"_q].toString() == u"zh-Hant"_q, "DeepL session reuse preserves each request's text and target");
+	const auto deepLHeaders = QMap<QByteArray, QByteArray>{
+		{ "accept", "*/*" }, { "accept-language", "en-US,en;q=0.9" },
+		{ "authorization", "None" }, { "priority", "u=1, i" },
+		{ "sec-fetch-dest", "empty" }, { "sec-fetch-mode", "cors" },
+		{ "sec-fetch-site", "none" }, { "sec-fetch-storage-access", "active" },
+	};
+	for (auto i = deepLHeaders.begin(); i != deepLHeaders.end(); ++i) {
+		Check(keylessDeepL.headers.value(i.key()) == i.value(), "DeepL request matches pinned Android headers");
+	}
 	Overrides.insert(u"DeepLTranslateKey"_q, u"fixture:fx"_q);
-	Check(request(Provider::kDeepL).url.host() == u"api-free.deepl.com"_q, "DeepL Free key endpoint");
+	const auto freeDeepL = request(Provider::kDeepL);
+	Check(freeDeepL.url.host() == u"api-free.deepl.com"_q, "DeepL Free key endpoint");
+	Check(freeDeepL.headers.value("Authorization") == "DeepL-Auth-Key fixture:fx"
+		&& !freeDeepL.headers.contains("authorization") && !freeDeepL.headers.contains("priority"), "DeepL API key mode keeps its own authorization and headers");
 	Overrides.insert(u"DeepLTranslateKey"_q, u"fixture"_q);
 	Check(request(Provider::kDeepL).url.host() == u"api.deepl.com"_q, "DeepL Pro key endpoint");
 	Check(ParseDonorResponse(Provider::kGoogle, R"({"translation":"Привет"})") == u"Привет"_q, "Google response");

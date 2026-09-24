@@ -45,7 +45,13 @@ public:
 		task->provider = _provider;
 		task->revision = Revision();
 		task->scopeRevision = ScopeRevision(_session, task->source.peerId);
-		task->context = MessageContext(_session, task->source.peerId, task->source.msgId, _automatic);
+		if (_provider == Provider::kAI) {
+			task->context = MessageContext(
+				_session,
+				task->source.peerId,
+				task->source.msgId,
+				_automatic);
+		}
 		task->done = std::move(done);
 		task->html = !task->source.text.entities.empty() && Option(u"TranslatorKeepMarkdown"_q).toBool(true);
 		task->query = task->html ? TranslationHtml(task->source.text) : task->source.text.text;
@@ -83,6 +89,15 @@ private:
 		if (weak) weak->pump();
 	}
 	void perform(const std::shared_ptr<Task> &task) {
+		if (!valid(task)) {
+			finish(task);
+			return;
+		}
+		PrepareProviderSecrets(task->provider, crl::guard(this, [=] {
+			performReady(task);
+		}));
+	}
+	void performReady(const std::shared_ptr<Task> &task) {
 		if (!valid(task) || task->source.text.text.isEmpty()
 				|| (task->provider == Provider::kAI && !AiAvailable())) { finish(task); return; }
 		const auto wire = PrepareDonorRequest(task->provider, task->query,

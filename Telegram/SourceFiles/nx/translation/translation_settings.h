@@ -6,6 +6,7 @@ namespace Main { class Session; }
 namespace Nx::Translation {
 using Provider = Donor::Provider;
 [[nodiscard]] QJsonValue Option(const QString &key);
+void PrepareProviderSecrets(Provider provider, Fn<void()> done);
 bool SetOption(const QString &key, const QJsonValue &value);
 [[nodiscard]] rpl::producer<> Changes();
 [[nodiscard]] uint64 Revision();

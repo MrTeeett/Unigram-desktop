@@ -56,6 +56,8 @@ PRIVATE
     nx/translation/input_translation.cpp
     nx/translation/message_translation.h
     nx/translation/message_translation.cpp
+    nx/translation/translation_loading.h
+    nx/translation/translation_loading.cpp
     nx/translation/rich_translation.h
     nx/translation/rich_translation.cpp
     nx/translation/donor_protocol.h

@@ -158,8 +158,11 @@ WireRequest PrepareDonorRequest(Provider provider, const QString &text,
 	const auto to = target.toLower();
 	switch (provider) {
 	case Provider::kGoogle: {
-		const auto key = Option(u"GoogleCloudTransKey"_q).toString().trimmed();
-		if (Option(u"GoogleTranslateExp"_q).toBool(true) || phase > 0) {
+		const auto experimental = Option(u"GoogleTranslateExp"_q).toBool(true);
+		const auto key = (experimental || phase > 0)
+			? QString()
+			: Option(u"GoogleCloudTransKey"_q).toString().trimmed();
+		if (experimental || phase > 0) {
 			result.url = QUrl(u"https://translate-pa.googleapis.com/v1/translate"_q);
 			query.addQueryItem(u"query.source_language"_q, u"auto"_q);
 			query.addQueryItem(u"query.target_language"_q, target);
@@ -247,14 +250,22 @@ WireRequest PrepareDonorRequest(Provider provider, const QString &text,
 			result.body = Form(form);
 			result.contentType = "application/x-www-form-urlencoded";
 		} else {
+			static const auto instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 			result.url = QUrl(u"https://oneshot.kef.free.deepl.com/v1/translate"_q);
+			result.headers.insert("accept", "*/*");
+			result.headers.insert("accept-language", "en-US,en;q=0.9");
 			result.headers.insert("authorization", "None");
+			result.headers.insert("priority", "u=1, i");
+			result.headers.insert("sec-fetch-dest", "empty");
+			result.headers.insert("sec-fetch-mode", "cors");
+			result.headers.insert("sec-fetch-site", "none");
+			result.headers.insert("sec-fetch-storage-access", "active");
 			result.headers.insert("origin", "chrome-extension://cofdbpoegempjloogbagkncekinflcnj");
 			result.headers.insert("User-Agent", "DeepLBrowserExtension/1.94.0 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36");
 			body = { { u"text"_q, QJsonArray{ text } }, { u"target_lang"_q, Chinese(target, u"zh-Hans"_q, u"zh-Hant"_q) },
 				{ u"source_lang"_q, u"auto"_q }, { u"usage_type"_q, u"Translate"_q }, { u"app_information"_q, QJsonObject{
 					{ u"os"_q, u"brex_Windows"_q }, { u"os_version"_q, u"brex_Chrome_150.0.0.0"_q },
-					{ u"app_version"_q, u"1.94.0"_q }, { u"app_build"_q, u"chrome_web_store"_q }, { u"instance_id"_q, Uuid() } } } };
+					{ u"app_version"_q, u"1.94.0"_q }, { u"app_build"_q, u"chrome_web_store"_q }, { u"instance_id"_q, instanceId } } } };
 		}
 	} break;
 	case Provider::kTranSmart:

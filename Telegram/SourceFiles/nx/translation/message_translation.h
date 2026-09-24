@@ -10,6 +10,7 @@ namespace Window { class SessionController; }
 namespace Nx::Translation {
 [[nodiscard]] TextWithEntities MessageSource(not_null<const HistoryItem*> item);
 [[nodiscard]] bool HasAuxiliarySource(not_null<const HistoryItem*> item);
+[[nodiscard]] bool IsMessageTranslationPending(not_null<const HistoryItem*> item);
 [[nodiscard]] TextWithEntities AuxiliaryText(not_null<const HistoryItem*> item, const TextWithEntities &source);
 [[nodiscard]] TextWithEntities WithOriginal(const TextWithEntities &source, TextWithEntities translated, bool manual);
 [[nodiscard]] const TextWithEntities *ManualText(not_null<const HistoryItem*> item);

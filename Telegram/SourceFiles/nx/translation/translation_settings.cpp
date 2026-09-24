@@ -5,6 +5,9 @@
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "nx/secrets/secret_store.h"
+#include "crl/crl_async.h"
+#include "crl/crl_on_main.h"
+#include "crl/crl_time.h"
 #include <QtCore/QJsonArray>
 #include <QtCore/QtEndian>
 #include <map>
@@ -17,30 +20,46 @@ std::map<std::pair<uint64, uint64>, uint64> ScopeGenerations;
 uint64 Generation = 0;
 std::optional<QJsonObject> SecretValues;
 Secrets::Status SecretStatus = Secrets::Status::Missing;
+constexpr auto kSecretRetryDelay = crl::time(30000);
+crl::time SecretRetryAt = 0;
+uint64 SecretCacheRevision = 0;
+bool SecretsLoading = false;
+std::vector<Fn<void()>> SecretsReady;
+struct SecretSnapshot {
+	QJsonObject values;
+	Secrets::Status status = Secrets::Status::Missing;
+};
 QJsonObject ReadSettings() {
 	return QJsonDocument::fromJson(Core::App().settings().readPref<QByteArray>(kSettings)).object();
 }
 bool Secret(const QString &key) {
 	return Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"secret"_q].toBool();
 }
-QJsonObject ReadSecrets() {
-	if (SecretValues) return *SecretValues;
+SecretSnapshot ReadSecretSnapshot() {
 	const auto result = Secrets::Read(Secrets::Slot::NagramTranslation);
-	SecretStatus = result.status;
-	if (result.status != Secrets::Status::Success && result.status != Secrets::Status::Missing) return {};
+	if (result.status != Secrets::Status::Success
+		&& result.status != Secrets::Status::Missing) {
+		return { .status = result.status };
+	}
 	const auto document = QJsonDocument::fromJson(result.value.bytes());
 	if (result.status == Secrets::Status::Success && !document.isObject()) {
-		SecretStatus = Secrets::Status::InvalidValue;
-		return {};
+		return { .status = Secrets::Status::InvalidValue };
 	}
 	auto values = document.object();
 	// Read the old NXC1 record without removing it. Migration is committed only
-	// after the new vault item has been saved successfully.
+	// when a secret is explicitly saved. Reading a keyless provider must not
+	// create an empty vault item or retry a failed write for each message.
+	// Worker reads never write back, so an in-flight read cannot overwrite
+	// a key saved from the settings page.
 	if (!values[u"migrated"_q].toBool()) {
 		for (const auto &[slot, key] : { std::pair{ Secrets::Slot::DeepL, u"DeepLTranslateKey"_q },
 				std::pair{ Secrets::Slot::GoogleCloud, u"GoogleCloudTransKey"_q } }) {
 			if (values.contains(key)) continue;
 			const auto old = Secrets::Read(slot);
+			if (old.status != Secrets::Status::Success
+				&& old.status != Secrets::Status::Missing) {
+				return { std::move(values), old.status };
+			}
 			const auto &bytes = old.value.bytes();
 			if (old.status != Secrets::Status::Success || bytes.size() < 12 || !bytes.startsWith("NXC1")) continue;
 			const auto length = qFromBigEndian<quint32>(bytes.constData() + 4);
@@ -49,12 +68,61 @@ QJsonObject ReadSecrets() {
 			values.insert(key, QString::fromUtf8(bytes.constData() + 12, length));
 		}
 		values.insert(u"migrated"_q, true);
-		if (Secrets::Write(Secrets::Slot::NagramTranslation, Secrets::Value(QJsonDocument(values).toJson(QJsonDocument::Compact))) != Secrets::Status::Success) return values;
 	}
-	SecretValues = values;
-	return values;
+	return { std::move(values), result.status };
+}
+bool SecretsCached() {
+	return SecretValues && (!SecretRetryAt || crl::now() < SecretRetryAt);
+}
+void CacheSecrets(SecretSnapshot snapshot) {
+	SecretStatus = snapshot.status;
+	SecretValues = std::move(snapshot.values);
+	SecretRetryAt = (SecretStatus == Secrets::Status::Success
+		|| SecretStatus == Secrets::Status::Missing)
+		? 0
+		: crl::now() + kSecretRetryDelay;
+	++SecretCacheRevision;
+}
+QJsonObject ReadSecrets() {
+	if (!SecretsCached()) CacheSecrets(ReadSecretSnapshot());
+	return *SecretValues;
+}
+void PrepareSecrets(Fn<void()> done) {
+	if (SecretsCached()) {
+		done();
+		return;
+	}
+	SecretsReady.push_back(std::move(done));
+	if (SecretsLoading) {
+		return;
+	}
+	SecretsLoading = true;
+	const auto revision = SecretCacheRevision;
+	crl::async([=] {
+		auto snapshot = ReadSecretSnapshot();
+		crl::on_main([revision, snapshot = std::move(snapshot)]() mutable {
+			SecretsLoading = false;
+			if (revision == SecretCacheRevision) {
+				CacheSecrets(std::move(snapshot));
+			}
+			const auto callbacks = base::take(SecretsReady);
+			for (const auto &callback : callbacks) {
+				PrepareSecrets(callback);
+			}
+		});
+	});
 }
 } // namespace
+void PrepareProviderSecrets(Provider provider, Fn<void()> done) {
+	if (provider == Provider::kDeepL
+		|| provider == Provider::kAI
+		|| (provider == Provider::kGoogle
+			&& !Option(u"GoogleTranslateExp"_q).toBool(true))) {
+		PrepareSecrets(std::move(done));
+	} else {
+		done();
+	}
+}
 QJsonValue Option(const QString &key) {
 	const auto values = Secret(key) ? ReadSecrets() : ReadSettings();
 	return values.contains(key) ? values[key]
@@ -62,13 +130,15 @@ QJsonValue Option(const QString &key) {
 }
 bool SetOption(const QString &key, const QJsonValue &value) {
 	if (Secret(key)) {
+		if (SecretRetryAt) {
+			SecretValues.reset();
+		}
 		auto values = ReadSecrets();
 		if (SecretStatus != Secrets::Status::Success && SecretStatus != Secrets::Status::Missing) return false;
 		values.insert(key, value);
 		if (Secrets::Write(Secrets::Slot::NagramTranslation,
 				Secrets::Value(QJsonDocument(values).toJson(QJsonDocument::Compact))) != Secrets::Status::Success) return false;
-		SecretValues = values;
-		SecretStatus = Secrets::Status::Success;
+		CacheSecrets({ std::move(values), Secrets::Status::Success });
 	} else {
 		auto values = ReadSettings();
 		values.insert(key, value);

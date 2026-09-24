@@ -146,7 +146,7 @@ hooks:
     anchor: translation->providerTag == providerTag
     budget:
       max_hunks: 17
-      max_added_lines: 35
+      max_added_lines: 39
     acceptance:
       - translation-donor-regression
       - chat-settings-regression
@@ -1144,14 +1144,16 @@ hooks:
     path: Telegram/SourceFiles/history/view/history_view_message.cpp
     features:
       - chat-settings
+      - translation
     owner: desktop-settings
-    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    purpose: Apply Chats preferences and paint pending message translation with the native text layout.
     anchor: nx/settings/chat_settings.h
     budget:
-      max_hunks: 5
-      max_added_lines: 8
+      max_hunks: 8
+      max_added_lines: 14
     acceptance:
       - chat-settings-regression
+      - translation-donor-regression
   - id: nx-chats-telegram-sourcefiles-history-view-history-view-reply-cpp
     path: Telegram/SourceFiles/history/view/history_view_reply.cpp
     features:

@@ -3485,6 +3485,9 @@ bool HistoryItem::translationShowRequiresCheck(
 bool HistoryItem::translationShowRequiresRequest(
 		LanguageId to,
 		const QByteArray &providerTag) {
+	const auto repaint = gsl::finally([&] {
+		_history->owner().requestItemRepaint(this);
+	});
 	// When changing be sure to reflect in translationShowRequiresCheck(to).
 	if (!to) {
 		if (const auto translation = Get<HistoryMessageTranslation>()) {
@@ -3556,6 +3559,7 @@ void HistoryItem::translationDone(
 		TextWithEntities result,
 		std::shared_ptr<const Iv::RichPage> page,
 		const QByteArray &providerTag) {
+	_history->owner().requestItemRepaint(this);
 	const auto set = [&](not_null<HistoryMessageTranslation*> translation) {
 		if (result.empty()) {
 			translation->failed = true;

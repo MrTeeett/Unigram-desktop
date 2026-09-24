@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/settings/chat_settings.h"
 #include "nx/settings/chat_text.h"
+#include "nx/translation/translation_loading.h"
 #include "history/view/history_view_message.h"
 
 #include "api/api_suggest_post.h"
@@ -3088,6 +3089,9 @@ void Message::paintText(
 	}
 
 	auto highlightRequest = context.computeHighlightCache();
+	auto translationLoading = Nx::Translation::LoadingHighlight(
+		this,
+		text().length());
 	text().draw(p, {
 		.position = trect.topLeft(),
 		.availableWidth = std::max(textRealWidth(), trect.width()),
@@ -3104,10 +3108,11 @@ void Message::paintText(
 		.selection = context.selection,
 		.highlight = needRippleMask
 			? &rippleRequest
-			: (highlightRequest ? &*highlightRequest : nullptr),
+			: (highlightRequest ? &*highlightRequest : translationLoading.request()),
 		.useFullWidth = true,
 		.linePostprocess = linePostprocess ? &*linePostprocess : nullptr,
 	});
+	translationLoading.paint(p, context);
 	if (needRippleMask && !ripplePath.isEmpty()) {
 		createLinkRippleMask(
 			ripplePath,

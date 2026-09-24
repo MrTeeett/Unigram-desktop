@@ -11,6 +11,7 @@
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "history/history_item_components.h"
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_context_menu.h"
 #include "lang/translate_mtproto_provider.h"
@@ -116,6 +117,27 @@ void Refresh(not_null<HistoryItem*> item) {
 bool HasAuxiliarySource(not_null<const HistoryItem*> item) {
 	return CurrentSurface(item) != Surface::Message;
 }
+bool IsMessageTranslationPending(not_null<const HistoryItem*> item) {
+	if (const auto engine = Existing(item)) {
+		const auto i = engine->entries.find(item->fullId());
+		if (i != engine->entries.end()) {
+			const auto &entry = *i->second;
+			if (entry.revision == Revision()
+				&& entry.surface == CurrentSurface(item)
+				&& entry.source == MessageSource(item)
+				&& entry.originalPage == item->richPage()
+				&& (entry.manual || item->history()->translatedTo() == entry.to)) {
+				return entry.pending;
+			}
+		}
+	}
+	const auto translation = item->translation();
+	return translation
+		&& translation->requested
+		&& !translation->failed
+		&& translation->text.empty()
+		&& translation->to == item->history()->translatedTo();
+}
 TextWithEntities AuxiliaryText(not_null<const HistoryItem*> item, const TextWithEntities &source) {
 	const auto entry = Lookup(item);
 	return entry && entry->surface != Surface::Message && entry->source == source ? entry->text : source;
@@ -175,6 +197,7 @@ void TranslateMessage(not_null<HistoryItem*> item, LanguageId to, Provider provi
 	entry->originalPage = item->richPage();
 	engine->entries[id] = entry;
 	while (engine->entries.size() > 1000) engine->entries.erase(engine->entries.begin());
+	item->history()->owner().requestItemRepaint(item);
 	const auto finish = [=](bool success) {
 		if (!weak) return;
 		const auto current = engine->session->data().message(id);
@@ -267,14 +290,21 @@ void AddMessageTranslationActions(not_null<Ui::PopupMenu*> menu,
 	}));
 	for (const auto &row : Donor::Catalog()[u"providers"_q].toArray()) {
 		const auto provider = Provider(row.toObject()[u"id"_q].toInt());
-		if (provider == Provider::kAI && !AiAvailable()) continue;
-		submenu->addAction(ProviderName(provider), [=] {
-			if (!weak) return;
-			if (const auto item = session->data().message(id)) {
-				if (Option(u"KeepTranslatorPreferences"_q).toBool()) SetSelectedProvider(provider);
-				run(Ui::ChooseTranslateTo(item->history()), provider);
-			}
+		const auto add = crl::guard(submenu, [=] {
+			if (provider == Provider::kAI && !AiAvailable()) return;
+			submenu->addAction(ProviderName(provider), [=] {
+				if (!weak) return;
+				if (const auto item = session->data().message(id)) {
+					if (Option(u"KeepTranslatorPreferences"_q).toBool()) SetSelectedProvider(provider);
+					run(Ui::ChooseTranslateTo(item->history()), provider);
+				}
+			});
 		});
+		if (provider == Provider::kAI) {
+			PrepareProviderSecrets(provider, add);
+		} else {
+			add();
+		}
 	}
 }
 
