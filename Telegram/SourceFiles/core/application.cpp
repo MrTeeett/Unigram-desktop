@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
+#include "nx/transcription/local_transcriber.h"
 
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
@@ -2090,6 +2091,9 @@ LaunchState CurrentLaunchState() {
 
 void SetLaunchState(LaunchState state) {
    GlobalLaunchState = state;
+	if (state != LaunchState::Running) {
+		Nx::Transcription::Shutdown();
+	}
 }
 
 void Restart() {

@@ -1,5 +1,12 @@
 nice_target_sources(Telegram ${src_loc}
 PRIVATE
+    nx/transcription/local_transcriber.cpp
+    nx/transcription/local_transcriber.h
+    nx/transcription/model_manager.cpp
+    nx/transcription/model_manager.h
+    nx/transcription/models_box.cpp
+    nx/transcription/models_box.h
+    nx/contracts/nx_local_transcription.h
     nx/contracts/nx_capability_id.h
     nx/contracts/nx_capability_resolution.h
     nx/contracts/nx_connection_ledger_entry.h
@@ -114,3 +121,5 @@ else()
         nx/secrets/secret_store_linux.cpp
     )
 endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/nx_whisper.cmake)

@@ -1,0 +1,543 @@
+#include "nx/transcription/local_transcriber.h"
+
+#include "base/bytes.h"
+#include "base/never_freed_pointer.h"
+#include "core/file_location.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_session.h"
+#include "history/history_item.h"
+#include "main/main_session.h"
+#include "media/audio/media_audio_ffmpeg_loader.h"
+#include "nx/settings/chat_settings.h"
+#include "nx/transcription/model_manager.h"
+#include "rpl/filter.h"
+#include "storage/cache/storage_cache_database.h"
+#include "storage/file_download.h"
+#include "storage/storage_account.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QPointer>
+#include <QtCore/QTemporaryFile>
+#include <QtCore/QThread>
+#include <crl/crl_queue.h>
+#include <algorithm>
+#include <ggml-backend.h>
+#include <stdexcept>
+#include <utility>
+#include <whisper.h>
+
+namespace Nx::Transcription {
+namespace {
+
+// Main-thread lifecycle state; only the operation's atomic token crosses threads.
+bool ShuttingDown = false;
+std::vector<LocalTranscriber*> Transcribers;
+
+crl::queue &WorkerQueue() {
+	// Called on the main thread; the queue outlives pending work at shutdown.
+	static auto result = base::NeverFreedPointer<crl::queue>();
+	result.createIfNull();
+	return *result;
+}
+
+struct CachedModel {
+	// Accessed only on WorkerQueue, including inference and model release.
+	std::unique_ptr<whisper_context, decltype(&whisper_free)> context{ nullptr, &whisper_free };
+	QString path;
+	std::shared_ptr<std::atomic_bool> owner;
+	int device = 0;
+	bool flashAttention = false;
+};
+
+struct InferenceOptions {
+	int device = 0;
+	int threads = 1;
+	int quality = 1;
+	bool flashAttention = false;
+};
+
+InferenceOptions CurrentOptions() {
+	const auto available = std::max(1, QThread::idealThreadCount());
+	const auto requested = Chats::Int(u"LocalTranscriptionThreads"_q);
+	return {
+		.device = Chats::Int(u"LocalTranscriptionDevice"_q),
+		.threads = requested
+			? std::clamp(requested, 1, std::min(16, available))
+			: std::clamp(available - 1, 1, 6),
+		.quality = Chats::Int(u"LocalTranscriptionQuality"_q),
+		.flashAttention = Chats::Get(u"LocalTranscriptionFlashAttention"_q).toBool(),
+	};
+}
+
+bool HasGpu() {
+	for (auto i = size_t(0); i != ggml_backend_dev_count(); ++i) {
+		const auto type = ggml_backend_dev_type(ggml_backend_dev_get(i));
+		if (type == GGML_BACKEND_DEVICE_TYPE_GPU
+			|| type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+			return true;
+		}
+	}
+	return false;
+}
+
+std::shared_ptr<CachedModel> ModelCache() {
+	static const auto result = std::make_shared<CachedModel>();
+	return result;
+}
+
+void ClearModel(CachedModel &cache) {
+	cache.context.reset();
+	cache.path.clear();
+	cache.owner.reset();
+}
+
+void UnloadModel(std::shared_ptr<std::atomic_bool> owner) {
+	if (!owner) return;
+	WorkerQueue().async([cache = ModelCache(), owner = std::move(owner)] {
+		// An older session's timer must not release another operation's model.
+		if (cache->owner == owner) ClearModel(*cache);
+	});
+}
+
+struct WorkerResult {
+	QString text;
+	const char *error = nullptr;
+};
+
+struct ModelReader {
+	QFile &file;
+	const std::atomic_bool &cancelled;
+};
+
+size_t ReadModel(void *opaque, void *buffer, size_t bytes) {
+	const auto &reader = *static_cast<ModelReader*>(opaque);
+	if (reader.cancelled.load()) {
+		// Whisper catches loader exceptions and frees the partial context.
+		throw std::runtime_error("Model loading cancelled.");
+	}
+	const auto result = reader.file.read(static_cast<char*>(buffer), qint64(bytes));
+	return result < 0 ? size_t(0) : size_t(result);
+}
+
+int MaxSeconds(const Model &model) {
+	const auto id = std::string_view(model.id);
+	if (id == "large-v3-turbo-q5_0") return 5 * 60;
+	const auto small = (id == "small-q5_1");
+	return sizeof(void*) == 8 ? (small ? 15 : 30) * 60 : (small ? 5 : 10) * 60;
+}
+
+const char *Decode(
+		const Core::FileLocation &location,
+		const QByteArray &data,
+		int maxSeconds,
+		const std::atomic_bool &cancelled,
+		std::vector<float> &samples) {
+	auto loader = Media::FFMpegLoader(location, data, bytes::vector());
+	if (!loader.open(0)) return "LocalTranscriptionAudioDecodeError";
+	if (loader.duration() > maxSeconds * 1000) return "LocalTranscriptionAudioTooLong";
+	const auto rate = loader.samplesFrequency();
+	const auto format = loader.format();
+	const auto mono = format == AL_FORMAT_MONO8 || format == AL_FORMAT_MONO16;
+	const auto wide = format == AL_FORMAT_MONO16 || format == AL_FORMAT_STEREO16;
+	const auto sampleSize = loader.sampleSize();
+	if (rate <= 0 || sampleSize != (mono ? 1 : 2) * (wide ? 2 : 1)) {
+		return "LocalTranscriptionAudioDecodeError";
+	}
+	AVChannelLayout inputLayout = AV_CHANNEL_LAYOUT_STEREO;
+	if (mono) inputLayout = AV_CHANNEL_LAYOUT_MONO;
+	AVChannelLayout outputLayout = AV_CHANNEL_LAYOUT_MONO;
+	auto converter = static_cast<SwrContext*>(nullptr);
+	const auto release = gsl::finally([&] { swr_free(&converter); });
+	if (swr_alloc_set_opts2(&converter, &outputLayout, AV_SAMPLE_FMT_FLT, 16000,
+			&inputLayout, wide ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_U8, rate, 0, nullptr) < 0
+		|| swr_init(converter) < 0) {
+		return "LocalTranscriptionAudioDecodeError";
+	}
+	const auto maxSamples = size_t(maxSeconds) * 16000;
+	auto idle = QElapsedTimer();
+	idle.start();
+	using Error = Media::AudioPlayerLoader::ReadError;
+	while (!cancelled.load()) {
+		const auto read = loader.readMore();
+		const auto chunk = std::get_if<bytes::const_span>(&read);
+		if (!chunk) {
+			const auto error = std::get<Error>(read);
+			if (error == Error::EndOfFile) break;
+			if (error != Error::Retry || idle.elapsed() > 30000) return "LocalTranscriptionAudioDecodeError";
+			continue;
+		}
+		if (chunk->size() % sampleSize != 0 || chunk->size() / sampleSize > 10 * rate) return "LocalTranscriptionAudioDecodeError";
+		const auto frames = int(chunk->size() / sampleSize);
+		const auto capacity = swr_get_out_samples(converter, frames);
+		if (capacity < 0 || size_t(capacity) > maxSamples + 16000) return "LocalTranscriptionAudioTooLong";
+		auto buffer = std::vector<float>(capacity);
+		const auto input = reinterpret_cast<const uint8_t*>(chunk->data());
+		auto output = reinterpret_cast<uint8_t*>(buffer.data());
+		const auto converted = swr_convert(converter, &output, capacity, &input, frames);
+		if (converted < 0) return "LocalTranscriptionAudioDecodeError";
+		if (size_t(converted) > maxSamples - samples.size()) return "LocalTranscriptionAudioTooLong";
+		samples.insert(samples.end(), buffer.begin(), buffer.begin() + converted);
+		idle.restart();
+	}
+	if (cancelled.load()) return nullptr;
+	auto buffer = std::array<float, 16000>();
+	auto output = reinterpret_cast<uint8_t*>(buffer.data());
+	const auto converted = swr_convert(converter, &output, int(buffer.size()), nullptr, 0);
+	if (converted < 0) return "LocalTranscriptionAudioDecodeError";
+	if (size_t(converted) > maxSamples - samples.size()) return "LocalTranscriptionAudioTooLong";
+	samples.insert(samples.end(), buffer.begin(), buffer.begin() + converted);
+	return samples.empty() ? "LocalTranscriptionEmptyResult" : nullptr;
+}
+
+WorkerResult Run(
+		const Model &model,
+		const QString &modelPath,
+		const Core::FileLocation &location,
+		const QByteArray &data,
+		const QByteArray &language,
+		const InferenceOptions &options,
+		bool keepLoaded,
+		const std::shared_ptr<std::atomic_bool> &cancelled) {
+	const auto cache = ModelCache();
+	cache->owner = cancelled;
+	auto succeeded = false;
+	const auto release = gsl::finally([&] {
+		if (!keepLoaded || !succeeded || cancelled->load()) ClearModel(*cache);
+	});
+	if (cancelled->load()) return {};
+	try {
+		if (cache->path != modelPath
+			|| cache->device != options.device
+			|| cache->flashAttention != options.flashAttention) {
+			cache->context.reset();
+		}
+		auto file = QFile(modelPath);
+		if (!file.open(QIODevice::ReadOnly) || file.size() != model.size) {
+			return { {}, "LocalTranscriptionModelNotInstalled" };
+		}
+		const auto hash = HashModel(file, cancelled.get());
+		if (cancelled->load()) return {};
+		if (hash != model.sha256) {
+			file.close();
+			if (!QFile::remove(modelPath)) return { {}, "LocalTranscriptionDeleteError" };
+			return { {}, "LocalTranscriptionModelChecksumMismatch" };
+		}
+		if (!file.seek(0)) return { {}, "LocalTranscriptionModelLoadError" };
+		if (language != "auto" && whisper_lang_id(language.constData()) < 0) {
+			return { {}, "LocalTranscriptionLanguageInvalid" };
+		}
+		auto samples = std::vector<float>();
+		if (const auto error = Decode(location, data, MaxSeconds(model), *cancelled, samples)) {
+			return { {}, error };
+		}
+		if (cancelled->load()) return {};
+		auto reader = ModelReader{ file, *cancelled };
+		auto loader = whisper_model_loader();
+		loader.context = &reader;
+		loader.read = &ReadModel;
+		loader.eof = [](void *context) { return static_cast<ModelReader*>(context)->file.atEnd(); };
+		loader.close = [](void *context) { static_cast<ModelReader*>(context)->file.close(); };
+		whisper_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
+		auto contextParams = whisper_context_default_params();
+		contextParams.use_gpu = options.device != 0 && HasGpu();
+		contextParams.flash_attn = options.flashAttention;
+		if (options.device == 2 && !contextParams.use_gpu) {
+			return { {}, "LocalTranscriptionGpuUnavailable" };
+		}
+		if (!cache->context) {
+			cache->context.reset(whisper_init_with_params(&loader, contextParams));
+			if (!cache->context && options.device == 1
+				&& contextParams.use_gpu && !cancelled->load()) {
+				if (!file.isOpen() && !file.open(QIODevice::ReadOnly)) {
+					return { {}, "LocalTranscriptionModelLoadError" };
+				}
+				if (!file.seek(0)) return { {}, "LocalTranscriptionModelLoadError" };
+				contextParams.use_gpu = false;
+				cache->context.reset(whisper_init_with_params(&loader, contextParams));
+			}
+			cache->path = modelPath;
+			cache->device = options.device;
+			cache->flashAttention = options.flashAttention;
+		}
+		const auto context = cache->context.get();
+		if (options.device == 2 && !whisper_ctx_uses_gpu(context)) {
+			return { {}, "LocalTranscriptionGpuLoadError" };
+		}
+		if (!context) return { {}, "LocalTranscriptionModelLoadError" };
+		if (cancelled->load()) return {};
+		auto params = whisper_full_default_params(options.quality == 2
+			? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
+		params.n_threads = options.threads;
+		if (options.quality == 0) params.temperature_inc = 0.f;
+		if (options.quality == 2) {
+			params.beam_search.beam_size = 5;
+			params.greedy.best_of = 5;
+		}
+		params.translate = false;
+		params.no_context = true;
+		params.no_timestamps = true;
+		params.print_special = false;
+		params.print_progress = false;
+		params.print_realtime = false;
+		params.print_timestamps = false;
+		params.language = language.constData();
+		params.detect_language = false;
+		params.abort_callback = [](void *opaque) { return static_cast<std::atomic_bool*>(opaque)->load(); };
+		params.abort_callback_user_data = cancelled.get();
+		params.encoder_begin_callback = [](whisper_context *, whisper_state *, void *opaque) {
+			return !static_cast<std::atomic_bool*>(opaque)->load();
+		};
+		params.encoder_begin_callback_user_data = cancelled.get();
+		if (whisper_full(context, params, samples.data(), int(samples.size())) != 0) {
+			return { {}, "LocalTranscriptionNativeError" };
+		}
+		auto text = QString();
+		for (auto i = 0; i != whisper_full_n_segments(context); ++i) {
+			text += QString::fromUtf8(whisper_full_get_segment_text(context, i));
+		}
+		text = text.trimmed();
+		succeeded = !text.isEmpty();
+		return text.isEmpty() ? WorkerResult{ {}, "LocalTranscriptionEmptyResult" } : WorkerResult{ text };
+	} catch (const std::bad_alloc &) {
+		return { {}, "LocalTranscriptionNotEnoughMemory" };
+	} catch (...) {
+		return { {}, "LocalTranscriptionNativeError" };
+	}
+}
+
+} // namespace
+
+bool Enabled() {
+	return Chats::Int(u"TranscribeProvider"_q) == 5;
+}
+
+bool GpuBuilt() {
+#ifdef GGML_USE_VULKAN
+	return true;
+#else
+	return false;
+#endif
+}
+
+void Shutdown() {
+	if (std::exchange(ShuttingDown, true)) return;
+	for (const auto transcriber : Transcribers) {
+		transcriber->cancel();
+	}
+}
+
+bool Eligible(not_null<HistoryItem*> item) {
+	const auto media = item->media();
+	const auto document = media ? media->document() : nullptr;
+	return document && (document->isVoiceMessage() || document->isVideoMessage())
+		&& !media->ttlSeconds() && item->isHistoryEntry() && !item->isLocal()
+		&& !item->isScheduled() && !item->isAdminLogEntry();
+}
+
+LocalTranscriber::LocalTranscriber() {
+	Transcribers.push_back(this);
+	_unloadTimer.setSingleShot(true);
+	QObject::connect(&_unloadTimer, &QTimer::timeout, this, [=] {
+		scheduleModelUnload();
+	});
+	Chats::Changes() | rpl::on_next([=] {
+		scheduleModelUnload();
+	}, _settingsLifetime);
+	ModelManager::Instance().changes() | rpl::on_next([=] {
+		scheduleModelUnload();
+	}, _settingsLifetime);
+}
+
+LocalTranscriber::~LocalTranscriber() {
+	cancel();
+	Transcribers.erase(std::find(Transcribers.begin(), Transcribers.end(), this));
+}
+
+void LocalTranscriber::cancel(Fn<void()> finished) {
+	const auto waitForWorker = _cachedOperation && _cachedOperation == _cancelled;
+	if (_cancelled) _cancelled->store(true);
+	_downloadLifetime.destroy();
+	unloadModel();
+	if (finished) {
+		const auto weak = QPointer<LocalTranscriber>(this);
+		if (waitForWorker) {
+			WorkerQueue().async([=] {
+				crl::on_main(weak, finished);
+			});
+		} else {
+			crl::on_main(weak, std::move(finished));
+		}
+	}
+}
+
+void LocalTranscriber::unloadModel() {
+	_unloadTimer.stop();
+	_idleSince.invalidate();
+	UnloadModel(base::take(_cachedOperation));
+	_cachedModelId.clear();
+}
+
+void LocalTranscriber::scheduleModelUnload() {
+	// Settings changes during inference take effect when the operation finishes.
+	if (!_cachedOperation || !_idleSince.isValid()) return;
+	const auto remaining = qint64(Chats::Int(u"LocalTranscriptionIdleTimeout"_q)) * 1000
+		- _idleSince.elapsed();
+	const auto &selected = SelectedModel();
+	if (remaining <= 0 || !Enabled() || !Installed(selected)
+		|| _cachedModelId != QLatin1String(selected.id)) {
+		unloadModel();
+	} else {
+		_unloadTimer.start(int(remaining));
+	}
+}
+
+void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done) {
+	if (ShuttingDown) {
+		done({ {}, Text("LocalTranscriptionCancelled") });
+		return;
+	}
+	if (!Eligible(item)) {
+		done({ {}, Text("LocalTranscriptionAudioDecodeError") });
+		return;
+	}
+	const auto &model = SelectedModel();
+	const auto document = item->media()->document();
+	const auto media = document->createMediaView();
+	const auto location = document->location(true);
+	const auto data = media->bytes();
+	const auto error = !Supported(model) ? "LocalTranscriptionModelRequires64Bit"
+		: !Installed(model) ? "LocalTranscriptionModelNotInstalled"
+		: (document->duration() > MaxSeconds(model) * 1000
+			|| document->size > 128 * 1024 * 1024
+			|| data.size() > 128 * 1024 * 1024
+			|| location.size > 128 * 1024 * 1024) ? "LocalTranscriptionAudioTooLong" : nullptr;
+	if (error) {
+		done({ {}, Text(error) });
+		return;
+	}
+	if (_cancelled) _cancelled->store(true);
+	_downloadLifetime.destroy();
+	const auto cancelled = _cancelled = std::make_shared<std::atomic_bool>(false);
+	const auto weak = QPointer<LocalTranscriber>(this);
+	const auto path = ModelPath(model);
+	const auto origin = Data::FileOrigin(item->fullId());
+	const auto dispatched = std::make_shared<bool>(false);
+	const auto options = CurrentOptions();
+	auto language = Chats::Get(u"LocalTranscriptionLanguage"_q).toString().trimmed().toLower().toUtf8();
+	if (language.isEmpty()) language = "auto";
+	const auto finish = [=](Result result) {
+		if (cancelled->load() || *dispatched) return;
+		*dispatched = true;
+		_downloadLifetime.destroy();
+		done(std::move(result));
+	};
+	const auto launch = [=](QByteArray data) {
+		if (cancelled->load() || *dispatched) return;
+		const auto location = document->location(true);
+		if (data.startsWith("partial:")) data.clear();
+		if (data.isEmpty() && location.isEmpty()) {
+			finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+			return;
+		} else if (data.size() > 128 * 1024 * 1024
+			|| location.size > 128 * 1024 * 1024) {
+			finish({ {}, Text("LocalTranscriptionAudioTooLong") });
+			return;
+		}
+		*dispatched = true;
+		_downloadLifetime.destroy();
+		_unloadTimer.stop();
+		_idleSince.invalidate();
+		_cachedOperation = cancelled;
+		_cachedModelId = QString::fromLatin1(model.id);
+		const auto keepLoaded = Chats::Int(u"LocalTranscriptionIdleTimeout"_q) > 0;
+		WorkerQueue().async([=] {
+			const auto result = Run(
+				model,
+				path,
+				location,
+				data,
+				language,
+				options,
+				keepLoaded,
+				cancelled);
+			crl::on_main(weak, [=] {
+				if (!cancelled->load()) {
+					if (result.error) {
+						unloadModel();
+					} else {
+						_idleSince.start();
+						scheduleModelUnload();
+					}
+					done({ result.text, result.error ? Text(result.error) : QString() });
+				}
+			});
+		});
+	};
+	const auto download = [=] {
+		if (cancelled->load() || *dispatched) return;
+		// Playback may have completed a transfer while we were reading the cache.
+		const auto available = media->bytes();
+		if ((!available.isEmpty() && !available.startsWith("partial:"))
+			|| !document->location(true).isEmpty()) {
+			launch(available);
+			return;
+		}
+		// Keep the media view alive until the downloader publishes the complete bytes.
+		const auto check = [=] {
+			if (cancelled->load() || *dispatched || document->loading()) return;
+			if (document->cancelled() || document->status == FileDownloadFailed) {
+				finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+			} else {
+				launch(media->bytes());
+			}
+		};
+		document->owner().documentLoadProgress(
+		) | rpl::filter([=](not_null<DocumentData*> updated) {
+			return updated == document;
+		}) | rpl::on_next([=] {
+			// Leave the downloader's notification stack before launching inference.
+			crl::on_main(weak, check);
+		}, _downloadLifetime);
+		if (document->loading()) {
+			document->permitLoadFromCloud();
+		} else {
+			auto toFile = QString();
+			if (document->size < Storage::kMaxFileInMemory) {
+				document->forceToCache(true);
+			} else {
+				const auto directory = document->session().local().tempDirectory();
+				if (directory.isEmpty() || !QDir().mkpath(directory)) {
+					finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+					return;
+				}
+				auto file = QTemporaryFile(QDir(directory).filePath(u"nx-transcription-XXXXXX"_q));
+				if (!file.open()) {
+					finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+					return;
+				}
+				toFile = file.fileName();
+				// The native downloader records this location and owns the cached file.
+				file.setAutoRemove(false);
+			}
+			document->save(origin, toFile);
+		}
+		check();
+	};
+	if ((!data.isEmpty() && !data.startsWith("partial:")) || !location.isEmpty()) {
+		launch(data);
+	} else {
+		document->owner().cache().get(document->cacheKey(), [=](QByteArray &&data) {
+			crl::on_main(weak, [=, data = std::move(data)] {
+				if (!data.isEmpty() && !data.startsWith("partial:")) {
+					launch(data);
+				} else {
+					download();
+				}
+			});
+		});
+	}
+}
+
+} // namespace Nx::Transcription

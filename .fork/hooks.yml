@@ -465,14 +465,16 @@ hooks:
   - id: nx-translation-transcript
     path: Telegram/SourceFiles/history/view/media/history_view_document.cpp
     features:
+      - local-transcription
       - translation
     owner: desktop-translation
-    purpose: Render the translated finalized transcript while preserving the transcription result.
+    purpose: Render the translated finalized transcript while preserving the transcription result. Display native voice transcription controls for the local backend.
     anchor: Nx::Translation::AuxiliaryText
     budget:
-      max_hunks: 2
-      max_added_lines: 2
+      max_hunks: 4
+      max_added_lines: 6
     acceptance:
+      - local-transcription-static
       - translation-donor-regression
   - id: nx-translation-summary
     path: Telegram/SourceFiles/history/view/history_view_element.cpp
@@ -1205,14 +1207,16 @@ hooks:
   - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-gif-cpp
     path: Telegram/SourceFiles/history/view/media/history_view_gif.cpp
     features:
+      - local-transcription
       - chat-settings
     owner: desktop-settings
-    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Display native round video transcription controls for the local backend.
     anchor: nx/settings/chat_settings.h
     budget:
-      max_hunks: 4
-      max_added_lines: 12
+      max_hunks: 5
+      max_added_lines: 14
     acceptance:
+      - local-transcription-static
       - chat-settings-regression
   - id: nx-chats-telegram-sourcefiles-history-view-media-history-view-gif-h
     path: Telegram/SourceFiles/history/view/media/history_view_gif.h
@@ -1384,3 +1388,55 @@ hooks:
     acceptance:
       - chat-settings-regression
       - chat-settings-runtime
+  - id: nx-local-transcription-shutdown
+    path: Telegram/SourceFiles/core/application.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Cancel all local transcription operations before application teardown begins.
+    anchor: Nx::Transcription::Shutdown()
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: nx-local-transcription-api-transcribes-h
+    path: Telegram/SourceFiles/api/api_transcribes.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Own cancellable local transcription with the native session service.
+    anchor: LocalTranscriber
+    budget:
+      max_hunks: 6
+      max_added_lines: 14
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: nx-local-transcription-api-transcribes-cpp
+    path: Telegram/SourceFiles/api/api_transcribes.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Route selected local transcription to the worker and show retryable results without cloud fallback.
+    anchor: loadLocal
+    budget:
+      max_hunks: 4
+      max_added_lines: 72
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: nx-local-transcription-history-view-transcribe-button-cpp
+    path: Telegram/SourceFiles/history/view/history_view_transcribe_button.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Dispatch local transcription before premium and trial restrictions.
+    anchor: localFor
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime

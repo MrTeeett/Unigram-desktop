@@ -135,5 +135,5 @@ acceptance_tests:
     requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0 with one worker/job.
 upstream_touch_budget:
   max_files: 23
-  max_hunks: 162
-  max_added_lines: 840
+  max_hunks: 164
+  max_added_lines: 844

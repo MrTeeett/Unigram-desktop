@@ -3,6 +3,9 @@
 
 #include "lang/lang_keys.h"
 #include "nx/settings/chat_settings.h"
+#include "nx/transcription/local_transcriber.h"
+#include "nx/transcription/model_manager.h"
+#include "nx/transcription/models_box.h"
 #include "nx/settings/chat_formatting.h"
 #include "core/file_utilities.h"
 #include "settings/settings_builder.h"
@@ -230,6 +233,7 @@ int ChoiceIndex(const QJsonObject &row, int value) {
 }
 
 QString Label(const QString &key) {
+	if (key == u"LocalTranscriptionModel"_q) return QString::fromLatin1(Transcription::SelectedModel().name);
 	const auto row = Chats::Metadata(key);
 	if (key == u"TextStyleOrder"_q) return Chats::Localized({ { u"ru"_q, u"Изменить порядок"_q }, { u"en"_q, u"Reorder"_q } });
 	const auto value = Chats::Get(key);
@@ -244,7 +248,12 @@ QString Label(const QString &key) {
 }
 
 QString Description(const QJsonObject &row) {
-	return Chats::Localized(row[u"description"_q].toObject());
+	auto result = Chats::Localized(row[u"description"_q].toObject());
+	if (row[u"key"_q] == u"LocalTranscriptionDevice"_q
+		&& !Transcription::GpuBuilt()) {
+		result += u"\n"_q + Transcription::Text("LocalTranscriptionGpuNotBuilt");
+	}
+	return result;
 }
 
 void EditFormattingOrder(not_null<Window::SessionController*> controller) {
@@ -280,6 +289,7 @@ void EditFormattingOrder(not_null<Window::SessionController*> controller) {
 void Edit(
 		not_null<Window::SessionController*> controller,
 		const QString &key) {
+	if (key == u"LocalTranscriptionModel"_q) { Transcription::ShowModels(controller); return; }
 	if (key == u"TextStyleOrder"_q) { EditFormattingOrder(controller); return; }
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		const auto row = Chats::Metadata(key);
@@ -288,15 +298,21 @@ void Edit(
 			auto options = std::vector<QString>();
 			const auto choices = row[u"choices"_q].toObject();
 			for (auto i = 0; i < choices[u"en"_q].toArray().size(); ++i) {
+				if (key == u"LocalTranscriptionDevice"_q
+					&& i == 2 && !Transcription::GpuBuilt()) {
+					continue;
+				}
 				options.push_back(Chats::Localized(QJsonObject{
 					{ u"en"_q, choices[u"en"_q].toArray()[i] },
 					{ u"ru"_q, choices[u"ru"_q].toArray()[i] },
 				}));
 			}
+			const auto selected = ChoiceIndex(row, Chats::Int(key));
+			const auto initial = selected < options.size() ? selected : -1;
 			SingleChoiceBox(box, {
 				.title = rpl::single(title),
 				.options = std::move(options),
-				.initialSelection = ChoiceIndex(row, Chats::Int(key)),
+				.initialSelection = initial,
 				.callback = [=](int index) {
 					if (!Chats::Set(key, row[u"values"_q].toArray()[index])) box->closeBox();
 				},

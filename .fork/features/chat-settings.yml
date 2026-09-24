@@ -169,8 +169,8 @@ dependencies:
   - translation
 upstream_touch_budget:
   max_files: 59
-  max_hunks: 250
-  max_added_lines: 1148
+  max_hunks: 251
+  max_added_lines: 1150
 acceptance_tests:
   - id: chat-settings-regression
     kind: static

@@ -1,9 +1,9 @@
 {
   "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
   "license": "NagramX donor: GPL-3.0; upstream per-file notices retained. See .fork/translation/COPYING for the donor license.",
-  "catalogSha256": "a672b85a719b1cee5fcd8dbeedc2a5353d934692a5608553178f4b31bd2cda2b",
+  "catalogSha256": "03ecfff567e46bbc9950007b5946c64e6cb041bd71c98e57a2897be96ea22f79",
   "generatedPath": "Telegram/SourceFiles/nx/contracts/nx_nagram_chats.h",
-  "generatedSha256": "3fe03a4147861195a8f9bc82d3b58dceee9b73b5e2e816997556754ceebe522e",
+  "generatedSha256": "8fa09f9efab789fead866f59d5ecb37183d77fcd820895f1208e198df8f49a27",
   "referenceFiles": [
     {
       "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoChatSettingsActivity.java",
@@ -28,8 +28,8 @@
   ],
   "scope": {
     "ayu": "P6-CHAT-001 (disabled placeholders)",
-    "cloudTranscription": "P6-CHAT-002 (disabled placeholder, native Telegram default)",
-    "localVoiceRecognition": "excluded",
+    "cloudTranscription": "P6-CHAT-002 (external providers deferred; native Telegram default retained)",
+    "localVoiceRecognition": "Whisper provider 5 implemented; user reported the implementation/settings working on 2026-09-24; see .fork/donor-transcription.json and .fork/docs/local-transcription.md",
     "desktopSystemShare": "P6-CHAT-003 (Android only in this port)"
   },
   "qrDecoder": {
