@@ -1,4 +1,5 @@
 #include "nx/secrets/secret_store.h"
+#include <QtCore/QMap>
 #include <QtDBus/QDBusArgument>
 #include <QtDBus/QDBusConnection>
 #include <QtDBus/QDBusMessage>
@@ -48,6 +49,8 @@ QMap<QString, QString> Attributes(Slot slot) {
 }
 QDBusMessage Call(const QString &path, const QString &interface, const QString &method,
 		QList<QVariant> arguments = {}) {
+	[[maybe_unused]] static const auto registeredAttributes =
+		qDBusRegisterMetaType<QMap<QString, QString>>();
 	[[maybe_unused]] static const auto registered = qDBusRegisterMetaType<LinuxSecret>();
 	auto message = QDBusMessage::createMethodCall(QString::fromLatin1(kService), path, interface, method);
 	message.setArguments(arguments);

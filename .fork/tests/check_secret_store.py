@@ -54,6 +54,12 @@ for source, name, operations in (
     for forbidden in ("QFile", "writePref", "readPref", "QSettings"):
         require(forbidden not in source, f"{name} has plaintext fallback: {forbidden}")
 require("Qt6::DBus" in cmake, "Linux Secret Service transport is not linked")
+dbus_call = linux[linux.index("QDBusMessage Call("):linux.index("QDBusMessage Service(")]
+for dbus_type in ("QMap<QString, QString>", "LinuxSecret"):
+    registration = "qDBusRegisterMetaType<" + dbus_type + ">()"
+    require(registration in dbus_call
+            and dbus_call.index(registration) < dbus_call.index(".call(message"),
+            f"Linux must register {dbus_type} before sending Secret Service arguments")
 require("Security" in cmake, "macOS Keychain framework is not linked")
 
 for path in (
