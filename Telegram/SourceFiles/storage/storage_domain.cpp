@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/storage_domain.h"
+#include "storage/localstorage.h"
 
 #include "core/version.h"
 #include "storage/details/storage_file_utilities.h"
@@ -14,6 +15,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_account.h"
 #include "base/random.h"
+#include "nx/profile/device_profile.h"
+
+#include <QtCore/QFile>
 
 namespace Storage {
 namespace {
@@ -34,12 +38,19 @@ using namespace details;
 
 Domain::Domain(not_null<Main::Domain*> owner, const QString &dataName)
 : _owner(owner)
-, _dataName(dataName) {
+, _dataName(dataName)
+, _deviceKey(std::make_unique<Nx::Profile::DeviceKey>(
+	BaseGlobalPath(), ComputeKeyName(dataName))) {
 }
 
 Domain::~Domain() = default;
 
 StartResult Domain::start(const QByteArray &passcode) {
+	_deviceProtectionFailed = false;
+	if (!Local::retryDeviceSettings() || !_deviceKey->open()) {
+		_deviceProtectionFailed = true;
+		return StartResult::DeviceKeyUnavailable;
+	}
 	const auto modern = startModern(passcode);
 	if (modern == StartModernResult::Success) {
 		if (_oldVersion < AppVersion) {
@@ -48,15 +59,19 @@ StartResult Domain::start(const QByteArray &passcode) {
 		return StartResult::Success;
 	} else if (modern == StartModernResult::IncorrectPasscode) {
 		return StartResult::IncorrectPasscode;
-	} else if (modern == StartModernResult::Failed) {
-		startFromScratch();
-		return StartResult::Success;
+	} else if (modern == StartModernResult::Failed
+		|| modern == StartModernResult::DeviceKeyUnavailable) {
+		_deviceProtectionFailed = true;
+		return StartResult::DeviceKeyUnavailable;
 	}
 	auto legacy = std::make_unique<Main::Account>(_owner, _dataName, 0);
 	const auto result = legacy->legacyStart(passcode);
 	if (result == StartResult::Success) {
 		_oldVersion = legacy->local().oldMapVersion();
-		startWithSingleAccount(passcode, std::move(legacy));
+		if (!startWithSingleAccount(passcode, std::move(legacy))) {
+			_deviceProtectionFailed = true;
+			return StartResult::DeviceKeyUnavailable;
+		}
 	}
 	return result;
 }
@@ -70,7 +85,7 @@ void Domain::startAdded(
 	account->start(std::move(config));
 }
 
-void Domain::startWithSingleAccount(
+bool Domain::startWithSingleAccount(
 		const QByteArray &passcode,
 		std::unique_ptr<Main::Account> account) {
 	Expects(account != nullptr);
@@ -78,15 +93,25 @@ void Domain::startWithSingleAccount(
 	if (auto localKey = account->local().peekLegacyLocalKey()) {
 		_localKey = std::move(localKey);
 		encryptLocalKey(passcode);
-		account->start(nullptr);
 	} else {
+		_localKey.reset();
+		_passcodeKeySalt.clear();
+		_passcodeKeyEncrypted.clear();
 		generateLocalKey();
-		account->start(account->prepareToStart(_localKey));
 	}
+	EncryptedDescriptor info;
+	info.stream << qint32(1) << qint32(0) << qint32(0);
+	if (!Nx::Profile::CommitRoot(*_deviceKey, BaseGlobalPath(),
+		ComputeKeyName(_dataName), _passcodeKeySalt, _passcodeKeyEncrypted,
+		PrepareEncrypted(info, _localKey))
+		|| !Nx::Profile::StripLegacyMap(account->local().profilePath())) {
+		return false;
+	}
+	account->start(account->prepareToStart(_localKey));
 	_owner->accountAddedInStorage(Main::Domain::AccountWithIndex{
 		.account = std::move(account)
 	});
-	writeAccounts();
+	return true;
 }
 
 void Domain::generateLocalKey() {
@@ -120,6 +145,14 @@ Domain::StartModernResult Domain::startModern(
 
 	FileReadDescriptor keyData;
 	if (!ReadFile(keyData, name, BaseGlobalPath())) {
+		if (_deviceKey->protectedProfile()) {
+			return StartModernResult::DeviceKeyUnavailable;
+		}
+		for (const auto suffix : { 's', '0', '1' }) {
+			if (QFile::exists(BaseGlobalPath() + name + QChar(suffix))) {
+				return StartModernResult::DeviceKeyUnavailable;
+			}
+		}
 		return StartModernResult::Empty;
 	}
 	LOG(("App Info: reading accounts info..."));
@@ -128,6 +161,15 @@ Domain::StartModernResult Domain::startModern(
 	keyData.stream >> salt >> keyEncrypted >> infoEncrypted;
 	if (!CheckStreamStatus(keyData.stream)) {
 		return StartModernResult::Failed;
+	}
+	const auto wrapped = Nx::Profile::DeviceKey::IsWrapped(keyEncrypted);
+	if (wrapped) {
+		const auto opened = _deviceKey->unwrap(keyEncrypted, salt);
+		if (!opened) return StartModernResult::DeviceKeyUnavailable;
+		keyEncrypted = *opened;
+	} else if (_deviceKey->protectedProfile()) {
+		// Reject a restored passcode-only key file after migration.
+		return StartModernResult::DeviceKeyUnavailable;
 	}
 
 	if (salt.size() != LocalEncryptSaltSize) {
@@ -164,6 +206,28 @@ Domain::StartModernResult Domain::startModern(
 	if (count <= 0 || count > Main::Domain::kPremiumMaxAccounts) {
 		LOG(("App Error: bad accounts count: %1").arg(count));
 		return StartModernResult::Failed;
+	}
+
+	// Complete migration before any account starts or writes to its cache.
+	const auto position = info.stream.device()->pos();
+	for (auto i = 0; i != count; ++i) {
+		auto index = qint32();
+		info.stream >> index;
+		if (index >= 0 && index < Main::Domain::kPremiumMaxAccounts) {
+			const auto account = std::make_unique<Main::Account>(
+				_owner, _dataName, index);
+			if (!Nx::Profile::StripLegacyMap(account->local().profilePath())) {
+				return StartModernResult::DeviceKeyUnavailable;
+			}
+		}
+	}
+	if (!CheckStreamStatus(info.stream) || !info.stream.device()->seek(position)) {
+		return StartModernResult::DeviceKeyUnavailable;
+	}
+	if ((!wrapped || !_deviceKey->protectedProfile())
+		&& !Nx::Profile::CommitRoot(*_deviceKey, BaseGlobalPath(), name,
+			salt, keyEncrypted, infoEncrypted)) {
+		return StartModernResult::DeviceKeyUnavailable;
 	}
 
 	_oldVersion = keyData.version;
@@ -212,17 +276,13 @@ Domain::StartModernResult Domain::startModern(
 	return StartModernResult::Success;
 }
 
-void Domain::writeAccounts() {
+bool Domain::writeAccounts() {
 	Expects(!_owner->accounts().empty());
 
 	const auto path = BaseGlobalPath();
 	if (!QDir().exists(path)) {
 		QDir().mkpath(path);
 	}
-
-	FileWriteDescriptor key(ComputeKeyName(_dataName), path);
-	key.writeData(_passcodeKeySalt);
-	key.writeData(_passcodeKeyEncrypted);
 
 	const auto &list = _owner->accounts();
 
@@ -234,13 +294,23 @@ void Domain::writeAccounts() {
 		keyData.stream << qint32(index);
 	}
 	keyData.stream << qint32(_owner->activeForStorage());
-	key.writeEncrypted(keyData, _localKey);
+	return Nx::Profile::CommitRoot(*_deviceKey, path,
+		ComputeKeyName(_dataName), _passcodeKeySalt, _passcodeKeyEncrypted,
+		PrepareEncrypted(keyData, _localKey));
 }
 
-void Domain::startFromScratch() {
-	startWithSingleAccount(
+bool Domain::startFromScratch() {
+	if (!_deviceKey->open()) return false;
+	_localKey.reset();
+	_passcodeKeySalt.clear();
+	_passcodeKeyEncrypted.clear();
+	return startWithSingleAccount(
 		QByteArray(),
 		std::make_unique<Main::Account>(_owner, _dataName, 0));
+}
+
+bool Domain::deviceProtectionFailed() const {
+	return _deviceProtectionFailed;
 }
 
 bool Domain::checkPasscode(const QByteArray &passcode) const {
@@ -251,14 +321,25 @@ bool Domain::checkPasscode(const QByteArray &passcode) const {
 	return checkKey->equals(_passcodeKey);
 }
 
-void Domain::setPasscode(const QByteArray &passcode) {
+bool Domain::setPasscode(const QByteArray &passcode) {
 	Expects(!_passcodeKeySalt.isEmpty());
 	Expects(_localKey != nullptr);
 
+	const auto oldSalt = _passcodeKeySalt;
+	const auto oldEncrypted = _passcodeKeyEncrypted;
+	const auto oldKey = _passcodeKey;
+	const auto oldHasPasscode = _hasLocalPasscode;
 	encryptLocalKey(passcode);
-	writeAccounts();
+	if (!writeAccounts()) {
+		_passcodeKeySalt = oldSalt;
+		_passcodeKeyEncrypted = oldEncrypted;
+		_passcodeKey = oldKey;
+		_hasLocalPasscode = oldHasPasscode;
+		return false;
+	}
 
 	_passcodeKeyChanged.fire({});
+	return true;
 }
 
 int Domain::oldVersion() const {

@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/system_unlock.h"
 #include "lang/lang_keys.h"
 #include "storage/storage_domain.h"
+#include "nx/profile/device_profile.h"
 #include "mainwindow.h"
 #include "core/application.h"
 #include "api/api_text_entities.h"
@@ -20,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/labels.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/toast/toast.h"
 #include "ui/ui_utility.h"
@@ -39,16 +41,25 @@ constexpr auto kSystemUnlockDelay = crl::time(1000);
 } // namespace
 
 PasscodeAttempt TryPasscode(const QString &passcode) {
-	if (passcode.isEmpty()) {
+	auto &domain = Core::App().domain();
+	const auto retryDeviceKey = !domain.started()
+		&& domain.local().deviceProtectionFailed();
+	if (passcode.isEmpty() && !retryDeviceKey) {
 		return PasscodeAttempt::Empty;
-	} else if (!passcodeCanTry()) {
+	} else if (!retryDeviceKey && !passcodeCanTry()) {
 		return PasscodeAttempt::Flood;
 	}
 	const auto utf8 = passcode.toUtf8();
-	auto &domain = Core::App().domain();
-	const auto correct = domain.started()
-		? domain.local().checkPasscode(utf8)
-		: (domain.start(utf8) == Storage::StartResult::Success);
+	auto correct = false;
+	if (domain.started()) {
+		correct = domain.local().checkPasscode(utf8);
+	} else {
+		const auto result = domain.start(utf8);
+		if (result == Storage::StartResult::DeviceKeyUnavailable) {
+			return PasscodeAttempt::DeviceKeyUnavailable;
+		}
+		correct = (result == Storage::StartResult::Success);
+	}
 	if (!correct) {
 		cSetPasscodeBadTries(cPasscodeBadTries() + 1);
 		cSetPasscodeLastTry(crl::now());
@@ -120,6 +131,9 @@ PasscodeLockWidget::PasscodeLockWidget(
 , _passcode(this, st::passcodeInput, tr::lng_passcode_ph())
 , _submit(this, tr::lng_passcode_submit(), st::passcodeSubmit)
 , _logout(this, tr::lng_passcode_logout(tr::now)) {
+	if (Core::App().domain().local().deviceProtectionFailed()) {
+		_submit->setText(rpl::single(u"Повторить"_q));
+	}
 	connect(_passcode, &Ui::MaskedInputField::changed, [=] { changed(); });
 	connect(_passcode, &Ui::MaskedInputField::submitted, [=] { submit(); });
 	_submit->setClickedCallback([=] { submit(); });
@@ -288,6 +302,9 @@ void PasscodeLockWidget::submit() {
 		return;
 	case PasscodeAttempt::Wrong:
 		error();
+		return;
+	case PasscodeAttempt::DeviceKeyUnavailable:
+		window()->show(Ui::MakeInformBox(Nx::Profile::DeviceKey::ErrorText()));
 		return;
 	case PasscodeAttempt::Correct:
 		break;

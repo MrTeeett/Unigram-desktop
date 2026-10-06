@@ -6,11 +6,12 @@
 #include <wincred.h>
 
 #include <limits>
+#include <string>
 
 namespace Nx::Secrets {
 namespace {
 
-[[nodiscard]] const wchar_t *TargetName(Slot slot) {
+[[nodiscard]] std::wstring TargetName(Slot slot, const QString &scope) {
 	switch (slot) {
 	case Slot::NagramTranslation: return L"NX/translation/nagram";
 	case Slot::Caiyun: return L"NX/translation/caiyun";
@@ -18,6 +19,7 @@ namespace {
 	case Slot::GoogleCloud: return L"NX/translation/google-cloud";
 	case Slot::Microsoft: return L"NX/translation/microsoft";
 	case Slot::YandexCloud: return L"NX/translation/yandex-cloud";
+	case Slot::DeviceProfile: return L"NX/profile/" + scope.toStdWString();
 	}
 	Unexpected("Unknown NX secret slot.");
 }
@@ -36,10 +38,12 @@ bool IsAvailable() noexcept {
 	return true;
 }
 
-ReadResult Read(Slot slot) {
+ReadResult Read(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return { .status = Status::InvalidValue };
+	const auto target = TargetName(slot, scope);
 	auto credential = PCREDENTIALW(nullptr);
 	if (!CredReadW(
-			TargetName(slot),
+			target.c_str(),
 			CRED_TYPE_GENERIC,
 			0,
 			&credential)) {
@@ -68,15 +72,17 @@ ReadResult Read(Slot slot) {
 	};
 }
 
-Status Write(Slot slot, Value value) {
+Status Write(Slot slot, Value value, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return Status::InvalidValue;
 	const auto &bytes = value.bytes();
 	if (bytes.isEmpty()
 		|| bytes.size() > int(CRED_MAX_CREDENTIAL_BLOB_SIZE)) {
 		return Status::InvalidValue;
 	}
 	auto credential = CREDENTIALW();
+	const auto target = TargetName(slot, scope);
 	credential.Type = CRED_TYPE_GENERIC;
-	credential.TargetName = const_cast<wchar_t*>(TargetName(slot));
+	credential.TargetName = const_cast<wchar_t*>(target.c_str());
 	credential.CredentialBlobSize = DWORD(bytes.size());
 	credential.CredentialBlob = reinterpret_cast<LPBYTE>(
 		const_cast<char*>(bytes.constData()));
@@ -89,8 +95,10 @@ Status Write(Slot slot, Value value) {
 		: Status::Failed;
 }
 
-Status Remove(Slot slot) {
-	if (CredDeleteW(TargetName(slot), CRED_TYPE_GENERIC, 0)) {
+Status Remove(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return Status::InvalidValue;
+	const auto target = TargetName(slot, scope);
+	if (CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0)) {
 		return Status::Success;
 	}
 	const auto error = GetLastError();
@@ -101,8 +109,8 @@ Status Remove(Slot slot) {
 		: Status::Failed;
 }
 
-Status Contains(Slot slot) {
-	return Read(slot).status;
+Status Contains(Slot slot, const QString &scope) {
+	return Read(slot, scope).status;
 }
 
 } // namespace Nx::Secrets

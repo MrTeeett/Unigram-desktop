@@ -37,6 +37,7 @@ enum class PasscodeAttempt : uchar {
 	Empty,
 	Flood,
 	Wrong,
+	DeviceKeyUnavailable,
 	Correct,
 };
 

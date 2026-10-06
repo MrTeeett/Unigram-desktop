@@ -1,0 +1,76 @@
+schema_version: 1
+id: device-profile
+title: Optional device-bound profile encryption and fail-closed migration
+platforms:
+  - desktop
+owners:
+  - desktop-security
+owned_paths:
+  - Telegram/SourceFiles/nx/settings/security_settings_section.cpp
+  - Telegram/SourceFiles/nx/settings/security_settings_section.h
+  - .fork/features/device-profile.yml
+  - .fork/docs/device-profile.md
+  - .fork/tests/check_device_profile.py
+  - Telegram/SourceFiles/nx/profile/device_profile.cpp
+  - Telegram/SourceFiles/nx/profile/device_profile.h
+  - .fork/tests/native/cache_security_tests.cpp
+  - .fork/tests/native/profile_security_tests.cpp
+  - .fork/tests/native/security_stubs/profile_prelude.h
+  - .fork/tests/native/security_stubs/storage/details/storage_file_utilities.h
+  - Telegram/lib_storage/storage/cache/storage_cache_authentication.h
+integration_paths:
+  - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/SourceFiles/boxes/passcode_box.cpp
+  - Telegram/SourceFiles/core/application.cpp
+  - Telegram/SourceFiles/main/main_domain.cpp
+  - Telegram/SourceFiles/storage/localstorage.cpp
+  - Telegram/SourceFiles/storage/localstorage.h
+  - Telegram/SourceFiles/storage/storage_account.h
+  - Telegram/SourceFiles/storage/storage_domain.cpp
+  - Telegram/SourceFiles/storage/storage_domain.h
+  - Telegram/SourceFiles/window/window_lock_widgets.cpp
+  - Telegram/SourceFiles/window/window_lock_widgets.h
+  - Telegram/SourceFiles/window/window_unlock_passcode_box.cpp
+  - Telegram/cmake/nx.cmake
+  - Telegram/SourceFiles/nx/secrets/secret_store.cpp
+  - Telegram/SourceFiles/nx/secrets/secret_store.h
+  - Telegram/SourceFiles/nx/secrets/secret_store_linux.cpp
+  - Telegram/SourceFiles/nx/secrets/secret_store_mac.mm
+  - Telegram/SourceFiles/nx/secrets/secret_store_win.cpp
+  - Telegram/lib_storage/storage/cache/storage_cache_database_object.cpp
+  - Telegram/lib_storage/storage/cache/storage_cache_database_object.h
+  - Telegram/lib_storage/storage/storage_encrypted_file.cpp
+  - Telegram/lib_storage/CMakeLists.txt
+hooks:
+  - nx-device-profile-telegram-sourcefiles-boxes-passcode-box-cpp
+  - nx-local-transcription-shutdown
+  - nx-device-profile-telegram-sourcefiles-main-main-domain-cpp
+  - nx-device-profile-telegram-sourcefiles-storage-localstorage-cpp
+  - nx-device-profile-telegram-sourcefiles-storage-localstorage-h
+  - nx-device-profile-telegram-sourcefiles-storage-storage-account-h
+  - nx-device-profile-telegram-sourcefiles-storage-storage-domain-cpp
+  - nx-device-profile-telegram-sourcefiles-storage-storage-domain-h
+  - nx-device-profile-telegram-sourcefiles-window-window-lock-widgets-cpp
+  - nx-device-profile-telegram-sourcefiles-window-window-lock-widgets-h
+  - nx-device-profile-telegram-sourcefiles-window-window-unlock-passcode-box-cpp
+  - nx-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-cpp
+  - nx-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-h
+  - nx-device-profile-telegram-lib-storage-storage-storage-encrypted-file-cpp
+  - nx-device-profile-telegram-lib-storage-cmakelists-txt
+external_endpoints: []
+dependencies:
+  - secret-store
+upstream_touch_budget:
+  max_files: 15
+  max_hunks: 95
+  max_added_lines: 405
+acceptance_tests:
+  - id: device-profile-source
+    kind: static
+    command: python3 -B .fork/tests/check_device_profile.py
+  - id: device-profile-crypto
+    kind: command
+    command: ctest --test-dir <native-debug-build> --output-on-failure --parallel 1
+  - id: device-profile-runtime
+    kind: manual
+    requirement: Follow .fork/docs/device-profile.md on disposable profiles for migration, missing keys, tampering, copied profile startup, storage failure and restart. Also exercise theme and wallpaper previews, imports and uploads, and local voice/video transcription on the target platform.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtCore/QByteArray>
+#include <QtCore/QString>
 
 namespace Nx::Secrets {
 
@@ -11,6 +12,7 @@ enum class Slot {
 	GoogleCloud,
 	Microsoft,
 	YandexCloud,
+	DeviceProfile,
 };
 
 enum class Status {
@@ -47,9 +49,10 @@ struct ReadResult {
 };
 
 [[nodiscard]] bool IsAvailable() noexcept;
-[[nodiscard]] ReadResult Read(Slot slot);
-[[nodiscard]] Status Write(Slot slot, Value value);
-[[nodiscard]] Status Remove(Slot slot);
-[[nodiscard]] Status Contains(Slot slot);
+[[nodiscard]] bool IsValidScope(Slot slot, const QString &scope);
+[[nodiscard]] ReadResult Read(Slot slot, const QString &scope = {});
+[[nodiscard]] Status Write(Slot slot, Value value, const QString &scope = {});
+[[nodiscard]] Status Remove(Slot slot, const QString &scope = {});
+[[nodiscard]] Status Contains(Slot slot, const QString &scope = {});
 
 } // namespace Nx::Secrets

@@ -116,7 +116,9 @@ int Domain::activeForStorage() const {
 
 void Domain::resetWithForgottenPasscode() {
 	if (_accounts.empty()) {
-		_local->startFromScratch();
+		if (!_local->startFromScratch()) {
+			return;
+		}
 		activateAfterStarting();
 	} else {
 		for (const auto &[index, account] : _accounts) {
@@ -404,7 +406,7 @@ bool Domain::removePasscodeIfEmpty() {
 	if (!_local->hasLocalPasscode()) {
 		return false;
 	}
-	_local->setPasscode(QByteArray());
+	if (!_local->setPasscode(QByteArray())) return false;
 	Core::App().settings().setSystemUnlockEnabled(false);
 	Core::App().saveSettingsDelayed();
 	return true;

@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+namespace Nx::Profile {
+class DeviceKey;
+} // namespace Nx::Profile
+
 namespace MTP {
 class Config;
 class AuthKey;
@@ -24,6 +28,7 @@ enum class StartResult : uchar {
 	Success,
 	IncorrectPasscode,
 	IncorrectPasscodeLegacy,
+	DeviceKeyUnavailable,
 };
 
 class Domain final {
@@ -35,11 +40,12 @@ public:
 	void startAdded(
 		not_null<Main::Account*> account,
 		std::unique_ptr<MTP::Config> config);
-	void writeAccounts();
-	void startFromScratch();
+	bool writeAccounts();
+	bool startFromScratch();
+	[[nodiscard]] bool deviceProtectionFailed() const;
 
 	[[nodiscard]] bool checkPasscode(const QByteArray &passcode) const;
-	void setPasscode(const QByteArray &passcode);
+	bool setPasscode(const QByteArray &passcode);
 
 	[[nodiscard]] int oldVersion() const;
 	void clearOldVersion();
@@ -53,17 +59,19 @@ private:
 		IncorrectPasscode,
 		Failed,
 		Empty,
+		DeviceKeyUnavailable,
 	};
 
 	[[nodiscard]] StartModernResult startModern(const QByteArray &passcode);
-	void startWithSingleAccount(
+	bool startWithSingleAccount(
 		const QByteArray &passcode,
 		std::unique_ptr<Main::Account> account);
 	void generateLocalKey();
 	void encryptLocalKey(const QByteArray &passcode);
-
 	const not_null<Main::Domain*> _owner;
 	const QString _dataName;
+	std::unique_ptr<Nx::Profile::DeviceKey> _deviceKey;
+	bool _deviceProtectionFailed = false;
 
 	MTP::AuthKeyPtr _localKey;
 	MTP::AuthKeyPtr _passcodeKey;

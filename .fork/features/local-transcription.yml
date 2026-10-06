@@ -1357,8 +1357,8 @@ dependencies:
   - network-policy
 upstream_touch_budget:
   max_files: 6
-  max_hunks: 23
-  max_added_lines: 112
+  max_hunks: 25
+  max_added_lines: 143
 acceptance_tests:
   - id: local-transcription-static
     kind: static

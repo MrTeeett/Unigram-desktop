@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/localstorage.h"
+#include "nx/profile/device_profile.h"
 
 #include "storage/serialize_common.h"
 #include "storage/storage_account.h"
@@ -86,6 +87,87 @@ bool _backgroundCanWrite = true;
 int32 _oldSettingsVersion = 0;
 bool _settingsRewriteNeeded = false;
 bool _settingsWriteAllowed = false;
+
+bool RemoveCompanionBackups(const QString &name) {
+	for (const auto suffix : { '0', '1' }) {
+		const auto path = _basePath + name + QChar(suffix);
+		if (QFile::exists(path) && !QFile::remove(path)) return false;
+	}
+	return true;
+}
+
+bool WriteCompanionBlob(const QString &name, const QByteArray &data) {
+	const auto wrapped = Nx::Profile::WrapSettingsCompanion(name, data);
+	if (!wrapped) return false;
+	{
+		FileWriteDescriptor file(name, _basePath, true);
+		file.writeData(*wrapped);
+	}
+	FileReadDescriptor check;
+	if (!ReadFile(check, name, _basePath)) return false;
+	auto stored = QByteArray();
+	check.stream >> stored;
+	if (check.stream.status() != QDataStream::Ok
+		|| !check.stream.atEnd() || stored != *wrapped) return false;
+	return RemoveCompanionBackups(name);
+}
+
+void WriteSettingsCompanion(FileKey key, EncryptedDescriptor &data) {
+	if (!WriteCompanionBlob(ToFilePart(key), PrepareEncrypted(data, SettingsKey))) {
+		Nx::Profile::FailSettings();
+		LOG(("NX Error: Could not protect settings companion."));
+	}
+}
+
+bool ReadSettingsCompanion(FileReadDescriptor &result, FileKey key) {
+	if (!key || !ReadFile(result, ToFilePart(key), _basePath)) return false;
+	auto blob = QByteArray();
+	result.stream >> blob;
+	const auto opened = Nx::Profile::OpenSettingsCompanion(ToFilePart(key), blob);
+	EncryptedDescriptor data;
+	if (result.stream.status() != QDataStream::Ok || !result.stream.atEnd()
+		|| !opened || !DecryptLocal(data, *opened, SettingsKey)) return false;
+	result.stream.setDevice(nullptr);
+	result.buffer.close();
+	result.buffer.setBuffer(nullptr);
+	result.data = data.data;
+	result.buffer.setBuffer(&result.data);
+	result.buffer.open(QIODevice::ReadOnly);
+	result.buffer.seek(data.buffer.pos());
+	result.stream.setDevice(&result.buffer);
+	result.stream.setVersion(QDataStream::Qt_5_1);
+	return true;
+}
+
+bool MigrateSettingsCompanions() {
+	const auto pattern = QRegularExpression(u"^[0-9A-F]{16}[s01]$"_q);
+	auto names = QSet<QString>();
+	for (const auto &file : QDir(_basePath).entryInfoList(QDir::Files | QDir::NoSymLinks)) {
+		if (pattern.match(file.fileName()).hasMatch()) names.insert(file.fileName().left(16));
+	}
+	for (const auto &name : names) {
+		FileReadDescriptor file;
+		if (!ReadFile(file, name, _basePath)) return false;
+		auto blob = QByteArray();
+		file.stream >> blob;
+		if (file.stream.status() != QDataStream::Ok) return false;
+		if (Nx::Profile::DeviceKey::IsWrapped(blob)) {
+			if (!file.stream.atEnd()
+				|| !Nx::Profile::OpenSettingsCompanion(name, blob)
+				|| !RemoveCompanionBackups(name)) return false;
+		} else {
+			EncryptedDescriptor legacy;
+			if (!DecryptLocal(legacy, blob, SettingsKey)) {
+				if (!file.stream.atEnd()) return false;
+				continue;
+			}
+			if (Nx::Profile::SettingsCompanionsProtected()
+				|| !WriteCompanionBlob(name, blob)) return false;
+		}
+	}
+	Nx::Profile::CompleteCompanionMigration();
+	return true;
+}
 
 enum class WriteMapWhen {
 	Now,
@@ -350,6 +432,7 @@ void finish() {
 void InitialLoadTheme();
 bool ApplyDefaultNightMode();
 void readLangPack();
+void LoadDeviceSettings();
 
 void start() {
 	Expects(_basePath.isEmpty());
@@ -358,6 +441,33 @@ void start() {
 
 	_basePath = cWorkingDir() + u"tdata/"_q;
 	if (!QDir().exists(_basePath)) QDir().mkpath(_basePath);
+	LoadDeviceSettings();
+}
+
+bool retryDeviceSettings() {
+	if (!Nx::Profile::SettingsAvailable()) LoadDeviceSettings();
+	return Nx::Profile::SettingsAvailable();
+}
+
+void LoadDeviceSettings() {
+	if (!Nx::Profile::PrepareEncryptionMode(_basePath)
+		|| Nx::Profile::EncryptionChoiceRequired()) {
+		Nx::Profile::FailSettings();
+		return;
+	}
+	for (const auto &directory : QDir(_basePath).entryInfoList(
+		{ u"temp_*"_q }, QDir::Dirs | QDir::NoSymLinks)) {
+		for (const auto &file : QDir(directory.absoluteFilePath()).entryInfoList(
+			{ u"nx-transcription-*"_q }, QDir::Files | QDir::NoSymLinks)) {
+			if (!QFile::remove(file.absoluteFilePath())) {
+				Nx::Profile::FailSettings();
+				return;
+			}
+		}
+	}
+
+
+	if (!Nx::Profile::StartSettings(_basePath)) return;
 
 	ReadSettingsContext context;
 	FileReadDescriptor settingsData;
@@ -365,11 +475,18 @@ void start() {
 	//const auto name = cTestMode() ? u"settings_test"_q : u"settings"_q;
 	const auto name = u"settings"_q;
 	if (!ReadFile(settingsData, name, _basePath)) {
+		if (QFile::exists(_basePath + name + 's')
+			|| QFile::exists(_basePath + name + '0')
+			|| QFile::exists(_basePath + name + '1')) {
+			Nx::Profile::FailSettings();
+			return;
+		}
 		_readOldSettings(true, context);
 		_readOldUserSettings(false, context); // needed further in _readUserSettings
 		_readOldMtpData(false, context); // needed further in _readMtpData
 		applyReadContext(std::move(context));
 
+		Nx::Profile::CompleteCompanionMigration();
 		_settingsRewriteNeeded = true;
 		ApplyDefaultNightMode();
 		return;
@@ -379,14 +496,23 @@ void start() {
 	QByteArray salt, settingsEncrypted;
 	settingsData.stream >> salt >> settingsEncrypted;
 	if (!CheckStreamStatus(settingsData.stream)) {
-		return writeSettings();
+		Nx::Profile::FailSettings();
+		return;
 	}
+	const auto opened = Nx::Profile::OpenSettings(_basePath, salt, settingsEncrypted);
+	if (!opened) return;
+	settingsEncrypted = *opened;
 
 	if (salt.size() != LocalEncryptSaltSize) {
 		LOG(("App Error: bad salt in settings file, size: %1").arg(salt.size()));
 		return writeSettings();
 	}
 	SettingsKey = CreateLegacyLocalKey(QByteArray(), salt);
+	if (!MigrateSettingsCompanions()) {
+		Nx::Profile::FailSettings();
+		return;
+	}
+	_settingsRewriteNeeded = true;
 
 	EncryptedDescriptor settings;
 	if (!DecryptLocal(settings, settingsEncrypted, SettingsKey)) {
@@ -442,20 +568,18 @@ void writeSettings() {
 
 	if (!QDir().exists(_basePath)) QDir().mkpath(_basePath);
 
-	// We dropped old test authorizations when migrated to multi auth.
-	//const auto name = cTestMode() ? u"settings_test"_q : u"settings"_q;
-	const auto name = u"settings"_q;
-	FileWriteDescriptor settings(name, _basePath);
 	if (_settingsSalt.isEmpty() || !SettingsKey) {
 		_settingsSalt.resize(LocalEncryptSaltSize);
 		base::RandomFill(_settingsSalt.data(), _settingsSalt.size());
 		SettingsKey = CreateLegacyLocalKey(QByteArray(), _settingsSalt);
 	}
-	settings.writeData(_settingsSalt);
 
 	if (!_settingsWriteAllowed) {
 		EncryptedDescriptor data(0);
-		settings.writeEncrypted(data, SettingsKey);
+		if (!Nx::Profile::WriteSettings(
+			_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey))) {
+			LOG(("NX Error: Could not save protected settings."));
+		}
 		return;
 	}
 	const auto configSerialized = LookupFallbackConfig().serialize();
@@ -511,7 +635,10 @@ void writeSettings() {
 		data.stream << quint32(dbiLanguagesKey) << quint64(_languagesKey);
 	}
 
-	settings.writeEncrypted(data, SettingsKey);
+	if (!Nx::Profile::WriteSettings(
+		_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey))) {
+		LOG(("NX Error: Could not save protected settings."));
+	}
 }
 
 void rewriteSettingsIfNeeded() {
@@ -639,8 +766,7 @@ void writeBackground(const Data::WallPaper &paper, const QImage &image) {
 		<< serialized
 		<< imageData;
 
-	FileWriteDescriptor file(backgroundKey, _basePath);
-	file.writeEncrypted(data, SettingsKey);
+	WriteSettingsCompanion(backgroundKey, data);
 }
 
 bool readBackground() {
@@ -648,7 +774,7 @@ bool readBackground() {
 	auto &backgroundKey = Window::Theme::IsNightMode()
 		? _backgroundKeyNight
 		: _backgroundKeyDay;
-	if (!ReadEncryptedFile(bg, backgroundKey, _basePath, SettingsKey)) {
+	if (!ReadSettingsCompanion(bg, backgroundKey)) {
 		if (backgroundKey) {
 			ClearKey(backgroundKey, _basePath);
 			backgroundKey = 0;
@@ -780,8 +906,7 @@ void moveLegacyBackground(
 		}
 		EncryptedDescriptor data;
 		data.data = read.data;
-		FileWriteDescriptor write(to, _basePath);
-		write.writeEncrypted(data, SettingsKey);
+		WriteSettingsCompanion(to, data);
 	};
 	move(legacyBackgroundKeyDay, _backgroundKeyDay);
 	move(legacyBackgroundKeyNight, _backgroundKeyNight);
@@ -878,7 +1003,7 @@ Window::Theme::Saved readThemeUsingKey(FileKey key) {
 	using namespace Window::Theme;
 
 	FileReadDescriptor theme;
-	if (!ReadEncryptedFile(theme, key, _basePath, SettingsKey)) {
+	if (!ReadSettingsCompanion(theme, key)) {
 		DEBUG_LOG(("Theme: Could not read file for key: %1").arg(key));
 		return {};
 	}
@@ -1128,8 +1253,7 @@ void writeTheme(const Window::Theme::Saved &saved) {
 		<< field2
 		<< chatTheme;
 
-	FileWriteDescriptor file(themeKey, _basePath);
-	file.writeEncrypted(data, SettingsKey);
+	WriteSettingsCompanion(themeKey, data);
 }
 
 void clearTheme() {
@@ -1200,7 +1324,7 @@ Window::Theme::Saved readThemeAfterSwitch() {
 
 void readLangPack() {
 	FileReadDescriptor langpack;
-	if (!_langPackKey || !ReadEncryptedFile(langpack, _langPackKey, _basePath, SettingsKey)) {
+	if (!_langPackKey || !ReadSettingsCompanion(langpack, _langPackKey)) {
 		return;
 	}
 	auto data = QByteArray();
@@ -1220,8 +1344,7 @@ void writeLangPack() {
 	EncryptedDescriptor data(Serialize::bytearraySize(langpack));
 	data.stream << langpack;
 
-	FileWriteDescriptor file(_langPackKey, _basePath);
-	file.writeEncrypted(data, SettingsKey);
+	WriteSettingsCompanion(_langPackKey, data);
 }
 
 void saveRecentLanguages(const std::vector<Lang::Language> &list) {
@@ -1258,8 +1381,7 @@ void saveRecentLanguages(const std::vector<Lang::Language> &list) {
 			<< language.nativeName;
 	}
 
-	FileWriteDescriptor file(_languagesKey, _basePath);
-	file.writeEncrypted(data, SettingsKey);
+	WriteSettingsCompanion(_languagesKey, data);
 }
 
 void pushRecentLanguage(const Lang::Language &language) {
@@ -1290,7 +1412,7 @@ void removeRecentLanguage(const QString &id) {
 
 std::vector<Lang::Language> readRecentLanguages() {
 	FileReadDescriptor languages;
-	if (!_languagesKey || !ReadEncryptedFile(languages, _languagesKey, _basePath, SettingsKey)) {
+	if (!_languagesKey || !ReadSettingsCompanion(languages, _languagesKey)) {
 		return {};
 	}
 	qint32 count = 0;
@@ -1325,7 +1447,7 @@ Window::Theme::Object ReadThemeContent() {
 	}
 
 	FileReadDescriptor theme;
-	if (!ReadEncryptedFile(theme, themeKey, _basePath, SettingsKey)) {
+	if (!ReadSettingsCompanion(theme, themeKey)) {
 		return Object();
 	}
 

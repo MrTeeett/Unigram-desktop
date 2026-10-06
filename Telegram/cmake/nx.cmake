@@ -1,5 +1,9 @@
 nice_target_sources(Telegram ${src_loc}
 PRIVATE
+    nx/profile/device_profile.cpp
+    nx/profile/device_profile.h
+    nx/settings/security_settings_section.cpp
+    nx/settings/security_settings_section.h
     nx/transcription/local_transcriber.cpp
     nx/transcription/local_transcriber.h
     nx/transcription/model_manager.cpp

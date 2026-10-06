@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
+#include "nx/profile/device_profile.h"
 #include "nx/transcription/local_transcriber.h"
 
 #include "data/data_abstract_structure.h"
@@ -536,6 +537,32 @@ void Application::showOpenGLCrashNotification() {
 }
 
 void Application::startDomain() {
+	if (Nx::Profile::EncryptionChoiceRequired()) {
+		lockByPasscode();
+		const auto choose = [=](bool enabled) {
+			if (Nx::Profile::ChooseEncryption(cWorkingDir() + u"tdata/"_q, enabled)) {
+				Restart();
+			} else {
+				_lastActivePrimaryWindow->show(Ui::MakeInformBox(
+					u"Не удалось сохранить выбор шифрования. Повторите попытку."_q));
+			}
+		};
+		auto box = Ui::MakeConfirmBox({
+			.text = u"Включить шифрование данных на этом устройстве? "
+				"Оно защитит профиль, настройки, темы и фон системным ключом. "
+				"Выбор можно изменить в Настройки NX → Безопасность."_q,
+			.confirmed = [=] { choose(true); },
+			.cancelled = [=] { choose(false); },
+			.confirmText = u"Включить"_q,
+			.cancelText = u"Без шифрования"_q,
+			.title = u"Шифрование данных"_q,
+			.strictCancel = true,
+		});
+		box->setCloseByEscape(false);
+		box->setCloseByOutsideClick(false);
+		_lastActivePrimaryWindow->show(std::move(box));
+		return;
+	}
 	const auto state = _domain->start(QByteArray());
 	if (state != Storage::StartResult::IncorrectPasscodeLegacy) {
 		// In case of non-legacy passcoded app all global settings are ready.
@@ -544,6 +571,10 @@ void Application::startDomain() {
 	if (state != Storage::StartResult::Success) {
 		lockByPasscode();
 		DEBUG_LOG(("Application Info: passcode needed..."));
+		if (state == Storage::StartResult::DeviceKeyUnavailable) {
+			_lastActivePrimaryWindow->show(Ui::MakeInformBox(
+				Nx::Profile::DeviceKey::ErrorText()));
+		}
 	}
 }
 

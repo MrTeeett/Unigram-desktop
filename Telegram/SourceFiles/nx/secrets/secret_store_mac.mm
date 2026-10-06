@@ -12,16 +12,20 @@ NSString *Name(Slot slot) {
 	case Slot::GoogleCloud: return @"google-cloud";
 	case Slot::Microsoft: return @"microsoft";
 	case Slot::YandexCloud: return @"yandex-cloud";
+	case Slot::DeviceProfile: return @"device-profile";
 	}
 	Unexpected("Unknown NX secret slot.");
 }
-NSMutableDictionary *Query(Slot slot) {
-	return [NSMutableDictionary dictionaryWithDictionary:@{
+NSMutableDictionary *Query(Slot slot, const QString &scope) {
+	auto result = [NSMutableDictionary dictionaryWithDictionary:@{
 		(id)kSecClass: (id)kSecClassGenericPassword,
-		(id)kSecAttrService: @"NX translation",
-		(id)kSecAttrAccount: Name(slot),
+		(id)kSecAttrService: slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation",
+		(id)kSecAttrAccount: slot == Slot::DeviceProfile
+			? [NSString stringWithUTF8String:scope.toUtf8().constData()] : Name(slot),
 		(id)kSecUseAuthenticationUI: (id)kSecUseAuthenticationUIFail,
 	}];
+	if (slot == Slot::DeviceProfile) result[(id)kSecAttrSynchronizable] = @NO;
+	return result;
 }
 Status Convert(OSStatus status) {
 	if (status == errSecSuccess) return Status::Success;
@@ -31,9 +35,10 @@ Status Convert(OSStatus status) {
 }
 } // namespace
 bool IsAvailable() noexcept { return true; }
-ReadResult Read(Slot slot) {
+ReadResult Read(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return { .status = Status::InvalidValue };
 	@autoreleasepool {
-		auto query = Query(slot);
+		auto query = Query(slot, scope);
 		query[(id)kSecReturnData] = @YES;
 		query[(id)kSecMatchLimit] = (id)kSecMatchLimitOne;
 		auto result = CFTypeRef(nullptr);
@@ -50,24 +55,27 @@ ReadResult Read(Slot slot) {
 			: ReadResult{ .status = Status::Success, .value = Value(std::move(bytes)) };
 	}
 }
-Status Write(Slot slot, Value value) {
+Status Write(Slot slot, Value value, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return Status::InvalidValue;
 	if (value.empty() || value.bytes().size() > 64 * 1024) return Status::InvalidValue;
 	@autoreleasepool {
-		auto query = Query(slot);
+		auto query = Query(slot, scope);
 		auto data = [NSData dataWithBytes:value.bytes().constData() length:value.bytes().size()];
 		auto status = SecItemUpdate((CFDictionaryRef)query, (CFDictionaryRef)@{ (id)kSecValueData: data });
 		if (status == errSecItemNotFound) {
 			query[(id)kSecValueData] = data;
-			query[(id)kSecAttrLabel] = @"NX translation";
+			query[(id)kSecAttrLabel] = slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation";
 			status = SecItemAdd((CFDictionaryRef)query, nullptr);
 		}
 		return Convert(status);
 	}
 }
-Status Remove(Slot slot) {
-	@autoreleasepool { return Convert(SecItemDelete((CFDictionaryRef)Query(slot))); }
+Status Remove(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return Status::InvalidValue;
+	@autoreleasepool { return Convert(SecItemDelete((CFDictionaryRef)Query(slot, scope))); }
 }
-Status Contains(Slot slot) {
-	@autoreleasepool { return Convert(SecItemCopyMatching((CFDictionaryRef)Query(slot), nullptr)); }
+Status Contains(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return Status::InvalidValue;
+	@autoreleasepool { return Convert(SecItemCopyMatching((CFDictionaryRef)Query(slot, scope), nullptr)); }
 }
 } // namespace Nx::Secrets

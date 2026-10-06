@@ -1393,14 +1393,17 @@ hooks:
   - id: nx-local-transcription-shutdown
     path: Telegram/SourceFiles/core/application.cpp
     features:
+      - device-profile
       - local-transcription
     owner: desktop-transcription
-    purpose: Cancel all local transcription operations before application teardown begins.
+    purpose: Cancel all local transcription operations before application teardown begins. Protect profile startup and storage with the OS device key.
     anchor: Nx::Transcription::Shutdown()
     budget:
-      max_hunks: 2
-      max_added_lines: 4
+      max_hunks: 4
+      max_added_lines: 35
     acceptance:
+      - device-profile-source
+      - device-profile-runtime
       - local-transcription-static
       - local-transcription-runtime
   - id: nx-local-transcription-api-transcribes-h
@@ -1442,3 +1445,189 @@ hooks:
     acceptance:
       - local-transcription-static
       - local-transcription-runtime
+  - id: nx-device-profile-telegram-sourcefiles-boxes-passcode-box-cpp
+    path: Telegram/SourceFiles/boxes/passcode_box.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: if (!_session->domain().local().setPasscode
+    budget:
+      max_hunks: 1
+      max_added_lines: 6
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-main-main-domain-cpp
+    path: Telegram/SourceFiles/main/main_domain.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: if (!_local->startFromScratch())
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-storage-localstorage-cpp
+    path: Telegram/SourceFiles/storage/localstorage.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Nx::Profile::StartSettings
+    budget:
+      max_hunks: 23
+      max_added_lines: 145
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-storage-localstorage-h
+    path: Telegram/SourceFiles/storage/localstorage.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: bool retryDeviceSettings();
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-storage-storage-account-h
+    path: Telegram/SourceFiles/storage/storage_account.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: profilePath()
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-storage-storage-domain-cpp
+    path: Telegram/SourceFiles/storage/storage_domain.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Nx::Profile::CommitRoot
+    budget:
+      max_hunks: 24
+      max_added_lines: 100
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-storage-storage-domain-h
+    path: Telegram/SourceFiles/storage/storage_domain.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: DeviceKeyUnavailable
+    budget:
+      max_hunks: 8
+      max_added_lines: 13
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-window-window-lock-widgets-cpp
+    path: Telegram/SourceFiles/window/window_lock_widgets.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Nx::Profile::DeviceKey::ErrorText()
+    budget:
+      max_hunks: 7
+      max_added_lines: 23
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-window-window-lock-widgets-h
+    path: Telegram/SourceFiles/window/window_lock_widgets.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: DeviceKeyUnavailable
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-sourcefiles-window-window-unlock-passcode-box-cpp
+    path: Telegram/SourceFiles/window/window_unlock_passcode_box.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Nx::Profile::DeviceKey::ErrorText()
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-cpp
+    path: Telegram/lib_storage/storage/cache/storage_cache_database_object.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: readValueData
+    budget:
+      max_hunks: 16
+      max_added_lines: 85
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-h
+    path: Telegram/lib_storage/storage/cache/storage_cache_database_object.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: readBinlog
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-lib-storage-storage-storage-encrypted-file-cpp
+    path: Telegram/lib_storage/storage/storage_encrypted_file.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: dataSize % kBlockSize
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: nx-device-profile-telegram-lib-storage-cmakelists-txt
+    path: Telegram/lib_storage/CMakeLists.txt
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: storage_cache_authentication.h
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime

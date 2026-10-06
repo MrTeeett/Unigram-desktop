@@ -714,7 +714,12 @@ void PasscodeBox::save(bool force) {
 		closeReplacedBy();
 		const auto weak = base::make_weak(this);
 		cSetPasscodeBadTries(0);
-		_session->domain().local().setPasscode(pwd.toUtf8());
+		if (!_session->domain().local().setPasscode(pwd.toUtf8())) {
+			getDelegate()->show(Ui::MakeInformBox(
+				u"Не удалось сохранить защиту профиля NX. "
+				"Проверьте доступность диска и системного хранилища ключей."_q));
+			return;
+		}
 		Core::App().localPasscodeChanged();
 		if (weak) {
 			closeBox();

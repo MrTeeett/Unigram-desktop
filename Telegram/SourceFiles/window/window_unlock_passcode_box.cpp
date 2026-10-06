@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_unlock_passcode_box.h"
 
 #include "core/application.h"
+#include "nx/profile/device_profile.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
@@ -63,6 +64,9 @@ void Submit(
 		field->selectAll();
 		field->showError();
 		fail(tr::lng_passcode_wrong(tr::now));
+		return;
+	case PasscodeAttempt::DeviceKeyUnavailable:
+		fail(Nx::Profile::DeviceKey::ErrorText());
 		return;
 	case PasscodeAttempt::Correct:
 		break;

@@ -41,10 +41,14 @@ QString Name(Slot slot) {
 	case Slot::GoogleCloud: return u"google-cloud"_q;
 	case Slot::Microsoft: return u"microsoft"_q;
 	case Slot::YandexCloud: return u"yandex-cloud"_q;
+	case Slot::DeviceProfile: return u"device-profile"_q;
 	}
 	Unexpected("Unknown NX secret slot.");
 }
-QMap<QString, QString> Attributes(Slot slot) {
+QMap<QString, QString> Attributes(Slot slot, const QString &scope) {
+	if (slot == Slot::DeviceProfile) {
+		return { { u"application"_q, u"NX"_q }, { u"profile-key-id"_q, scope } };
+	}
 	return { { u"application"_q, u"NX"_q }, { u"translation-provider"_q, Name(slot) } };
 }
 QDBusMessage Call(const QString &path, const QString &interface, const QString &method,
@@ -76,8 +80,9 @@ public:
 	QDBusObjectPath path;
 };
 struct Match { Status status; QDBusObjectPath item; };
-Match Find(Slot slot) {
-	const auto reply = Service(u"SearchItems"_q, { QVariant::fromValue(Attributes(slot)) });
+Match Find(Slot slot, const QString &scope) {
+	if (!IsValidScope(slot, scope)) return { Status::InvalidValue, {} };
+	const auto reply = Service(u"SearchItems"_q, { QVariant::fromValue(Attributes(slot, scope)) });
 	if (!Success(reply, 2)) return { Status::Unavailable, {} };
 	const auto unlocked = qdbus_cast<QList<QDBusObjectPath>>(reply.arguments()[0]);
 	if (!unlocked.empty()) return { Status::Success, unlocked.front() };
@@ -86,8 +91,8 @@ Match Find(Slot slot) {
 }
 } // namespace
 bool IsAvailable() noexcept { return QDBusConnection::sessionBus().isConnected(); }
-ReadResult Read(Slot slot) {
-	const auto match = Find(slot);
+ReadResult Read(Slot slot, const QString &scope) {
+	const auto match = Find(slot, scope);
 	if (match.status != Status::Success) return { .status = match.status };
 	const auto session = Session();
 	if (!session.valid()) return { .status = Status::Unavailable };
@@ -98,9 +103,9 @@ ReadResult Read(Slot slot) {
 	if (secret.session != session.path || !secret.parameters.isEmpty() || secret.value.isEmpty()) return { .status = Status::InvalidValue };
 	return { .status = Status::Success, .value = Value(std::move(secret.value)) };
 }
-Status Write(Slot slot, Value value) {
+Status Write(Slot slot, Value value, const QString &scope) {
 	if (value.empty() || value.bytes().size() > 64 * 1024) return Status::InvalidValue;
-	const auto match = Find(slot);
+	const auto match = Find(slot, scope);
 	if (match.status != Status::Success && match.status != Status::Missing) return match.status;
 	const auto session = Session();
 	if (!session.valid()) return Status::Unavailable;
@@ -114,8 +119,8 @@ Status Write(Slot slot, Value value) {
 	const auto collection = qvariant_cast<QDBusObjectPath>(alias.arguments()[0]);
 	if (collection.path().isEmpty() || collection.path() == u"/"_q) return Status::Unavailable;
 	const auto properties = QVariantMap{
-		{ u"org.freedesktop.Secret.Item.Label"_q, u"NX translation"_q },
-		{ u"org.freedesktop.Secret.Item.Attributes"_q, QVariant::fromValue(Attributes(slot)) },
+		{ u"org.freedesktop.Secret.Item.Label"_q, slot == Slot::DeviceProfile ? u"NX device profile"_q : u"NX translation"_q },
+		{ u"org.freedesktop.Secret.Item.Attributes"_q, QVariant::fromValue(Attributes(slot, scope)) },
 	};
 	const auto reply = Call(collection.path(), u"org.freedesktop.Secret.Collection"_q, u"CreateItem"_q,
 		{ properties, secret, true });
@@ -123,12 +128,12 @@ Status Write(Slot slot, Value value) {
 	return qvariant_cast<QDBusObjectPath>(reply.arguments()[1]).path() == u"/"_q
 		? Status::Success : Status::Unavailable;
 }
-Status Remove(Slot slot) {
-	const auto match = Find(slot);
+Status Remove(Slot slot, const QString &scope) {
+	const auto match = Find(slot, scope);
 	if (match.status != Status::Success) return match.status;
 	const auto reply = Call(match.item.path(), u"org.freedesktop.Secret.Item"_q, u"Delete"_q);
 	return Success(reply, 1) && qvariant_cast<QDBusObjectPath>(reply.arguments()[0]).path() == u"/"_q
 		? Status::Success : Status::Failed;
 }
-Status Contains(Slot slot) { return Find(slot).status; }
+Status Contains(Slot slot, const QString &scope) { return Find(slot, scope).status; }
 } // namespace Nx::Secrets

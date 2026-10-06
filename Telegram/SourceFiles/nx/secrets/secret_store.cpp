@@ -3,6 +3,17 @@
 #include <utility>
 
 namespace Nx::Secrets {
+
+bool IsValidScope(Slot slot, const QString &scope) {
+	if (slot != Slot::DeviceProfile) return scope.isEmpty();
+	if (scope.size() != 32) return false;
+	for (const auto ch : scope) {
+		const auto value = ch.unicode();
+		if ((value < '0' || value > '9') && (value < 'a' || value > 'f')) return false;
+	}
+	return true;
+}
+
 namespace {
 
 void SecureClear(QByteArray &bytes) noexcept {
