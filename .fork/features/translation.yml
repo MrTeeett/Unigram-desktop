@@ -49,6 +49,7 @@ owned_paths:
   - Telegram/SourceFiles/nx/translation/translation_settings.h
 integration_paths:
   - Telegram/SourceFiles/boxes/translate_box.cpp
+  - Telegram/SourceFiles/history/history_inner_widget.cpp
   - Telegram/SourceFiles/history/history_item.cpp
   - Telegram/SourceFiles/history/history_item.h
   - Telegram/SourceFiles/history/history_item_components.h
@@ -75,6 +76,7 @@ integration_paths:
   - Telegram/SourceFiles/window/window_peer_menu.cpp
   - Telegram/cmake/nx.cmake
 hooks:
+  - nx-chats-main-history-forward
   - nx-translation-provider-factory
   - nx-translation-provider-header
   - nx-translation-automatic-tracker
@@ -126,7 +128,7 @@ acceptance_tests:
     requirement: Use the donor provider order, settings sections, defaults, conditional fields and localized labels. Exercise manual, automatic, selected input, multi-message, poll, rich-message and Instant View translation.
   - id: translation-donor-lifetime
     kind: unit
-    requirement: Provider changes invalidate cached output; canceled, edited or detached requests cannot overwrite later content or deliver into another account or dialog.
+    requirement: Provider changes invalidate cached output; canceled, edited or detached requests cannot overwrite later content or deliver into another account or dialog. Switching or closing a history with a pending translation must not repaint its destroyed view.
   - id: translation-donor-protocols
     kind: unit
     requirement: Verify the pinned donor request and response formats, formatting preservation, fallback behavior and AI optional-parameter compatibility using offline fixtures.
@@ -134,6 +136,6 @@ acceptance_tests:
     kind: build
     requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0 with one worker/job.
 upstream_touch_budget:
-  max_files: 23
-  max_hunks: 164
-  max_added_lines: 844
+  max_files: 24
+  max_hunks: 171
+  max_added_lines: 869

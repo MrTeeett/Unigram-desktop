@@ -4879,6 +4879,7 @@ void HistoryInner::setupThanosEffect() {
 }
 
 HistoryInner::~HistoryInner() {
+	lifetime().destroy();
 	if (_overlayHost) {
 		_overlayHost->hide();
 	}

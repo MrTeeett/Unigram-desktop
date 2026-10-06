@@ -5,15 +5,17 @@ hooks:
     path: Telegram/SourceFiles/history/history_inner_widget.cpp
     features:
       - chat-settings
+      - translation
     owner: desktop-settings
-    purpose: Connect no-author forwarding to the main chat context menus for messages and selections through the NX module.
+    purpose: Connect no-author forwarding to main chat menus and disconnect history observers before translator teardown.
     anchor: Nx::Chats::AddNoAuthorForwardAction
     budget:
-      max_hunks: 5
-      max_added_lines: 5
+      max_hunks: 6
+      max_added_lines: 6
     acceptance:
       - chat-settings-build
       - chat-settings-runtime
+      - translation-donor-lifetime
   - id: nx-build-artifacts-ignore
     path: .gitignore
     features:
