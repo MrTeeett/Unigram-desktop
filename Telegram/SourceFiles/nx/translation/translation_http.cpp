@@ -1,4 +1,5 @@
 #include "nx/translation/translation_http.h"
+#include "nx/translation/donor_protocol.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include <QtNetwork/QNetworkReply>
@@ -17,6 +18,10 @@ TranslationHttp::~TranslationHttp() {
 }
 
 bool TranslationHttp::route(const QUrl &url) {
+	if (url.scheme() == u"http"_q && IsSecureEndpoint(url)) {
+		_network.setProxy(QNetworkProxy::NoProxy);
+		return true;
+	}
 	const auto &settings = Core::App().settings().proxy();
 	auto proxy = QNetworkProxy(QNetworkProxy::NoProxy);
 	if (settings.isSystem()) {
@@ -38,7 +43,7 @@ bool TranslationHttp::route(const QUrl &url) {
 }
 
 QNetworkReply *TranslationHttp::send(WireRequest request, Fn<void(QByteArray, int, QUrl)> done) {
-	if (!request.url.isValid() || (request.url.scheme() != u"https"_q && request.url.scheme() != u"http"_q)
+	if (!IsSecureEndpoint(request.url)
 			|| !route(request.url)) {
 		done({}, 0, request.url);
 		return nullptr;

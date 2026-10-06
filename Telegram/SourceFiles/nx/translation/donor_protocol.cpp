@@ -8,6 +8,7 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QUrlQuery>
 #include <QtCore/QUuid>
+#include <QtNetwork/QHostAddress>
 #include <set>
 #include <vector>
 
@@ -54,6 +55,17 @@ QString GoogleToken(const QString &text) {
 	return QString::number(token) + '.' + QString::number(hash ^ token);
 }
 } // namespace
+
+bool IsSecureEndpoint(const QUrl &url) {
+	if (!url.isValid() || url.host().isEmpty()) {
+		return false;
+	}
+	if (url.scheme() == u"https"_q) {
+		return true;
+	}
+	const auto address = QHostAddress(url.host());
+	return url.scheme() == u"http"_q && address.isLoopback();
+}
 
 QStringList ParseDonorModels(const QByteArray &body) {
 	const auto document = QJsonDocument::fromJson(body);

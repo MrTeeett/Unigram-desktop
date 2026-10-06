@@ -26,6 +26,12 @@ void Check(bool condition, const char *name) {
 }
 int main(int argc, char **argv) {
 	const auto app = QCoreApplication(argc, argv);
+	for (const auto &url : { "https://api.example.com/v1", "http://127.0.0.1:11434/v1", "http://[::1]:8080/v1", "http://2130706433/v1" }) {
+		Check(IsSecureEndpoint(QUrl(QString::fromLatin1(url))), "TLS or literal loopback endpoint");
+	}
+	for (const auto &url : { "http://api.example.com/v1", "http://localhost/v1", "http://127.0.0.1.example.com/v1", "http://127.0.0.1@evil.example/v1", "http://192.168.1.1/v1", "file:///tmp/ai", "https:///", "http://3232235777/v1" }) {
+		Check(!IsSecureEndpoint(QUrl(QString::fromLatin1(url))), url);
+	}
 	const auto text = u"Hello & goodbye + 😀\nSecond line"_q;
 	const auto request = [&](Provider provider, int phase = 0) {
 		return PrepareDonorRequest(provider, text, u"ru"_q, phase, {}, {});

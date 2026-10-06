@@ -18,6 +18,7 @@ struct WireRequest {
 [[nodiscard]] QJsonObject ParseBingConfig(const QByteArray &body);
 [[nodiscard]] QStringList ParseDonorModels(const QByteArray &body);
 [[nodiscard]] QString AiEndpoint(QString base, const QString &route);
+[[nodiscard]] bool IsSecureEndpoint(const QUrl &url);
 [[nodiscard]] bool SupportsTemperature(const QString &model);
 [[nodiscard]] bool IsTextGenerationModel(const QString &model);
 [[nodiscard]] bool AiOptionalParametersDisabled(const QString &model = QString());
