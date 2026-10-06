@@ -115,7 +115,7 @@ dependencies:
 upstream_touch_budget:
   max_files: 37
   max_hunks: 186
-  max_added_lines: 778
+  max_added_lines: 785
 acceptance_tests:
   - id: general-settings-static-regression
     kind: static

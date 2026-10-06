@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "main/main_account.h"
+#include "nx/history/message_history.h"
 
 #include "base/platform/base_platform_info.h"
 #include "core/application.h"
@@ -556,6 +557,7 @@ void Account::loggedOut() {
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
 	if (const auto session = maybeSession()) {
+		Nx::History::Logout(session);
 		Nx::Translation::CancelAccountTranslation(
 			session->uniqueId());
 	}

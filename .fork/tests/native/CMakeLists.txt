@@ -60,6 +60,13 @@ target_precompile_headers(nx_chat_presence_tests PRIVATE "${NX_SOURCE}/../lib_ba
 target_link_libraries(nx_chat_presence_tests PRIVATE Qt6::Gui)
 add_test(NAME chat_presence_boundaries COMMAND nx_chat_presence_tests)
 
+add_executable(nx_history_archive_tests history_archive_tests.cpp)
+target_compile_features(nx_history_archive_tests PRIVATE cxx_std_20)
+target_include_directories(nx_history_archive_tests PRIVATE "${NX_SOURCE}")
+target_precompile_headers(nx_history_archive_tests PRIVATE prelude.h)
+target_link_libraries(nx_history_archive_tests PRIVATE Qt6::Core)
+add_test(NAME history_archive COMMAND nx_history_archive_tests)
+
 set(NX_QUIRC "${NX_SOURCE}/../ThirdParty/nx_quirc/lib")
 add_library(nx_chat_test_quirc STATIC "${NX_QUIRC}/quirc.c" "${NX_QUIRC}/identify.c" "${NX_QUIRC}/decode.c" "${NX_QUIRC}/version_db.c")
 target_include_directories(nx_chat_test_quirc PUBLIC "${NX_QUIRC}")

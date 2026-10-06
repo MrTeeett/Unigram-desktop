@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_session.h"
+#include "nx/history/message_history.h"
 
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -3075,6 +3076,7 @@ void Session::updateEditedMessage(const MTPMessage &data) {
 		Reactions::CheckUnknownForUnread(this, data);
 		return;
 	}
+	Nx::History::Edited(existing, data);
 	if (existing->isLocalUpdateMedia() && data.type() == mtpc_message) {
 		updateExistingMessage(data.c_message());
 	}
@@ -3084,6 +3086,7 @@ void Session::updateEditedMessage(const MTPMessage &data) {
 	}, [&](const auto &data) {
 		existing->applyEdition(HistoryMessageEdition(_session, data));
 	});
+	Nx::History::Observe(_session, data, existing);
 }
 
 void Session::processMessages(
@@ -3342,6 +3345,7 @@ void Session::checkFormattedDateUpdates() {
 void Session::processMessagesDeleted(
 		PeerId peerId,
 		const QVector<MTPint> &data) {
+	Nx::History::Deleted(_session, peerId, data);
 	const auto list = messagesList(peerId);
 	const auto affected = historyLoaded(peerId);
 	if (!list && !affected) {
@@ -3374,6 +3378,7 @@ void Session::processMessagesDeleted(
 }
 
 void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
+	Nx::History::Deleted(_session, PeerId(), data);
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
 	for (const auto &messageId : data) {
@@ -3614,6 +3619,7 @@ HistoryItem *Session::addNewMessage(
 		data,
 		localFlags,
 		type);
+	Nx::History::Observe(_session, data, result);
 	if (type == NewMessageType::Unread) {
 		CheckForSwitchInlineButton(result);
 	}

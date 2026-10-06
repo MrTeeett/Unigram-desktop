@@ -4,6 +4,10 @@ PRIVATE
     nx/profile/device_profile.h
     nx/settings/security_settings_section.cpp
     nx/settings/security_settings_section.h
+    nx/history/history_archive.h
+    nx/history/message_history.cpp
+    nx/history/message_history.h
+    nx/history/delete_own_messages.cpp
     nx/transcription/local_transcriber.cpp
     nx/transcription/local_transcriber.h
     nx/transcription/model_manager.cpp

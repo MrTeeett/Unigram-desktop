@@ -6,7 +6,7 @@ Donor source hashes are recorded in `.fork/donor-chats.json`; the donor GPL-3.0 
 
 The UI uses the native settings section, local preferences, validated choice IDs and the same translation preferences as the existing translator. `implemented` means the control has a runtime integration; it does not mean the following manual checks have passed.
 
-Ayu storage actions remain disabled placeholders (P6-CHAT-001). Cloud speech recognition is deferred (P6-CHAT-002); the native Telegram provider remains the default. Local Whisper recognition is now connected; see [local-transcription.md](local-transcription.md). Its build/runtime acceptance is separate from the earlier Chats confirmation below. System sharing is Android-only; Desktop integration is queued as P6-CHAT-003. Recognition audio stays on-device in local mode; model downloads use pinned Hugging Face endpoints after confirmation.
+Deleted/edit history, local bookmarks, history clearing and confirmed deletion of own group messages are connected; see [message-history.md](message-history.md). Automatic capture defaults to off. Message hiding remains deferred (P6-CHAT-001). Cloud speech recognition is deferred (P6-CHAT-002); the native Telegram provider remains the default. Local Whisper recognition is now connected; see [local-transcription.md](local-transcription.md). Its build/runtime acceptance is separate from the earlier Chats confirmation below. System sharing is Android-only; Desktop integration is queued as P6-CHAT-003. Recognition audio stays on-device in local mode; model downloads use pinned Hugging Face endpoints after confirmation.
 
 ## User confirmation and manual acceptance
 

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/settings/chat_settings.h"
+#include "nx/history/message_history.h"
 #include "nx/settings/chat_forward.h"
 #include "nx/settings/chat_media.h"
 #include "boxes/peers/edit_participant_box.h"
@@ -2047,6 +2048,12 @@ void AddChatActions(
 	if (!Nx::Translation::MessageSource(item).empty()) {
 		add(u"TranslateMessageLLM"_q, [=] { TranslateChatMessage(list, id, true); });
 	}
+	if (Nx::Chats::Bool(u"EnableSaveEditedMessages"_q)) add(u"showViewHistory"_q, [=] {
+		if (const auto peer = list->session().data().peerLoaded(id.peer)) Nx::History::Show(list->controller(), peer, Nx::History::Kind::Revision, id.msg);
+	});
+	add(u"ShowAddToBookmark"_q, [=] {
+		if (const auto current = list->session().data().message(id)) Nx::History::Bookmark(list->controller(), current);
+	});
 	add(u"showMessageDetails"_q, [=] {
 		const auto item = list->session().data().message(id);
 		if (!item) return;

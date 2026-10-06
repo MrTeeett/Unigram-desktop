@@ -1,0 +1,47 @@
+schema_version: 1
+id: message-history
+title: Local deleted messages, revisions, bookmarks and delete-own action
+platforms:
+  - desktop
+owners:
+  - desktop-history
+owned_paths:
+  - .fork/features/message-history.yml
+  - .fork/docs/message-history.md
+  - .fork/donor-history.json
+  - Telegram/SourceFiles/nx/history/delete_own_messages.cpp
+  - Telegram/SourceFiles/nx/history/history_archive.h
+  - Telegram/SourceFiles/nx/history/message_history.cpp
+  - Telegram/SourceFiles/nx/history/message_history.h
+  - .fork/tests/native/history_archive_tests.cpp
+integration_paths:
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/SourceFiles/main/main_account.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+  - Telegram/SourceFiles/data/data_session.cpp
+  - .fork/tests/native/CMakeLists.txt
+  - Telegram/cmake/nx.cmake
+  - Telegram/SourceFiles/nx/settings/chat_settings_section.cpp
+hooks:
+  - nx-translation-message-menu
+  - nx-translation-peer-menu-consent
+  - nx-translation-logout-purge
+  - nx-message-history-data-session
+external_endpoints: []
+dependencies:
+  - device-profile
+  - chat-settings
+upstream_touch_budget:
+  max_files: 4
+  max_hunks: 50
+  max_added_lines: 445
+acceptance_tests:
+  - id: message-history-archive
+    kind: native
+    requirement: Build nx_history_archive_tests with one job inside a verified 4 GiB process-tree cgroup, then run ctest -R ^history_archive$ --output-on-failure.
+  - id: message-history-build
+    kind: build
+    requirement: Compile the affected native integration with one worker/job under a verified memory.max <= 4294967296 and memory.swap.max = 0.
+  - id: message-history-runtime
+    kind: manual
+    requirement: Follow .fork/docs/message-history.md for deletion, revision, bookmark, account lifetime, TTL exclusion, media, corrupt-store reset, cancellation and server error scenarios.

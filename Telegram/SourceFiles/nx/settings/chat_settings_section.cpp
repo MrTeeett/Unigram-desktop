@@ -1,4 +1,5 @@
 #include "nx/settings/chat_settings_section.h"
+#include "nx/history/message_history.h"
 #include "nx/contracts/nx_nagram_chats.h"
 
 #include "lang/lang_keys.h"
@@ -233,6 +234,7 @@ int ChoiceIndex(const QJsonObject &row, int value) {
 }
 
 QString Label(const QString &key) {
+	if (key == u"ResetMessageHistory"_q) return {};
 	if (key == u"LocalTranscriptionModel"_q) return QString::fromLatin1(Transcription::SelectedModel().name);
 	const auto row = Chats::Metadata(key);
 	if (key == u"TextStyleOrder"_q) return Chats::Localized({ { u"ru"_q, u"Изменить порядок"_q }, { u"en"_q, u"Reorder"_q } });
@@ -289,6 +291,7 @@ void EditFormattingOrder(not_null<Window::SessionController*> controller) {
 void Edit(
 		not_null<Window::SessionController*> controller,
 		const QString &key) {
+	if (key == u"ResetMessageHistory"_q) { Nx::History::Reset(controller); return; }
 	if (key == u"LocalTranscriptionModel"_q) { Transcription::ShowModels(controller); return; }
 	if (key == u"TextStyleOrder"_q) { EditFormattingOrder(controller); return; }
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {

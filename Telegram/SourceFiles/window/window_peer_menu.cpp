@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/settings/chat_settings.h"
+#include "nx/history/message_history.h"
 #include "window/window_peer_menu.h"
 
 #include "base/call_delayed.h"
@@ -1299,6 +1300,7 @@ void Filler::addChatShortcuts() {
 	const auto controller = _controller;
 	const auto channel = peer->asChannel();
 	const auto chat = peer->asChat();
+	const auto nxTopic = _topic ? _topic->rootId() : MsgId();
 	const auto add = [&](const QString &key, Fn<void()> callback) {
 		if (Nx::Chats::Bool(key)) _addAction(
 			Nx::Chats::Localized(Nx::Chats::Metadata(key)[u"title"_q].toObject()),
@@ -1316,6 +1318,14 @@ void Filler::addChatShortcuts() {
 	if ((channel && channel->canEditPermissions()) || (chat && chat->canEditPermissions())) {
 		add(u"ChannelPermissions"_q, [=] { ShowEditChatPermissions(controller, peer); });
 	}
+	add(u"ChatMenuItemViewDeleted"_q, [=] { Nx::History::Show(controller, peer, Nx::History::Kind::Deleted, MsgId(), nxTopic); });
+	add(u"ChatMenuItemClearDeleted"_q, [=] { Nx::History::ClearDeleted(controller, peer); });
+	if (peer->isChat() || peer->isMegagroup()) {
+		add(u"ChatMenuItemDeleteOwnMessages"_q, [=] { Nx::History::DeleteOwn(controller, peer, nxTopic); });
+	}
+	if (Nx::Chats::Bool(u"ShowAddToBookmark"_q)) _addAction(
+		Nx::Chats::Localized({ { u"ru"_q, u"Закладки"_q }, { u"en"_q, u"Bookmarks"_q } }),
+		crl::guard(controller, [=] { Nx::History::Show(controller, peer, Nx::History::Kind::Bookmark, MsgId(), nxTopic); }), nullptr);
 	add(u"ChatMenuItemToBeginning"_q, [=] { controller->showPeerHistory(peer, SectionShow::Way::Forward, MsgId(1)); });
 	add(u"ChatMenuItemGoToMessage"_q, [=] {
 		controller->show(Box([=](not_null<Ui::GenericBox*> box) {

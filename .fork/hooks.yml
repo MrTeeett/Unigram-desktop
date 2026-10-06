@@ -191,28 +191,34 @@ hooks:
   - id: nx-translation-peer-menu-consent
     path: Telegram/SourceFiles/window/window_peer_menu.cpp
     features:
+      - message-history
       - translation
       - chat-settings
     owner: desktop-translation
-    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface. Preserve account-scoped encrypted message history and connect its native actions.
     anchor: EnableChatTranslation
     budget:
       max_hunks: 13
-      max_added_lines: 69
+      max_added_lines: 79
     acceptance:
+      - message-history-archive
+      - message-history-runtime
       - translation-donor-regression
       - chat-settings-regression
   - id: nx-translation-logout-purge
     path: Telegram/SourceFiles/main/main_account.cpp
     features:
+      - message-history
       - translation
     owner: desktop-translation
-    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface. Preserve account-scoped encrypted message history and connect its native actions.
     anchor: CancelAccountTranslation
     budget:
-      max_hunks: 2
-      max_added_lines: 5
+      max_hunks: 3
+      max_added_lines: 7
     acceptance:
+      - message-history-archive
+      - message-history-runtime
       - translation-donor-regression
   - id: nx-translation-rich-box
     path: Telegram/SourceFiles/boxes/translate_box.cpp
@@ -229,16 +235,19 @@ hooks:
   - id: nx-translation-message-menu
     path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
     features:
+      - message-history
       - translation
       - general-settings
       - chat-settings
     owner: desktop-translation
-    purpose: Attach donor inline and selected-message translation actions to the native context menu; port the NagramX General setting at the native runtime boundary.
+    purpose: Attach donor inline and selected-message translation actions to the native context menu; port the NagramX General setting at the native runtime boundary. Preserve account-scoped encrypted message history and connect its native actions.
     anchor: Nx::Translation
     budget:
       max_hunks: 28
-      max_added_lines: 346
+      max_added_lines: 353
     acceptance:
+      - message-history-archive
+      - message-history-runtime
       - translation-donor-regression
       - general-settings-static-regression
       - chat-settings-regression
@@ -1445,6 +1454,19 @@ hooks:
     acceptance:
       - local-transcription-static
       - local-transcription-runtime
+  - id: nx-message-history-data-session
+    path: Telegram/SourceFiles/data/data_session.cpp
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Capture ordinary received messages and previous edits before native update or deletion; keep the encrypted archive outside native chat history.
+    anchor: Nx::History
+    budget:
+      max_hunks: 6
+      max_added_lines: 6
+    acceptance:
+      - message-history-archive
+      - message-history-runtime
   - id: nx-device-profile-telegram-sourcefiles-boxes-passcode-box-cpp
     path: Telegram/SourceFiles/boxes/passcode_box.cpp
     features:
