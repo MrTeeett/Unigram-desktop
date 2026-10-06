@@ -8,6 +8,7 @@
 #include <atomic>
 
 class HistoryItem;
+class FileLoader;
 
 namespace Nx::Transcription {
 
@@ -29,6 +30,7 @@ public:
 	void cancel(Fn<void()> finished = {});
 
 private:
+	void cancelDownload();
 	void scheduleModelUnload();
 	void unloadModel();
 
@@ -37,6 +39,7 @@ private:
 	QString _cachedModelId;
 	QElapsedTimer _idleSince;
 	QTimer _unloadTimer;
+	std::unique_ptr<FileLoader> _download;
 	rpl::lifetime _downloadLifetime;
 	rpl::lifetime _settingsLifetime;
 

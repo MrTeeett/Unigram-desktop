@@ -228,3 +228,10 @@ and requested committing the changes. Earlier desktop feedback confirmed fast
 recognition with the largest offered model after CPU optimization. This records
 user testing; the agent performed source/catalog checks without running builds.
 The detailed hardware/backend matrix above remains a manual regression checklist.
+
+После исправлений от 6 октября 2026 загрузка только для распознавания не создаёт
+plaintext-копию медиа: Desktop получает данные в память, Android использует
+отдельную зашифрованную загрузку и MediaDataSource. Временные файлы Android
+удаляются при завершении/отмене. Ранее явно скачанные пользователем файлы
+продолжают использоваться. Подробности и границы проверки:
+[защита профиля](device-profile.md).

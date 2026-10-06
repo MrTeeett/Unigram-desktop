@@ -114,8 +114,8 @@ dependencies:
   - nx-settings
 upstream_touch_budget:
   max_files: 37
-  max_hunks: 186
-  max_added_lines: 785
+  max_hunks: 193
+  max_added_lines: 832
 acceptance_tests:
   - id: general-settings-static-regression
     kind: static

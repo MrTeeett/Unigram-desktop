@@ -16,10 +16,8 @@
 #include "storage/file_download.h"
 #include "storage/storage_account.h"
 
-#include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
-#include <QtCore/QTemporaryFile>
 #include <QtCore/QThread>
 #include <crl/crl_queue.h>
 #include <algorithm>
@@ -355,10 +353,18 @@ LocalTranscriber::~LocalTranscriber() {
 	Transcribers.erase(std::find(Transcribers.begin(), Transcribers.end(), this));
 }
 
+void LocalTranscriber::cancelDownload() {
+	_downloadLifetime.destroy();
+	if (_download) {
+		_download->cancel();
+		_download.reset();
+	}
+}
+
 void LocalTranscriber::cancel(Fn<void()> finished) {
 	const auto waitForWorker = _cachedOperation && _cachedOperation == _cancelled;
 	if (_cancelled) _cancelled->store(true);
-	_downloadLifetime.destroy();
+	cancelDownload();
 	unloadModel();
 	if (finished) {
 		const auto weak = QPointer<LocalTranscriber>(this);
@@ -418,7 +424,7 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 		return;
 	}
 	if (_cancelled) _cancelled->store(true);
-	_downloadLifetime.destroy();
+	cancelDownload();
 	const auto cancelled = _cancelled = std::make_shared<std::atomic_bool>(false);
 	const auto weak = QPointer<LocalTranscriber>(this);
 	const auto path = ModelPath(model);
@@ -430,7 +436,7 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 	const auto finish = [=](Result result) {
 		if (cancelled->load() || *dispatched) return;
 		*dispatched = true;
-		_downloadLifetime.destroy();
+		cancelDownload();
 		done(std::move(result));
 	};
 	const auto launch = [=](QByteArray data) {
@@ -446,7 +452,7 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 			return;
 		}
 		*dispatched = true;
-		_downloadLifetime.destroy();
+		cancelDownload();
 		_unloadTimer.stop();
 		_idleSince.invalidate();
 		_cachedOperation = cancelled;
@@ -484,46 +490,22 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 			launch(available);
 			return;
 		}
-		// Keep the media view alive until the downloader publishes the complete bytes.
-		const auto check = [=] {
-			if (cancelled->load() || *dispatched || document->loading()) return;
-			if (document->cancelled() || document->status == FileDownloadFailed) {
-				finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
-			} else {
-				launch(media->bytes());
-			}
-		};
-		document->owner().documentLoadProgress(
-		) | rpl::filter([=](not_null<DocumentData*> updated) {
-			return updated == document;
-		}) | rpl::on_next([=] {
-			// Leave the downloader's notification stack before launching inference.
-			crl::on_main(weak, check);
-		}, _downloadLifetime);
-		if (document->loading()) {
-			document->permitLoadFromCloud();
-		} else {
-			auto toFile = QString();
-			if (document->size < Storage::kMaxFileInMemory) {
-				document->forceToCache(true);
-			} else {
-				const auto directory = document->session().local().tempDirectory();
-				if (directory.isEmpty() || !QDir().mkpath(directory)) {
-					finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
-					return;
-				}
-				auto file = QTemporaryFile(QDir(directory).filePath(u"nx-transcription-XXXXXX"_q));
-				if (!file.open()) {
-					finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
-					return;
-				}
-				toFile = file.fileName();
-				// The native downloader records this location and owns the cached file.
-				file.setAutoRemove(false);
-			}
-			document->save(origin, toFile);
+		_download = document->createMemoryLoader(origin);
+		if (!_download) {
+			finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+			return;
 		}
-		check();
+		_download->updates(
+		) | rpl::on_next_error_done([=] {
+		}, [=](FileLoader::Error) {
+			crl::on_main(weak, [=] {
+				finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+			});
+		}, [=] {
+			const auto bytes = _download->bytes();
+			crl::on_main(weak, [=] { launch(bytes); });
+		}, _downloadLifetime);
+		_download->start();
 	};
 	if ((!data.isEmpty() && !data.startsWith("partial:")) || !location.isEmpty()) {
 		launch(data);

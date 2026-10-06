@@ -1333,6 +1333,8 @@ owned_paths:
   - Telegram/ThirdParty/whisper.cpp/src/whisper-arch.h
   - Telegram/ThirdParty/whisper.cpp/src/whisper.cpp
   - Telegram/cmake/nx_whisper.cmake
+  - .fork/tests/check_memory_loader.py
+  - .fork/tests/native/memory_loader_tests.cpp
 integration_paths:
   - Telegram/SourceFiles/core/application.cpp
   - Telegram/SourceFiles/api/api_transcribes.h
@@ -1342,6 +1344,12 @@ integration_paths:
   - Telegram/SourceFiles/history/view/media/history_view_gif.cpp
   - Telegram/cmake/nx.cmake
   - Telegram/SourceFiles/nx/settings/chat_settings_section.cpp
+  - Telegram/SourceFiles/data/data_document.cpp
+  - Telegram/SourceFiles/data/data_document.h
+  - Telegram/SourceFiles/storage/file_download.cpp
+  - Telegram/SourceFiles/storage/file_download.h
+  - Telegram/SourceFiles/storage/file_download_mtproto.cpp
+  - Telegram/SourceFiles/storage/file_download_mtproto.h
 hooks:
   - nx-local-transcription-shutdown
   - nx-local-transcription-api-transcribes-h
@@ -1349,6 +1357,12 @@ hooks:
   - nx-local-transcription-history-view-transcribe-button-cpp
   - nx-translation-transcript
   - nx-chats-telegram-sourcefiles-history-view-media-history-view-gif-cpp
+  - nx-general-telegram-sourcefiles-data-data-document-cpp
+  - nx-general-telegram-sourcefiles-data-data-document-h
+  - nx-general-telegram-sourcefiles-storage-file-download-cpp
+  - nx-local-transcription-telegram-sourcefiles-storage-file-download-h
+  - nx-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-cpp
+  - nx-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-h
 external_endpoints:
   - huggingface.co (pinned model downloads)
   - HTTPS model CDN subdomains of huggingface.co and hf.co
@@ -1356,10 +1370,13 @@ dependencies:
   - chat-settings
   - network-policy
 upstream_touch_budget:
-  max_files: 6
-  max_hunks: 25
-  max_added_lines: 143
+  max_files: 12
+  max_hunks: 49
+  max_added_lines: 218
 acceptance_tests:
+  - id: local-transcription-memory-loader
+    kind: native
+    command: python3 -B .fork/tests/check_memory_loader.py
   - id: local-transcription-static
     kind: static
     command: python3 -B .fork/tests/check_local_transcription.py

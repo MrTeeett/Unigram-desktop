@@ -1223,6 +1223,33 @@ bool DocumentData::waitingForAlbum() const {
 	return uploading() && uploadingData->waitingForAlbum;
 }
 
+std::unique_ptr<FileLoader> DocumentData::createMemoryLoader(
+		Data::FileOrigin origin) const {
+	if (!hasRemoteLocation() || size <= 0 || size > 128 * 1024 * 1024) {
+		return nullptr;
+	}
+	return std::make_unique<mtpFileLoader>(
+		&session(),
+		StorageFileLocation(
+			_dc,
+			session().userId(),
+			MTP_inputDocumentFileLocation(
+				MTP_long(id),
+				MTP_long(_access),
+				MTP_bytes(_fileReference),
+				MTP_string())),
+		origin,
+		locationType(),
+		QString(),
+		size,
+		size,
+		LoadToCacheAsWell,
+		LoadFromCloudOrLocal,
+		false,
+		cacheTag(),
+		128 * 1024 * 1024);
+}
+
 void DocumentData::save(
 		Data::FileOrigin origin,
 		const QString &toFile,

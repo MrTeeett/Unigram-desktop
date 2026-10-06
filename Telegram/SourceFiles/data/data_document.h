@@ -18,6 +18,7 @@ class HistoryItem;
 class PhotoData;
 enum class ChatRestriction;
 class mtpFileLoader;
+class FileLoader;
 
 namespace Images {
 class Source;
@@ -301,6 +302,8 @@ public:
 	[[nodiscard]] uint8 cacheTag() const;
 
 	[[nodiscard]] bool canBeStreamed() const;
+	[[nodiscard]] std::unique_ptr<FileLoader> createMemoryLoader(
+		Data::FileOrigin origin) const;
 	[[nodiscard]] auto createStreamingLoader(
 		Data::FileOrigin origin,
 		bool forceRemoteLoader) const

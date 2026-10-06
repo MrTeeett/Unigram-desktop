@@ -112,7 +112,8 @@ FileLoader::FileLoader(
 	LoadToCacheSetting toCache,
 	LoadFromCloudSetting fromCloud,
 	bool autoLoading,
-	uint8 cacheTag)
+	uint8 cacheTag,
+	int64 memoryLimit)
 : _session(session)
 , _autoLoading(autoLoading)
 , _cacheTag(cacheTag)
@@ -122,9 +123,11 @@ FileLoader::FileLoader(
 , _fromCloud(fromCloud)
 , _loadSize(loadSize)
 , _fullSize(fullSize)
+, _memoryLimit(memoryLimit)
 , _locationType(locationType) {
 	Expects(_loadSize <= _fullSize);
-	Expects(!_filename.isEmpty() || (_fullSize <= Storage::kMaxFileInMemory));
+	Expects(_memoryLimit > 0);
+	Expects(!_filename.isEmpty() || (_fullSize <= _memoryLimit));
 }
 
 FileLoader::~FileLoader() {
@@ -394,6 +397,11 @@ bool FileLoader::writeResultPart(int64 offset, bytes::const_span buffer) {
 			return false;
 		}
 		return true;
+	}
+	if (offset < 0 || offset > _memoryLimit
+		|| buffer.size() > _memoryLimit - offset) {
+		cancel(FailureReason::OtherFailure);
+		return false;
 	}
 	_data.reserve(offset + buffer.size());
 	if (offset > _data.size()) {

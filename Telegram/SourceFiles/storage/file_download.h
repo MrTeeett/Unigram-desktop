@@ -72,7 +72,8 @@ public:
 		LoadToCacheSetting toCache,
 		LoadFromCloudSetting fromCloud,
 		bool autoLoading,
-		uint8 cacheTag);
+		uint8 cacheTag,
+		int64 memoryLimit = Storage::kMaxFileInMemory);
 	virtual ~FileLoader();
 
 	[[nodiscard]] Main::Session &session() const;
@@ -180,6 +181,7 @@ protected:
 
 	int64 _loadSize = 0;
 	int64 _fullSize = 0;
+	int64 _memoryLimit = 0;
 	int64 _skippedBytes = 0;
 	LocationType _locationType = LocationType();
 

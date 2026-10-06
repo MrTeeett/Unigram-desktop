@@ -530,26 +530,32 @@ hooks:
   - id: nx-general-telegram-sourcefiles-data-data-document-cpp
     path: Telegram/SourceFiles/data/data_document.cpp
     features:
+      - local-transcription
       - general-settings
     owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
+    purpose: Port NagramX General preferences and provide an owned in-memory MTProto loader for local transcription.
     anchor: Nx::General
     budget:
-      max_hunks: 5
-      max_added_lines: 10
+      max_hunks: 6
+      max_added_lines: 37
     acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-data-data-document-h
     path: Telegram/SourceFiles/data/data_document.h
     features:
+      - local-transcription
       - general-settings
     owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
+    purpose: Port NagramX General preferences and provide an owned in-memory MTProto loader for local transcription.
     anchor: Data::FileOrigin origin = Data::FileOrigin()
     budget:
-      max_hunks: 4
-      max_added_lines: 6
+      max_hunks: 6
+      max_added_lines: 9
     acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-data-data-document-media-cpp
     path: Telegram/SourceFiles/data/data_document_media.cpp
@@ -712,13 +718,14 @@ hooks:
   - id: nx-general-telegram-sourcefiles-storage-file-download-cpp
     path: Telegram/SourceFiles/storage/file_download.cpp
     features:
+      - local-transcription
       - general-settings
     owner: desktop-settings
     purpose: Port the NagramX General setting at the native runtime boundary.
     anchor: Nx::General
     budget:
-      max_hunks: 3
-      max_added_lines: 10
+      max_hunks: 7
+      max_added_lines: 20
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-ui-image-image-location-cpp
@@ -1653,3 +1660,39 @@ hooks:
       - device-profile-source
       - device-profile-crypto
       - device-profile-runtime
+  - id: nx-local-transcription-telegram-sourcefiles-storage-file-download-h
+    path: Telegram/SourceFiles/storage/file_download.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - local-transcription-static
+  - id: nx-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-cpp
+    path: Telegram/SourceFiles/storage/file_download_mtproto.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - local-transcription-static
+  - id: nx-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-h
+    path: Telegram/SourceFiles/storage/file_download_mtproto.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - local-transcription-static
