@@ -1,6 +1,18 @@
 schema_version: 1
 platform: desktop
 hooks:
+  - id: nx-pinned-submodule-source
+    path: .gitmodules
+    features:
+      - nx-foundation
+    owner: desktop-foundation
+    purpose: Fetch the pinned lib_storage correction from the NX-owned repository.
+    anchor: ../Progect-NX-Shared.git
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - upstream-touch-budget
   - id: nx-chats-main-history-forward
     path: Telegram/SourceFiles/history/history_inner_widget.cpp
     features:

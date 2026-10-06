@@ -24,9 +24,12 @@ owned_paths:
   - Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h
   - Telegram/SourceFiles/nx/contracts/nx_translation_provider.h
   - Telegram/cmake/nx.cmake
+integration_paths:
+  - .gitmodules
 hooks:
   - nx-foundation-cmake
   - nx-build-artifacts-ignore
+  - nx-pinned-submodule-source
 external_endpoints: []
 dependencies:
   - repository: nx-shared
