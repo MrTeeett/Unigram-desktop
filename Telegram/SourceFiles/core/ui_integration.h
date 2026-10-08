@@ -54,7 +54,6 @@ public:
 	int touchCounterNow() override;
 
 	bool screenIsLocked() override;
-	bool hideDividers() override;
 
 	std::shared_ptr<ClickHandler> createLinkHandler(
 		const EntityLinkData &data,

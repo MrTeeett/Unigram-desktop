@@ -1405,9 +1405,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		if (_searchIn) {
 			p.translate(0, searchInChatSkip());
 			if (_previewResults.empty() && _searchResults.empty()) {
-				if (!Nx::General::Bool(u"HideDividers"_q)) {
-					p.fillRect(0, 0, fullWidth, st::lineWidth, st::shadowFg);
-				}
+				p.fillRect(0, 0, fullWidth, st::lineWidth, st::shadowFg);
 			}
 		}
 		if (!_hashtagResults.empty()) {

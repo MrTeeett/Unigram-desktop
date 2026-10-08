@@ -6,8 +6,8 @@ hooks:
     features:
       - nx-foundation
     owner: desktop-foundation
-    purpose: Fetch the pinned lib_storage correction from the NX-owned repository.
-    anchor: ../Progect-NX-Shared.git
+    purpose: Fetch the pinned lib_storage correction from the public MrTeeett fork without private Shared repository access.
+    anchor: https://github.com/MrTeeett/lib_storage.git
     budget:
       max_hunks: 1
       max_added_lines: 1
@@ -394,8 +394,8 @@ hooks:
     purpose: Adapt general preferences and install NX chat-list presence refresh.
     anchor: Nx::General
     budget:
-      max_hunks: 6
-      max_added_lines: 13
+      max_hunks: 5
+      max_added_lines: 10
     acceptance:
       - general-settings-static-regression
       - chat-settings-runtime
@@ -516,29 +516,15 @@ hooks:
   - id: nx-general-telegram-sourcefiles-core-ui-integration-cpp
     path: Telegram/SourceFiles/core/ui_integration.cpp
     features:
-      - general-settings
       - chat-settings
     owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: Nx::General
+    purpose: Apply the Chats external-link confirmation preference at the native UI boundary.
+    anchor: Nx::Chats
     budget:
-      max_hunks: 6
-      max_added_lines: 25
+      max_hunks: 5
+      max_added_lines: 20
     acceptance:
-      - general-settings-static-regression
       - chat-settings-regression
-  - id: nx-general-telegram-sourcefiles-core-ui-integration-h
-    path: Telegram/SourceFiles/core/ui_integration.h
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: hideDividers
-    budget:
-      max_hunks: 1
-      max_added_lines: 1
-    acceptance:
-      - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-data-data-document-cpp
     path: Telegram/SourceFiles/data/data_document.cpp
     features:
@@ -762,54 +748,6 @@ hooks:
     budget:
       max_hunks: 12
       max_added_lines: 18
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-telegram-lib-ui-ui-integration-h
-    path: Telegram/lib_ui/ui/integration.h
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: hideDividers
-    budget:
-      max_hunks: 1
-      max_added_lines: 1
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-telegram-lib-ui-ui-widgets-box-content-divider-cpp
-    path: Telegram/lib_ui/ui/widgets/box_content_divider.cpp
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: hideDividers
-    budget:
-      max_hunks: 3
-      max_added_lines: 7
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-telegram-lib-ui-ui-widgets-menu-menu-separator-cpp
-    path: Telegram/lib_ui/ui/widgets/menu/menu_separator.cpp
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: hideDividers
-    budget:
-      max_hunks: 2
-      max_added_lines: 4
-    acceptance:
-      - general-settings-static-regression
-  - id: nx-general-telegram-lib-ui-ui-widgets-shadow-cpp
-    path: Telegram/lib_ui/ui/widgets/shadow.cpp
-    features:
-      - general-settings
-    owner: desktop-settings
-    purpose: Port the NagramX General setting at the native runtime boundary.
-    anchor: hideDividers
-    budget:
-      max_hunks: 2
-      max_added_lines: 4
     acceptance:
       - general-settings-static-regression
   - id: nx-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
