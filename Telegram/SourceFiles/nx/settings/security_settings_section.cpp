@@ -9,6 +9,7 @@
 #include "settings/settings_common_session.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
@@ -53,14 +54,11 @@ SecuritySection::SecuritySection(
 			});
 		const auto enabled = Profile::EncryptionEnabled();
 		builder.addSkip();
-		builder.addButton({
+		const auto encryption = builder.addButton({
 			.id = u"nx/security/encryption"_q,
 			.title = rpl::single(Label(
 				u"Шифрование данных"_q,
 				u"Data encryption"_q)),
-			.label = rpl::single(Label(
-				enabled ? u"Включено"_q : u"Выключено"_q,
-				enabled ? u"Enabled"_q : u"Disabled"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
 					.text = enabled
@@ -97,6 +95,9 @@ SecuritySection::SecuritySection(
 			},
 			.keywords = { u"encryption"_q, u"шифрование"_q, u"security"_q },
 		});
+		if (encryption) {
+			encryption->toggleOn(rpl::single(enabled), true);
+		}
 		builder.addDividerText(rpl::single(Label(
 			u"Защищает локальный профиль, настройки, темы и фон. "
 			"При включении данные доступны только с системным ключом "
