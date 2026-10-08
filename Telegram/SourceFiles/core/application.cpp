@@ -145,6 +145,26 @@ base::options::toggle OptionSkipUrlSchemeRegister({
 	.description = "Don't re-register tg:// URL scheme on autoupdate.",
 });
 
+void ShowDeviceKeyError(not_null<Window::Controller*> window) {
+	if (Nx::Profile::CanRequestKeyAccess()) {
+		window->show(Ui::MakeConfirmBox({
+			.text = Nx::Profile::DeviceKey::ErrorText(),
+			.confirmed = [=] {
+				if (Nx::Profile::RequestKeyAccess()) {
+					Restart();
+				} else {
+					ShowDeviceKeyError(window);
+				}
+			},
+			.confirmText = u"Разрешить доступ"_q,
+			.cancelText = u"Отмена"_q,
+			.title = u"Доступ к ключам шифрования"_q,
+		}));
+	} else {
+		window->show(Ui::MakeInformBox(Nx::Profile::DeviceKey::ErrorText()));
+	}
+}
+
 } // namespace
 
 Application *Application::Instance = nullptr;
@@ -559,8 +579,10 @@ void Application::startDomain() {
 			.strictCancel = true,
 		});
 		box->setCloseByEscape(false);
-		box->setCloseByOutsideClick(false);
-		_lastActivePrimaryWindow->show(std::move(box));
+		const auto shown = _lastActivePrimaryWindow->show(std::move(box));
+		if (shown) {
+			shown->setCloseByOutsideClick(false);
+		}
 		return;
 	}
 	const auto state = _domain->start(QByteArray());
@@ -572,8 +594,7 @@ void Application::startDomain() {
 		lockByPasscode();
 		DEBUG_LOG(("Application Info: passcode needed..."));
 		if (state == Storage::StartResult::DeviceKeyUnavailable) {
-			_lastActivePrimaryWindow->show(Ui::MakeInformBox(
-				Nx::Profile::DeviceKey::ErrorText()));
+			ShowDeviceKeyError(_lastActivePrimaryWindow);
 		}
 	}
 }

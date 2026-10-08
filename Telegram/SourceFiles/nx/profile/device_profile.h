@@ -59,6 +59,8 @@ private:
 [[nodiscard]] bool ChooseEncryption(const QString &path, bool enabled);
 [[nodiscard]] bool RequestEncryptionChange(const QString &path, bool enabled);
 [[nodiscard]] bool SettingsAvailable();
+[[nodiscard]] bool CanRequestKeyAccess();
+[[nodiscard]] bool RequestKeyAccess();
 void FailSettings();
 [[nodiscard]] bool SettingsCompanionsProtected();
 void CompleteCompanionMigration();

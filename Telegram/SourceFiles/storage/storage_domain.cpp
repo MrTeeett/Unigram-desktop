@@ -99,7 +99,7 @@ bool Domain::startWithSingleAccount(
 		_passcodeKeyEncrypted.clear();
 		generateLocalKey();
 	}
-	EncryptedDescriptor info;
+	EncryptedDescriptor info(3 * sizeof(qint32));
 	info.stream << qint32(1) << qint32(0) << qint32(0);
 	if (!Nx::Profile::CommitRoot(*_deviceKey, BaseGlobalPath(),
 		ComputeKeyName(_dataName), _passcodeKeySalt, _passcodeKeyEncrypted,

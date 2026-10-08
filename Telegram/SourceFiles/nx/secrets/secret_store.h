@@ -21,6 +21,8 @@ enum class Status {
 	Unavailable,
 	InvalidValue,
 	Failed,
+	Locked,
+	NotConfigured,
 };
 
 class Value final {
@@ -49,6 +51,9 @@ struct ReadResult {
 };
 
 [[nodiscard]] bool IsAvailable() noexcept;
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+[[nodiscard]] Status RequestAccess();
+#endif
 [[nodiscard]] bool IsValidScope(Slot slot, const QString &scope);
 [[nodiscard]] ReadResult Read(Slot slot, const QString &scope = {});
 [[nodiscard]] Status Write(Slot slot, Value value, const QString &scope = {});

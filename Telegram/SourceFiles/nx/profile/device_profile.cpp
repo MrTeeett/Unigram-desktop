@@ -33,6 +33,41 @@ bool ChoiceRequired = false;
 const auto kModeFile = u"nx-encryption-mode"_q;
 const auto kPendingFile = u"nx-encryption-pending"_q;
 
+enum class ProtectionError {
+	None,
+	Locked,
+	StoreUnavailable,
+	StoreNotConfigured,
+	MissingKey,
+	InvalidKey,
+	InvalidMarker,
+	MarkerRead,
+	MarkerWrite,
+	KeyRead,
+	KeyWrite,
+	AccessRequest,
+};
+
+auto LastError = ProtectionError::None;
+
+[[nodiscard]] bool Fail(ProtectionError error) {
+	LastError = error;
+	return false;
+}
+
+[[nodiscard]] bool FailStore(
+		Secrets::Status status,
+		ProtectionError fallback) {
+	switch (status) {
+	case Secrets::Status::Locked: return Fail(ProtectionError::Locked);
+	case Secrets::Status::Unavailable: return Fail(ProtectionError::StoreUnavailable);
+	case Secrets::Status::NotConfigured: return Fail(ProtectionError::StoreNotConfigured);
+	case Secrets::Status::Missing: return Fail(ProtectionError::MissingKey);
+	case Secrets::Status::InvalidValue: return Fail(ProtectionError::InvalidKey);
+	default: return Fail(fallback);
+	}
+}
+
 [[nodiscard]] unsigned char *Bytes(QByteArray &value) {
 	return reinterpret_cast<unsigned char*>(value.data());
 }
@@ -161,24 +196,29 @@ DeviceKey::DeviceKey(QString path, QString name)
 }
 
 bool DeviceKey::open(bool forMigration) {
+	LastError = ProtectionError::None;
 	if (!Encryption && !forMigration) return true;
 	if (!_key.empty()) return true;
 	QFile marker(_marker);
 	if (marker.exists()) {
-		if (!marker.open(QIODevice::ReadOnly)
-			|| marker.size() > 128) return false;
+		if (!marker.open(QIODevice::ReadOnly)) return Fail(ProtectionError::MarkerRead);
+		if (marker.size() > 128) return Fail(ProtectionError::InvalidMarker);
 		const auto bytes = marker.readAll();
+		if (marker.error() != QFileDevice::NoError) return Fail(ProtectionError::MarkerRead);
 		if (!bytes.startsWith(kMarkerMagic)
 			|| bytes.size() != kMarkerMagic.size() + 34
-			|| bytes.back() != '\n') return false;
+			|| bytes.back() != '\n') return Fail(ProtectionError::InvalidMarker);
 		_id = QString::fromLatin1(bytes.mid(kMarkerMagic.size(), 32));
 		const auto flag = bytes[kMarkerMagic.size() + 32];
 		if (!Secrets::IsValidScope(Secrets::Slot::DeviceProfile, _id)
-			|| (flag != '0' && flag != '1')) return false;
+			|| (flag != '0' && flag != '1')) return Fail(ProtectionError::InvalidMarker);
 		_protected = (flag == '1');
 		auto read = Secrets::Read(Secrets::Slot::DeviceProfile, _id);
-		if (read.status != Secrets::Status::Success
-			|| read.value.bytes().size() != kKeySize) return false;
+		if (read.status != Secrets::Status::Success) {
+			return FailStore(read.status, ProtectionError::KeyRead);
+		} else if (read.value.bytes().size() != kKeySize) {
+			return Fail(ProtectionError::InvalidKey);
+		}
 		_key = std::move(read.value);
 		return true;
 	}
@@ -193,10 +233,15 @@ bool DeviceKey::open(bool forMigration) {
 	const auto status = Secrets::Write(
 		Secrets::Slot::DeviceProfile, Secrets::Value(key), _id);
 	Clear(key);
-	if (status != Secrets::Status::Success) return false;
+	if (status != Secrets::Status::Success) {
+		return FailStore(status, ProtectionError::KeyWrite);
+	}
 	auto read = Secrets::Read(Secrets::Slot::DeviceProfile, _id);
-	if (read.status != Secrets::Status::Success
-		|| read.value.bytes().size() != kKeySize) return false;
+	if (read.status != Secrets::Status::Success) {
+		return FailStore(read.status, ProtectionError::KeyRead);
+	} else if (read.value.bytes().size() != kKeySize) {
+		return Fail(ProtectionError::InvalidKey);
+	}
 	_key = std::move(read.value);
 	if (!writeMarker(false)) {
 		const auto removed = Secrets::Remove(Secrets::Slot::DeviceProfile, _id);
@@ -204,7 +249,7 @@ bool DeviceKey::open(bool forMigration) {
 			LOG(("NX Error: Could not remove an unused profile key from the vault."));
 		}
 		_key = Secrets::Value();
-		return false;
+		return Fail(ProtectionError::MarkerWrite);
 	}
 	return true;
 }
@@ -316,9 +361,51 @@ std::optional<QByteArray> DeviceKey::unwrap(
 }
 
 QString DeviceKey::ErrorText() {
-	return u"Ключ защиты профиля NX недоступен. Разблокируйте системное "
-		"хранилище ключей и повторите запуск. Копия tdata с другого устройства "
-		"не открывается без исходного системного ключа. Файлы сохранены."_q;
+	const auto reason = [] {
+		switch (LastError) {
+		case ProtectionError::Locked:
+			return u"Системное хранилище ключей заблокировано. Нажмите «Разрешить "
+				"доступ» и подтвердите разблокировку в системном окне. "
+				"После подтверждения NX повторит открытие профиля."_q;
+		case ProtectionError::StoreUnavailable:
+			return u"Системное хранилище ключей недоступно для NX. "
+				"Убедитесь, что служба хранения ключей запущена, и повторите попытку."_q;
+		case ProtectionError::StoreNotConfigured:
+			return u"В системном хранилище ещё не настроено место для ключей. "
+				"Нажмите «Разрешить доступ» и подтвердите настройку в системном окне. "
+				"NX сохранит ключи профиля после подтверждения."_q;
+		case ProtectionError::MissingKey:
+			return u"Ключ этого профиля не найден в системном хранилище. "
+				"Для открытия зашифрованных данных нужен исходный ключ профиля. "
+				"Разблокировка хранилища не восстановит отсутствующий ключ."_q;
+		case ProtectionError::InvalidKey:
+			return u"В системном хранилище найден некорректный ключ профиля. "
+				"Для открытия данных нужен исходный исправный ключ."_q;
+		case ProtectionError::InvalidMarker:
+			return u"Повреждён служебный файл защиты профиля. "
+				"Восстановите его из резервной копии этого профиля."_q;
+		case ProtectionError::MarkerRead:
+			return u"Не удалось прочитать служебный файл защиты профиля. "
+				"Проверьте права доступа к папке данных NX."_q;
+		case ProtectionError::MarkerWrite:
+			return u"Не удалось сохранить служебный файл защиты профиля. "
+				"Проверьте свободное место и права записи в папку данных NX."_q;
+		case ProtectionError::KeyRead:
+			return u"Системное хранилище не смогло прочитать ключ профиля. "
+				"Повторите попытку после проверки хранилища ключей."_q;
+		case ProtectionError::KeyWrite:
+			return u"Системное хранилище не смогло сохранить ключ профиля. "
+				"Повторите попытку после проверки хранилища ключей."_q;
+		case ProtectionError::AccessRequest:
+			return u"Не удалось выполнить запрос доступа к системному хранилищу "
+				"ключей. Повторите попытку после проверки хранилища."_q;
+		case ProtectionError::None:
+			return u"Не удалось прочитать или подготовить данные профиля NX. "
+				"Проверьте доступ к папке данных и целостность файлов профиля."_q;
+		}
+		Unexpected("Unknown NX profile protection error.");
+	}();
+	return reason + u"\n\nДанные профиля не удалены."_q;
 }
 
 bool CommitRoot(
@@ -439,6 +526,29 @@ bool RequestEncryptionChange(const QString &path, bool enabled) {
 
 bool SettingsAvailable() {
 	return SettingsReady;
+}
+
+bool CanRequestKeyAccess() {
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+	return LastError == ProtectionError::Locked
+		|| LastError == ProtectionError::StoreUnavailable
+		|| LastError == ProtectionError::StoreNotConfigured;
+#else
+	return false;
+#endif
+}
+
+bool RequestKeyAccess() {
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+	const auto status = Secrets::RequestAccess();
+	if (status != Secrets::Status::Success) {
+		return FailStore(status, ProtectionError::AccessRequest);
+	}
+	LastError = ProtectionError::None;
+	return true;
+#else
+	return false;
+#endif
 }
 
 void FailSettings() {
