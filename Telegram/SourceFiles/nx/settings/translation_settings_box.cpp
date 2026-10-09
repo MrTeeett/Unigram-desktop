@@ -69,11 +69,6 @@ void EditOption(not_null<Window::SessionController*> controller, const QString &
 				value = number;
 			}
 			if (!SetOption(key, value)) { box->showToast(String(u"UnknownError"_q)); return; }
-			if (key == u"RestrictedLanguages"_q) {
-				auto languages = std::vector<LanguageId>();
-				for (const auto &code : read().split(',', Qt::SkipEmptyParts)) languages.push_back(LanguageId::FromName(code.trimmed()));
-				Core::App().settings().setSkipTranslationLanguages(std::move(languages));
-			}
 			box->closeBox();
 		});
 		box->addButton(rpl::single(String(u"Cancel"_q)), [=] { box->closeBox(); });

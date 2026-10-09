@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
+#include "nx/settings/server_sync.h"
 #include "nx/profile/device_profile.h"
 #include "nx/transcription/local_transcriber.h"
 
@@ -600,6 +601,7 @@ void Application::startDomain() {
 }
 
 void Application::startSettingsAndBackground() {
+	Nx::ServerSync::Start();
 	Local::rewriteSettingsIfNeeded();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();

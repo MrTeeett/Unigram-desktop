@@ -1,0 +1,111 @@
+schema_version: 1
+id: settings-sync
+title: Encrypted settings transfer and server synchronization with native preview
+catalog_ids:
+  - F-SYNC-001
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/features/settings-sync.yml
+  - .fork/contracts/settings-sync-registry.v1.json
+  - .fork/contracts/settings-sync-policy.v1.json
+  - .fork/contracts/settings-file-format.v1.json
+  - .fork/contracts/settings-file.v1.json
+  - .fork/docs/settings-sync.md
+  - .fork/tests/check_settings_sync.py
+  - .fork/tests/check_settings_file.py
+  - Telegram/SourceFiles/nx/contracts/nx_settings_sync.h
+  - Telegram/SourceFiles/nx/contracts/nx_settings_file.h
+  - Telegram/ThirdParty/nx_settings_file/CMakeLists.txt
+  - Telegram/ThirdParty/nx_settings_file/settings_file_crypto.c
+  - Telegram/ThirdParty/nx_settings_file/settings_file_crypto.h
+  - Telegram/ThirdParty/nx_sodium/CMakeLists.txt
+  - Telegram/ThirdParty/nx_sodium/LICENSE
+  - Telegram/ThirdParty/nx_sodium/libsodium-1.0.22.tar.gz
+  - Telegram/ThirdParty/nx_sodium/libsodium-1.0.22.tar.gz.minisig
+  - Telegram/ThirdParty/nx_sodium/provenance.json
+  - Telegram/SourceFiles/nx/settings/settings_transfer.cpp
+  - Telegram/SourceFiles/nx/settings/settings_transfer.h
+  - Telegram/SourceFiles/nx/settings/settings_transfer_state.h
+  - Telegram/SourceFiles/nx/settings/settings_transfer_section.cpp
+  - Telegram/SourceFiles/nx/settings/settings_transfer_section.h
+  - .fork/tests/check_sync_client.py
+  - Telegram/SourceFiles/nx/contracts/nx_sync_client.h
+  - Telegram/SourceFiles/nx/settings/server_sync.cpp
+  - Telegram/SourceFiles/nx/settings/server_sync.h
+  - Telegram/SourceFiles/nx/settings/server_sync_http.cpp
+  - Telegram/SourceFiles/nx/settings/server_sync_http.h
+  - Telegram/SourceFiles/nx/settings/server_sync_wire.cpp
+  - Telegram/SourceFiles/nx/settings/server_sync_wire.h
+  - Telegram/SourceFiles/nx/settings/server_sync_section.cpp
+  - Telegram/SourceFiles/nx/settings/server_sync_section.h
+  - Telegram/SourceFiles/nx/settings/server_setup.cpp
+  - Telegram/SourceFiles/nx/settings/server_setup.h
+  - Telegram/ThirdParty/nx_settings_file/settings_sync_crypto.c
+  - Telegram/ThirdParty/nx_settings_file/settings_sync_crypto.h
+integration_paths:
+  - Telegram/cmake/nx.cmake
+  - Telegram/SourceFiles/core/core_settings.cpp
+  - Telegram/SourceFiles/core/core_settings.h
+  - Telegram/SourceFiles/storage/localstorage.cpp
+  - Telegram/SourceFiles/storage/localstorage.h
+  - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/SourceFiles/nx/settings/general_settings.cpp
+  - Telegram/SourceFiles/nx/settings/general_settings.h
+  - Telegram/SourceFiles/nx/settings/chat_settings.cpp
+  - Telegram/SourceFiles/nx/settings/chat_settings.h
+  - Telegram/SourceFiles/nx/translation/translation_settings.cpp
+  - Telegram/SourceFiles/nx/translation/translation_settings.h
+  - Telegram/SourceFiles/nx/settings/translation_settings_box.cpp
+  - Telegram/SourceFiles/nx/profile/device_profile.cpp
+  - Telegram/SourceFiles/nx/profile/device_profile.h
+  - Telegram/SourceFiles/core/application.cpp
+  - Telegram/SourceFiles/main.cpp
+  - Telegram/SourceFiles/nx/secrets/secret_store.h
+  - Telegram/SourceFiles/nx/secrets/secret_store.cpp
+  - Telegram/SourceFiles/nx/secrets/secret_store_linux.cpp
+  - Telegram/SourceFiles/nx/secrets/secret_store_mac.mm
+  - Telegram/SourceFiles/nx/secrets/secret_store_win.cpp
+hooks:
+  - nx-settings-transfer-core
+  - nx-settings-transfer-core-header
+  - nx-device-profile-telegram-sourcefiles-storage-localstorage-cpp
+  - nx-device-profile-telegram-sourcefiles-storage-localstorage-h
+  - nx-local-transcription-shutdown
+  - nx-settings-sync-ssh-helper
+external_endpoints:
+  - User-configured HTTPS synchronization origin (configured_sync)
+  - User-configured SSH installation host (configured_sync_ssh)
+dependencies:
+  - nx-settings
+  - network-policy
+  - connection-ledger
+  - device-profile
+upstream_touch_budget:
+  max_files: 6
+  max_hunks: 40
+  max_added_lines: 270
+acceptance_tests:
+  - id: settings-sync-contract
+    kind: static
+    command: python3 -B .fork/tests/check_settings_sync.py
+  - id: settings-sync-native-parity
+    kind: native
+    requirement: Run shared native conformance under verified MemoryMax <= 4 GiB, swap 0 and one compiler job.
+  - id: settings-file-snapshot
+    kind: static
+    command: python3 -B .fork/tests/check_settings_file.py
+  - id: settings-file-native-interop
+    kind: native
+    requirement: Run shared C++ and JNI Java file conformance under verified MemoryMax <= 4 GiB, swap 0 and one job. Full client compilation and durable store/UI acceptance remain open.
+  - id: settings-transfer-runtime
+    kind: manual
+    requirement: Follow .fork/docs/settings-sync.md; verify encrypted file round trips, per-key approval, unchanged staged network/resources, stale preview, write failures and startup recovery.
+  - id: settings-server-codec-snapshot
+    kind: static
+    command: python3 -B .fork/tests/check_sync_client.py
+  - id: settings-server-runtime
+    kind: manual
+    requirement: Follow .fork/docs/settings-sync.md for two-device enrollment, offline convergence, SSE, background pause, vault/TLS failures and SSH installation. Full runtime acceptance is pending for this initial WIP implementation.

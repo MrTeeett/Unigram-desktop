@@ -1,0 +1,528 @@
+#include "nx/settings/server_sync.h"
+
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "main/main_session.h"
+#include "nx/secrets/secret_store.h"
+#include "nx/settings/settings_transfer.h"
+#include "nx/settings/general_settings.h"
+#include "nx/settings/chat_settings.h"
+#include "nx/translation/translation_settings.h"
+#include "nx/settings/server_sync_http.h"
+#include "nx/settings/server_sync_wire.h"
+#include "storage/localstorage.h"
+#include "base/weak_ptr.h"
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QSaveFile>
+#include <QtCore/QTimer>
+#include <chrono>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+namespace Nx::ServerSync {
+namespace {
+
+namespace Client = Sync::Client;
+namespace File = Sync::File;
+namespace Transfer = SettingsTransfer;
+using namespace Sync::Contracts;
+using Object = QJsonObject;
+using namespace std::literals;
+constexpr auto kPlatform = Platform::Desktop;
+
+qint64 Now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+QString Flag(Main::Session *session) { return u"nx-sync-enabled-"_q+Wire::Scope(Transfer::Account(session)); }
+Object Read(Main::Session *session) {
+	auto value = Secrets::Read(Secrets::Slot::SettingsSync,Wire::Scope(Transfer::Account(session)));
+	if (value.status == Secrets::Status::Missing) return {};
+	if (value.status != Secrets::Status::Success) Wire::Invalid();
+	const auto parsed = QJsonDocument::fromJson(value.value.bytes());
+	if (!parsed.isObject() || parsed.object()[u"version"_q].toInt() != 1 || !Wire::Account(parsed.object()).matches(Transfer::Account(session))) Wire::Invalid();
+	return parsed.object();
+}
+void Save(Main::Session *session,const Object &config) {
+	if (Secrets::Write(Secrets::Slot::SettingsSync,Secrets::Value(QJsonDocument(config).toJson(QJsonDocument::Compact)),Wire::Scope(Transfer::Account(session))) != Secrets::Status::Success) Wire::Invalid();
+	Core::App().settings().writePref<bool>(Flag(session).toStdString(),config[u"enabled"_q].toBool());
+	if (!Local::writeSettingsForImport()) Wire::Invalid();
+}
+Selection Selected() {
+	auto result = Transfer::Selection(); if (!result) Wire::Invalid(); result->enabled = true; return *result;
+}
+QString Policy() {
+	const auto selected = Selected(); auto writer = Client::Writer("NX-SYNC-SELECTION");
+	for (const auto &[id,direction] : selected.categories) writer.Field(id).Counter(int(direction));
+	writer.Flag(true);
+	for (const auto &[id,direction] : selected.fields) writer.Field(id).Counter(int(direction));
+	return QString::fromLatin1(Wire::Hash(Wire::Array(writer.Finish())).toHex());
+}
+QString Path(const Object &config,const QString &suffix) {
+	const auto id = config[u"profile_id"_q].toString(); if (!Client::ValidId(id.toStdString())) Wire::Invalid();
+	return u"/v1/profiles/"_q+id+suffix;
+}
+QByteArray InvitationAAD(const Object &config) {
+	return Wire::Array(Client::Writer("NX-SYNC-KEYS\0v1\0"sv).Field(config[u"profile_id"_q].toString().toStdString())
+		.Field(config[u"generation"_q].toString().toStdString()).Field(config[u"device_id"_q].toString().toStdString()).Finish());
+}
+void CheckCredential(const Object &config,const Object &credential) {
+	for (const auto key : {"profile_id","device_id","generation","token"}) if (config[QLatin1String(key)] != credential[QLatin1String(key)]) Wire::Invalid();
+}
+bool SyncDirectory(const QString &path) {
+#ifdef Q_OS_WIN
+	return true;
+#else
+	const auto descriptor = ::open(QFile::encodeName(path).constData(),O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (descriptor < 0) return false;
+	const auto synced = ::fsync(descriptor) == 0; ::close(descriptor); return synced;
+#endif
+}
+
+class Checkpoint {
+public:
+	Client::State state;
+	Object metadata;
+	explicit Checkpoint(Object config) : _config(std::move(config)), _scope(Wire::Scope(Wire::Account(_config))) {
+		const auto directory = cWorkingDir()+u"tdata/nx-sync-v1"_q;
+		if (QFileInfo(directory).isSymLink() || !QDir().mkpath(directory)
+			|| !QFile::setPermissions(directory,QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) Wire::Invalid();
+		_path = directory+u"/"_q+_scope+u".state"_q;
+		if (QFileInfo(_path).isSymLink()) Wire::Invalid();
+		if (!QFile::exists(_path)) {
+			metadata = {{u"version"_q,1},{u"revision"_q,u"0"_q},{u"sequence"_q,u"0"_q},{u"control_revision"_q,u"0"_q},{u"cursors"_q,Object()},{u"review"_q,true}}; return;
+		}
+		auto file = QFile(_path);
+		if (!file.open(QIODevice::ReadOnly) || file.size() <= 40 || file.size() > NX_SYNC_LOCAL_MAX_BYTES) Wire::Invalid();
+		auto plaintext = Wire::Crypt(_config,"local_key",3,_scope.toUtf8(),file.read(NX_SYNC_LOCAL_MAX_BYTES),false);
+		const auto parsed = QJsonDocument::fromJson(plaintext); Wire::Wipe(plaintext);
+		if (!parsed.isObject() || parsed.object()[u"version"_q].toInt() != 1) {
+			Wire::Invalid();
+		}
+		metadata = parsed.object();
+		const auto entries = Client::Decode(Wire::Vector(Wire::Raw(metadata,"entries")),Wire::Account(_config));
+		const auto observed = Client::Decode(Wire::Vector(Wire::Raw(metadata,"observed")),Wire::Account(_config));
+		if (!entries || !observed || !state.merge(*entries)) Wire::Invalid();
+		state.counter = std::max(state.counter,Wire::Number(metadata,"counter"));
+		for (const auto &[id,entry] : *observed) state.observed[id] = entry.value;
+	}
+	void save() {
+		const auto entries = Client::Encode(Wire::Account(_config),kPlatform,state.entries);
+		auto observed = Client::Entries();
+		for (const auto &[id,value] : state.observed) observed[id] = {1,_config[u"device_id"_q].toString().toStdString(),value};
+		const auto baseline = Client::Encode(Wire::Account(_config),kPlatform,observed);
+		if (!entries || !baseline) Wire::Invalid();
+		metadata[u"entries"_q] = QString::fromLatin1(Wire::Array(*entries).toBase64());
+		metadata[u"observed"_q] = QString::fromLatin1(Wire::Array(*baseline).toBase64());
+		metadata[u"counter"_q] = QString::number(state.counter);
+		auto plaintext = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
+		auto box = QByteArray();
+		try { box = Wire::Crypt(_config,"local_key",3,_scope.toUtf8(),plaintext,true); } catch (...) { Wire::Wipe(plaintext); throw; }
+		Wire::Wipe(plaintext);
+		auto file = QSaveFile(_path); file.setDirectWriteFallback(false);
+		if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+			|| file.write(box) != box.size() || !file.flush()) Wire::Invalid();
+#ifdef Q_OS_WIN
+		const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));
+		if (handle == INVALID_HANDLE_VALUE || !FlushFileBuffers(handle)) Wire::Invalid();
+#else
+		if (::fsync(file.handle()) != 0) Wire::Invalid();
+#endif
+		if (!file.commit() || !SyncDirectory(QFileInfo(_path).absolutePath())) Wire::Invalid();
+	}
+private:
+	Object _config;
+	QString _scope;
+	QString _path;
+
+};
+
+class Service final : public QObject {
+public:
+	Service() : QObject(QCoreApplication::instance()) {
+		_timer.setInterval(2000);
+		QObject::connect(&_timer,&QTimer::timeout,this,[=] { tick(); });
+		Transfer::SelectionChanges() | rpl::on_next([=] { if (!_applying) cancel(); },_lifetime);
+		const auto changed = [=] { if (!_applying) { _requested = true; _next = std::min(_next,Now()+2000); } };
+		General::Changes() | rpl::on_next(changed,_lifetime);
+		Chats::Changes() | rpl::on_next(changed,_lifetime);
+		Translation::Changes() | rpl::on_next(changed,_lifetime);
+		Core::App().settings().proxy().connectionTypeChanges() | rpl::on_next([=] { cancel(); },_lifetime);
+		_timer.start();
+	}
+	void cancel() {
+		++_generation; stopWatch(); _requested = true; _next = 0;
+		if (_http) { _http->cancel(); finish({u"paused"_q}); }
+	}
+	bool begin(Main::Session *session,Callback done) {
+		if (_busy) { if (done) done({u"busy"_q}); return false; }
+		_busy = true; _session = base::make_weak(session); _done = std::move(done);
+		try { _config = Read(session); return true; } catch (...) { finish({u"unavailable"_q}); return false; }
+	}
+	void forget(Main::Session *session,Callback done) {
+		cancel();
+		if (_busy) { if (done) done({u"busy"_q}); return; }
+		try {
+			Core::App().settings().writePref<bool>(Flag(session).toStdString(),false);
+			if (!Local::writeSettingsForImport()) Wire::Invalid();
+			const auto scope = Wire::Scope(Transfer::Account(session));
+			const auto removed = Secrets::Remove(Secrets::Slot::SettingsSync,scope);
+			if (removed != Secrets::Status::Success && removed != Secrets::Status::Missing) Wire::Invalid();
+			const auto directory = cWorkingDir()+u"tdata/nx-sync-v1"_q;
+			const auto path = directory+u"/"_q+scope+u".state"_q;
+			if (QFileInfo(directory).isSymLink() || QFileInfo(path).isSymLink()) Wire::Invalid();
+			if (QFile::exists(path) && (!QFile::remove(path) || !SyncDirectory(directory))) Wire::Invalid();
+			_config = {}; if (done) done({u"disconnected"_q});
+		} catch (...) { if (done) done({u"unavailable"_q}); }
+	}
+	void finish(Result result) {
+		_busy = false;
+		if (const auto closing = _http.release()) { closing->cancel(); closing->deleteLater(); }
+		_checkpoint.reset();
+		if (result.message == u"unavailable"_q) { _failures = std::min(_failures+1,7); _next = Now()+std::min(300000,2000 << _failures); }
+		else { _failures = 0; _next = Now()+(_requested ? 2000 : 120000); }
+		auto done = std::exchange(_done,Callback()); if (done) done(std::move(result));
+	}
+	void request(QByteArray method,QString path,Object body,QByteArray etag,Fn<void(Reply)> next) {
+		if (!_http) _http = std::make_unique<Http>(_config,this);
+		const auto generation = _generation;
+		_http->request(std::move(method),std::move(path),std::move(body),std::move(etag),[=, next = std::move(next)](Reply reply) {
+			if (!_busy || generation != _generation) return;
+			try {
+				const auto session = _session.get(); if (!session || Core::App().maybePrimarySession() != session) { finish({u"paused"_q}); return; }
+				if (!Wire::Account(_config).matches(Transfer::Account(session))) Wire::Invalid();
+				if (!reply.error.isEmpty()) {
+					if (reply.status == 401 || reply.status == 403 || reply.status == 410 || reply.error == u"stale_epoch"_q || reply.error == u"server_reset"_q) {
+						_config[u"enabled"_q] = false; Save(session,_config); stopWatch();
+					}
+					finish({reply.error}); return;
+				}
+				next(std::move(reply));
+			} catch (const Wire::InvalidData &) {
+				try { if (const auto session = _session.get()) { _config[u"enabled"_q] = false; Save(session,_config); stopWatch(); } } catch (...) { }
+				finish({u"unavailable"_q});
+			} catch (...) { finish({u"unavailable"_q}); }
+		});
+	}
+	void setEnabled(Main::Session *session,bool enabled,Callback done) {
+		if (!enabled) {
+			cancel();
+			Core::App().settings().writePref<bool>(Flag(session).toStdString(),false);
+			if (!Local::writeSettingsForImport()) { if (done) done({u"unavailable"_q}); return; }
+		}
+		if (!begin(session,std::move(done))) return;
+		try {
+			if (!_config[u"connected"_q].toBool()) { finish({u"not_connected"_q}); return; }
+			if (enabled) {
+				const auto checkpoint = Checkpoint(_config);
+				if (checkpoint.metadata[u"review"_q].toBool(true) || checkpoint.metadata[u"policy"_q].toString() != Policy()) { finish({u"review_required"_q}); return; }
+			}
+			_config[u"enabled"_q] = enabled; Save(session,_config); _requested = true; finish({enabled ? u"enabled"_q : u"paused"_q});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void deviceRequest(Main::Session *session,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		try {
+			if (_config.value(u"connected"_q).toBool()) { finish({u"already_connected"_q}); return; }
+			if (_config.isEmpty()) { _config = Wire::Keys(Transfer::Account(session)); Save(session,_config); }
+			auto code = Object{{u"version"_q,1},{u"device_id"_q,_config[u"device_id"_q]},{u"public_key"_q,_config[u"device_public_key"_q]}};
+			Wire::Bind(code,Transfer::Account(session)); finish({u"device_request"_q,Wire::Code(u"nxdevice1:"_q,code)});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void connect(Main::Session *session,QString code,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		try {
+			const auto input = Wire::DecodeCode(u"nxsync1:"_q,code);
+			if (!Http::ValidOrigin(QUrl(input[u"endpoint"_q].toString()))) Wire::Invalid();
+			if (_config[u"connected"_q].toBool()) { finish({u"already_connected"_q}); return; }
+			if (input[u"kind"_q].toString() == u"bootstrap"_q) {
+				if (_config.isEmpty() || _config[u"ticket"_q] != input[u"ticket"_q]) {
+					_config = Wire::Keys(Transfer::Account(session));
+					for (const auto key : {"endpoint","pin","generation","ticket"}) _config[QLatin1String(key)] = input[QLatin1String(key)];
+					_config[u"profile_id"_q] = Wire::RandomId(); _config[u"bootstrap_operation"_q] = Wire::RandomId();
+					auto seed = Wire::Random(32), publicKey = QByteArray(32,'\0');
+					if (nx_sync_public(reinterpret_cast<const unsigned char*>(seed.constData()),reinterpret_cast<unsigned char*>(publicKey.data())) != 0) { Wire::Wipe(seed); Wire::Invalid(); }
+					_config[u"owner_seed"_q] = QString::fromLatin1(seed.toBase64()); Wire::Wipe(seed);
+					_config[u"owner_public_key"_q] = QString::fromLatin1(publicKey.toBase64());
+					auto root = Wire::Random(32); _config[u"root_key"_q] = QString::fromLatin1(root.toBase64()); Wire::Wipe(root);
+					_config[u"key_epoch"_q] = u"1"_q; _config[u"mode_epoch"_q] = u"1"_q; Save(session,_config);
+				}
+				request("POST",u"/v1/bootstrap"_q,Wire::Bootstrap(_config),{},[=](Reply reply) { CheckCredential(_config,reply.body); connected(); });
+			} else if (input[u"kind"_q].toString() == u"join"_q) {
+				if (_config.isEmpty() || _config[u"device_id"_q] != input[u"device_id"_q]) { finish({u"device_request_required"_q}); return; }
+				for (const auto key : {"endpoint","pin","profile_id","generation"}) _config[QLatin1String(key)] = input[QLatin1String(key)];
+				if (_config[u"join_ticket"_q] != input[u"ticket"_q]) { _config[u"join_ticket"_q] = input[u"ticket"_q]; _config[u"join_operation"_q] = Wire::RandomId(); Save(session,_config); }
+				auto claim = Object{{u"profile_id"_q,_config[u"profile_id"_q]},{u"generation"_q,_config[u"generation"_q]},{u"device_id"_q,_config[u"device_id"_q]},
+					{u"operation_id"_q,_config[u"join_operation"_q]},{u"ticket"_q,input[u"ticket"_q]},{u"token"_q,_config[u"token"_q]}};
+				auto writer = Client::Writer("NX-SYNC-JOIN\0v1\0"sv);
+				for (const auto key : {"profile_id","generation","device_id","operation_id","ticket","token"}) writer.Field(claim[QLatin1String(key)].toString().toStdString());
+				claim[u"signature"_q] = QString::fromLatin1(Wire::Sign(_config,"device_seed",Wire::Array(writer.Finish())).toBase64());
+				request("POST",u"/v1/join"_q,claim,{},[=](Reply reply) {
+					CheckCredential(_config,reply.body[u"credential"_q].toObject());
+					auto wrapping = Object{{u"key"_q,input[u"wrapping_key"_q]}};
+					auto plaintext = Wire::Crypt(wrapping,"key",2,InvitationAAD(_config),Wire::Raw(reply.body,"box"),false);
+					const auto share = QJsonDocument::fromJson(plaintext).object(); Wire::Wipe(plaintext);
+					if (!Wire::Account(share).matches(Transfer::Account(session))) Wire::Invalid();
+					for (const auto key : {"root_key","owner_public_key","key_epoch","mode_epoch"}) _config[QLatin1String(key)] = share[QLatin1String(key)];
+					request("GET",Path(_config,u"/control"_q),{},{},[=](Reply control) { const auto writers = Wire::VerifyControl(_config,control.body,control.etag.mid(1,control.etag.size()-2).toLongLong()); if (writers.empty()) Wire::Invalid(); connected(); });
+				});
+			} else Wire::Invalid();
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void connected() {
+		_config[u"connected"_q] = true; _config[u"enabled"_q] = false; Save(_session.get(),_config);
+		auto checkpoint = Checkpoint(_config); checkpoint.save(); finish({u"connected"_q});
+	}
+	void ping(Main::Session *session,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		if (_config.isEmpty()) { finish({u"not_connected"_q}); return; }
+		const auto started = Now(); request("GET",u"/health"_q,{},{},[=](Reply reply) {
+			finish({reply.body[u"status"_q].toString() == u"ready"_q && reply.body[u"protocol_version"_q].toInt() == 1 ? u"ping:"_q+QString::number(Now()-started) : u"not_ready"_q});
+		});
+	}
+	void synchronize(Main::Session *session,bool review,bool publish,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		try {
+			if (!_config[u"connected"_q].toBool()) { finish({u"not_connected"_q}); return; }
+			if (!review && !_config[u"enabled"_q].toBool()) { finish({u"paused"_q}); return; }
+			_requested = false; _review = review; _publish = publish;
+			_checkpoint = std::make_unique<Checkpoint>(_config);
+			if (_checkpoint->metadata[u"policy"_q].toString() != Policy() || _checkpoint->metadata.contains(u"applying"_q)) _checkpoint->metadata[u"review"_q] = true;
+			if (_checkpoint->metadata[u"review"_q].toBool() && !review) { _checkpoint->save(); finish({u"review_required"_q}); return; }
+			observe(false); _checkpoint->save();
+			request("GET",Path(_config,u"/state"_q),{},_checkpoint->metadata[u"etag"_q].toString().toLatin1(),[=](Reply reply) {
+				if (reply.status == 304) { finishPull(); return; }
+				_stateReply = reply; const auto revision = Wire::Number(reply.body,"control_revision");
+				if (revision < Wire::Number(_checkpoint->metadata,"control_revision")) Wire::Invalid();
+				request("GET",Path(_config,u"/control"_q),{},{},[=](Reply control) {
+					if (control.etag != '"'+QByteArray::number(revision)+'"') { finish({u"unavailable"_q}); return; }
+					_writers = Wire::VerifyControl(_config,control.body,revision); _heads = _stateReply.body[u"heads"_q].toArray();
+					if (_heads.size() > 64) {
+						Wire::Invalid();
+					}
+					_headIndex = 0;
+					nextEnvelope();
+				});
+			});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void observe(bool publish) {
+		const auto snapshot = Transfer::SyncSnapshot(_session.get());
+		if (!snapshot || !_checkpoint->state.observe(*snapshot,Selected(),_config[u"device_id"_q].toString().toStdString(),publish)) Wire::Invalid();
+	}
+	void nextEnvelope() {
+		if (_headIndex == _heads.size()) {
+			_checkpoint->metadata[u"control_revision"_q] = _stateReply.body[u"control_revision"_q];
+			_checkpoint->metadata[u"etag"_q] = QString::fromLatin1(_stateReply.etag); _checkpoint->save(); finishPull(); return;
+		}
+		const auto head = _heads[_headIndex++].toObject(); const auto device = head[u"device_id"_q].toString();
+		if (!_writers.contains(device.toStdString())) Wire::Invalid();
+		const auto prior = _checkpoint->metadata[u"cursors"_q].toObject()[device].toObject();
+		if (!prior.isEmpty()) {
+			const auto before = Wire::Number(prior,"sequence"), after = Wire::Number(head,"sequence");
+			if (after < before || (after == before && prior[u"sha256"_q] != head[u"sha256"_q])) Wire::Invalid();
+			if (after == before) { nextEnvelope(); return; }
+		}
+		request("GET",Path(_config,u"/envelopes/"_q+device),{},{},[=](Reply envelope) {
+			if (envelope.etag != '"'+head[u"revision"_q].toString().toLatin1()+'"') { finish({u"unavailable"_q}); return; }
+			if (!_checkpoint->state.merge(Wire::Open(_config,envelope.body,head,_writers))) Wire::Invalid();
+			if (device == _config[u"device_id"_q].toString()) {
+				const auto pending = _checkpoint->metadata[u"pending"_q].toObject();
+				if (!pending.isEmpty() && pending[u"sequence"_q] == head[u"sequence"_q] && pending[u"payload"_q] == envelope.body[u"payload"_q]) {
+					_checkpoint->metadata[u"sent_hash"_q] = _checkpoint->metadata[u"pending_hash"_q]; _checkpoint->metadata.remove(u"pending"_q);
+				} else if (Wire::Number(head,"sequence") > Wire::Number(_checkpoint->metadata,"sequence")) {
+					const auto abandoned = _checkpoint->metadata[u"abandoned"_q].toObject(); if (abandoned.isEmpty() || abandoned[u"payload"_q] != envelope.body[u"payload"_q]) Wire::Invalid();
+					_checkpoint->metadata.remove(u"pending"_q); _checkpoint->metadata.remove(u"abandoned"_q);
+				}
+				_checkpoint->metadata[u"revision"_q] = head[u"revision"_q]; _checkpoint->metadata[u"sequence"_q] = head[u"sequence"_q];
+			}
+			auto cursors = _checkpoint->metadata[u"cursors"_q].toObject(); cursors[device] = head; _checkpoint->metadata[u"cursors"_q] = cursors;
+			nextEnvelope();
+		});
+	}
+	void abandon() {
+		if (_checkpoint->metadata[u"policy"_q].toString() != Policy() && _checkpoint->metadata.contains(u"pending"_q)) {
+			_checkpoint->metadata[u"abandoned"_q] = _checkpoint->metadata[u"pending"_q]; _checkpoint->metadata.remove(u"pending"_q);
+		}
+	}
+	void finishPull() {
+		if (_publish) { abandon(); observe(true); _checkpoint->metadata[u"review"_q] = false; _checkpoint->metadata[u"policy"_q] = Policy(); _checkpoint->metadata.remove(u"applying"_q); _checkpoint->save(); }
+		else {
+			observe(false); _checkpoint->save();
+			const auto preview = Transfer::SyncPreview(_session.get(),_checkpoint->state.received(Wire::Account(_config),kPlatform,Selected()),_checkpoint->state.deleted(kPlatform,Selected()));
+			if (!preview) Wire::Invalid();
+			if (_review) { finish({u"preview"_q,{},*preview}); return; }
+			auto approved = std::set<std::string>();
+			for (const auto &change : preview->changes()) if (change.group != File::Group::Network && change.group != File::Group::Resources) approved.insert(change.id);
+			applyPreview(*preview,approved,false);
+		}
+		if (_checkpoint->metadata[u"policy"_q].toString() != Policy()) { finish({u"review_required"_q}); return; }
+		const auto encoded = Client::Encode(Wire::Account(_config),kPlatform,_checkpoint->state.outgoing(_config[u"device_id"_q].toString().toStdString(),kPlatform,Selected())); if (!encoded) Wire::Invalid();
+		auto bytes = Wire::Array(*encoded); const auto hash = QString::fromLatin1(Wire::Hash(bytes).toHex());
+		if (_checkpoint->metadata[u"sent_hash"_q].toString() == hash) { Wire::Wipe(bytes); finish({u"synced"_q}); return; }
+		auto pending = _checkpoint->metadata[u"pending"_q].toObject();
+		if (pending.isEmpty()) {
+			const auto sequence = Wire::Number(_checkpoint->metadata,"sequence"); if (sequence == INT64_MAX) { Wire::Wipe(bytes); Wire::Invalid(); }
+			pending = Wire::Envelope(_config,bytes,Wire::Number(_checkpoint->metadata,"revision"),sequence+1);
+			_checkpoint->metadata[u"pending"_q] = pending; _checkpoint->metadata[u"pending_hash"_q] = hash; _checkpoint->save();
+		}
+		Wire::Wipe(bytes);
+		request("PUT",Path(_config,u"/envelopes/"_q+_config[u"device_id"_q].toString()),pending,{},[=](Reply receipt) {
+			if (receipt.body[u"operation_id"_q] != pending[u"operation_id"_q] || Wire::Number(receipt.body,"revision") != Wire::Number(pending,"expected_revision")+1) Wire::Invalid();
+			_checkpoint->metadata[u"revision"_q] = receipt.body[u"revision"_q]; _checkpoint->metadata[u"sequence"_q] = pending[u"sequence"_q];
+			_checkpoint->metadata[u"sent_hash"_q] = _checkpoint->metadata[u"pending_hash"_q]; _checkpoint->metadata.remove(u"pending"_q); _checkpoint->save(); finish({u"synced"_q});
+		});
+	}
+	void applyPreview(const File::Preview &preview,const std::set<std::string> &approved,bool acceptPolicy) {
+		_checkpoint->metadata[u"applying"_q] = true; _checkpoint->save();
+		_applying = true;
+		const auto restore = gsl::finally([&] { _applying = false; });
+		const auto result = Transfer::Apply(_session.get(),preview,approved);
+		if (result != File::ApplyResult::Applied && result != File::ApplyResult::NoChanges) Wire::Invalid();
+		if (acceptPolicy) {
+			for (const auto &change : preview.changes()) if (!approved.contains(change.id) && change.group != File::Group::Network && change.group != File::Group::Resources) {
+				if (!Transfer::Select(change.id,false,Direction::Off)) Wire::Invalid();
+			}
+			_checkpoint->metadata[u"review"_q] = false; _checkpoint->metadata[u"policy"_q] = Policy();
+		}
+		_checkpoint->state.observed.clear(); observe(false); _checkpoint->metadata.remove(u"applying"_q); _checkpoint->save();
+	}
+	void apply(Main::Session *session,File::Preview preview,std::set<std::string> approved,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		try { _checkpoint = std::make_unique<Checkpoint>(_config); abandon(); applyPreview(preview,approved,true); _requested = true; finish({u"applied"_q}); }
+		catch (...) { _applying = false; finish({u"unavailable"_q}); }
+	}
+	void addDevice(Main::Session *session,QString code,Callback done) {
+		if (!begin(session,std::move(done))) return;
+		try {
+			if (!_config.contains(u"owner_seed"_q)) { finish({u"owner_required"_q}); return; }
+			const auto device = Wire::DecodeCode(u"nxdevice1:"_q,code);
+			if (!Wire::Account(device).matches(Transfer::Account(session)) || !Client::ValidId(device[u"device_id"_q].toString().toStdString()) || Wire::Raw(device,"public_key").size() != 32) Wire::Invalid();
+			_checkpoint = std::make_unique<Checkpoint>(_config);
+			const auto pending = _checkpoint->metadata[u"enrollment"_q].toObject();
+			const auto expired = pending.contains(u"expires_at"_q) && Wire::Number(pending,"expires_at") <= QDateTime::currentSecsSinceEpoch();
+			if (!pending.isEmpty() && !expired && pending[u"device_id"_q] == device[u"device_id"_q]) { issueInvitation(); return; }
+			request("GET",Path(_config,u"/control"_q),{},{},[=](Reply reply) {
+				const auto revision = reply.etag.mid(1,reply.etag.size()-2).toLongLong();
+				const auto writers = Wire::VerifyControl(_config,reply.body,revision); if (writers.empty() || revision == INT64_MAX) Wire::Invalid();
+				auto control = reply.body; auto members = control[u"members"_q].toArray(); auto found = false;
+				for (const auto value : members) { const auto member = value.toObject(); if (member[u"device_id"_q] == device[u"device_id"_q]) { if (member[u"public_key"_q] != device[u"public_key"_q]) Wire::Invalid(); found = true; } }
+				if (!found) members.append(Object{{u"device_id"_q,device[u"device_id"_q]},{u"public_key"_q,device[u"public_key"_q]},{u"role"_q,u"writer"_q}});
+				control[u"members"_q] = members; control[u"operation_id"_q] = Wire::RandomId(); control[u"expected_revision"_q] = QString::number(revision);
+				control[u"signature"_q] = QString::fromLatin1(Wire::Sign(_config,"owner_seed",Wire::ControlBytes(control)).toBase64());
+				auto share = Object(); Wire::Bind(share,Transfer::Account(session));
+				for (const auto key : {"root_key","owner_public_key","key_epoch","mode_epoch"}) share[QLatin1String(key)] = _config[QLatin1String(key)];
+				const auto ticket = QString::fromLatin1(Wire::Random(32).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+				auto wrapping = Wire::Random(32); const auto wrappingCode = QString::fromLatin1(wrapping.toBase64());
+				auto key = Object{{u"key"_q,wrappingCode}}; Wire::Wipe(wrapping); auto target = _config; target[u"device_id"_q] = device[u"device_id"_q];
+				auto plaintext = QJsonDocument(share).toJson(QJsonDocument::Compact); auto box = QByteArray();
+				try { box = Wire::Crypt(key,"key",2,InvitationAAD(target),plaintext,true); } catch (...) { Wire::Wipe(plaintext); throw; } Wire::Wipe(plaintext);
+				auto invitation = Object{{u"profile_id"_q,_config[u"profile_id"_q]},{u"generation"_q,_config[u"generation"_q]},{u"operation_id"_q,Wire::RandomId()},
+					{u"expected_revision"_q,QString::number(revision+1)},{u"device_id"_q,device[u"device_id"_q]},
+					{u"ticket_hash"_q,QString::fromLatin1(Wire::Hash(ticket.toUtf8()).toBase64())},{u"box"_q,QString::fromLatin1(box.toBase64())}};
+				const auto signedBytes = Client::Writer("NX-SYNC-INVITE\0v1\0"sv).Field(_config[u"profile_id"_q].toString().toStdString()).Field(_config[u"generation"_q].toString().toStdString())
+					.Field(invitation[u"operation_id"_q].toString().toStdString()).Field(device[u"device_id"_q].toString().toStdString()).Counter(revision+1)
+					.Raw(Wire::Vector(Wire::Raw(invitation,"ticket_hash"))).Raw(Wire::Vector(Wire::Hash(box))).Finish();
+				invitation[u"signature"_q] = QString::fromLatin1(Wire::Sign(_config,"owner_seed",Wire::Array(signedBytes)).toBase64());
+				auto code = Object{{u"version"_q,1},{u"kind"_q,u"join"_q},{u"endpoint"_q,_config[u"endpoint"_q]},{u"pin"_q,_config[u"pin"_q]},
+					{u"profile_id"_q,_config[u"profile_id"_q]},{u"generation"_q,_config[u"generation"_q]},{u"device_id"_q,device[u"device_id"_q]},{u"ticket"_q,ticket},{u"wrapping_key"_q,wrappingCode}};
+				_checkpoint->metadata[u"enrollment"_q] = Object{{u"device_id"_q,device[u"device_id"_q]},{u"control"_q,control},{u"invitation"_q,invitation},{u"code"_q,code}};
+				_checkpoint->save(); issueInvitation();
+			});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void issueInvitation() {
+		const auto pending = _checkpoint->metadata[u"enrollment"_q].toObject();
+		request("PUT",Path(_config,u"/control"_q),pending[u"control"_q].toObject(),{},[=](Reply control) {
+			if (control.body.isEmpty()) Wire::Invalid();
+			request("POST",Path(_config,u"/invitations"_q),pending[u"invitation"_q].toObject(),{},[=](Reply issued) {
+				if (Wire::Number(issued.body,"expires_at") <= QDateTime::currentSecsSinceEpoch()) {
+					_checkpoint->metadata.remove(u"enrollment"_q); _checkpoint->save(); finish({u"invitation_expired"_q}); return;
+				}
+				auto saved = pending; saved[u"expires_at"_q] = issued.body[u"expires_at"_q];
+				_checkpoint->metadata[u"enrollment"_q] = saved; _checkpoint->save();
+				auto code = pending[u"code"_q].toObject(); code[u"expires_at"_q] = issued.body[u"expires_at"_q]; finish({u"invitation"_q,Wire::Code(u"nxsync1:"_q,code)});
+			});
+		});
+	}
+	void stopWatch() { _watch.reset(); _streamReady = false; _streamRetry = 0; }
+	void tick() {
+		const auto session = Core::App().maybePrimarySession();
+		if (!session || !Enabled(session)) { stopWatch(); return; }
+		if (_watchSession.get() != session) stopWatch();
+		if (!_watch && Now() >= _streamRetry) {
+			try {
+				const auto config = Read(session); _watchSession = base::make_weak(session); _watch = std::make_unique<Http>(config,this);
+				_watch->watch(Path(config,u"/events"_q),[=] { _streamReady = true; _requested = true; _next = 0; },[=](int status) {
+					if (const auto closing = _watch.release()) {
+						closing->deleteLater();
+					}
+					_streamReady = false;
+					_streamRetry = Now()+30000;
+					if ((status == 401 || status == 403 || status == 410) && _watchSession.get()) setEnabled(_watchSession.get(),false,{});
+				});
+			} catch (...) { _watch.reset(); _streamRetry = Now()+30000; }
+		}
+		if (!_busy && (_requested || !_streamReady) && Now() >= _next) synchronize(session,false,false,{});
+	}
+private:
+	QTimer _timer;
+	rpl::lifetime _lifetime;
+	base::weak_ptr<Main::Session> _session;
+	base::weak_ptr<Main::Session> _watchSession;
+	Object _config;
+	std::unique_ptr<Http> _http;
+	std::unique_ptr<Http> _watch;
+	std::unique_ptr<Checkpoint> _checkpoint;
+	Callback _done;
+	std::map<std::string,QByteArray> _writers;
+	QJsonArray _heads;
+	Reply _stateReply;
+	int _headIndex = 0;
+	int _failures = 0;
+	int _generation = 0;
+	qint64 _next = 0;
+	qint64 _streamRetry = 0;
+	bool _busy = false;
+	bool _review = false;
+	bool _publish = false;
+	bool _applying = false;
+	bool _requested = true;
+	bool _streamReady = false;
+
+};
+
+Service *Instance() { static auto instance = new Service(); return instance; }
+
+} // namespace
+
+void Start() { Instance(); }
+void Cancel() { Instance()->cancel(); }
+void Forget(not_null<Main::Session*> session,Callback done) { Instance()->forget(session,std::move(done)); }
+bool Enabled(not_null<Main::Session*> session) { return Core::App().settings().readPref<bool>(Flag(session).toStdString(),false); }
+void SetEnabled(not_null<Main::Session*> session,bool enabled,Callback done) { Instance()->setEnabled(session,enabled,std::move(done)); }
+void PauseForServer(not_null<Main::Session*> session,QString pin,Callback done) {
+	try {
+		if (pin.isEmpty() || Read(session).value(u"pin"_q).toString() != pin) {
+			if (done) done({u"different_server"_q});
+			return;
+		}
+		SetEnabled(session,false,std::move(done));
+	} catch (...) { if (done) done({u"unavailable"_q}); }
+}
+void Connect(not_null<Main::Session*> session,QString code,Callback done) { Instance()->connect(session,std::move(code),std::move(done)); }
+void DeviceRequest(not_null<Main::Session*> session,Callback done) { Instance()->deviceRequest(session,std::move(done)); }
+void AddDevice(not_null<Main::Session*> session,QString request,Callback done) { Instance()->addDevice(session,std::move(request),std::move(done)); }
+void Ping(not_null<Main::Session*> session,Callback done) { Instance()->ping(session,std::move(done)); }
+void Synchronize(not_null<Main::Session*> session,bool review,bool publishLocal,Callback done) { Instance()->synchronize(session,review,publishLocal,std::move(done)); }
+void Apply(not_null<Main::Session*> session,File::Preview preview,std::set<std::string> approved,Callback done) { Instance()->apply(session,std::move(preview),std::move(approved),std::move(done)); }
+
+} // namespace Nx::ServerSync

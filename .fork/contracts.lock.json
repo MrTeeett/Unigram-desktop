@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": {
     "repository": "nx-shared",
-    "commit": "19036ddb07acaf30aae69d7f8486474be28706f8"
+    "commit": "de1bc1313ac189d35da8285d1a19629402d96856"
   },
   "files": [
     {
@@ -28,22 +28,22 @@
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_connection_ledger_entry.h",
       "sourcePath": "generated/desktop/nx_connection_ledger_entry.h",
-      "sha256": "c94e1c76c080c5f7c5dea58ca6299a840f47d0cb85e83dcfe066c6e9f5df94a2"
+      "sha256": "895fa398d5ec54523450b0c5d0538d51bccc28938a9f614a19bef630376989d3"
     },
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_network_decision.h",
       "sourcePath": "generated/desktop/nx_network_decision.h",
-      "sha256": "520d62a2b1b5515702b23e1166cdd8e9f5d2d38df67955cc732532a1fd71a7e7"
+      "sha256": "b331999d6927c17ffbb99a0b716b60933819948afcad3d01501649d1edc7636c"
     },
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_network_policy.h",
       "sourcePath": "generated/desktop/nx_network_policy.h",
-      "sha256": "493b7af85a3455d266b129fbdaaffefa2bfc481ccc92b2502bd6deb46ffdc4b1"
+      "sha256": "5f36e7aa88a56612abb0c3cb98680a4a95f54e0dbefe9dba9c99c0d5b4a4c78f"
     },
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_network_purpose.h",
       "sourcePath": "generated/desktop/nx_network_purpose.h",
-      "sha256": "99d5a1bd1267703e9d3c64caa88511c762ffff7a850119b6ba3c42a06b3822f6"
+      "sha256": "46cdc84dd78ebdcf09ca8db0ced443f803f42cacf1fa50ea5acf3d3099fc3b7c"
     },
     {
       "path": "Telegram/SourceFiles/nx/contracts/nx_telemetry_category.h",

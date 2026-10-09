@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "core/file_location.h"
 #include "core/application.h"
+#include "nx/settings/settings_transfer.h"
 #include "core/core_settings.h"
 #include "core/version.h"
 #include "media/audio/media_audio.h"
@@ -87,6 +88,7 @@ bool _backgroundCanWrite = true;
 int32 _oldSettingsVersion = 0;
 bool _settingsRewriteNeeded = false;
 bool _settingsWriteAllowed = false;
+bool _settingsLastWriteSucceeded = false;
 
 bool RemoveCompanionBackups(const QString &name) {
 	for (const auto suffix : { '0', '1' }) {
@@ -442,10 +444,16 @@ void start() {
 	_basePath = cWorkingDir() + u"tdata/"_q;
 	if (!QDir().exists(_basePath)) QDir().mkpath(_basePath);
 	LoadDeviceSettings();
+	if (Nx::Profile::SettingsAvailable() && !Nx::SettingsTransfer::RecoverBeforeStartup()) {
+		Nx::Profile::FailSettings();
+	}
 }
 
 bool retryDeviceSettings() {
 	if (!Nx::Profile::SettingsAvailable()) LoadDeviceSettings();
+	if (Nx::Profile::SettingsAvailable() && !Nx::SettingsTransfer::RecoverBeforeStartup()) {
+		Nx::Profile::FailSettings();
+	}
 	return Nx::Profile::SettingsAvailable();
 }
 
@@ -552,6 +560,7 @@ void LoadDeviceSettings() {
 }
 
 void writeSettings() {
+	_settingsLastWriteSucceeded = false;
 	if (!_settingsWriteAllowed) {
 		_settingsRewriteNeeded = true;
 
@@ -576,8 +585,9 @@ void writeSettings() {
 
 	if (!_settingsWriteAllowed) {
 		EncryptedDescriptor data(0);
-		if (!Nx::Profile::WriteSettings(
-			_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey))) {
+		_settingsLastWriteSucceeded = Nx::Profile::WriteSettings(
+			_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey));
+		if (!_settingsLastWriteSucceeded) {
 			LOG(("NX Error: Could not save protected settings."));
 		}
 		return;
@@ -635,10 +645,17 @@ void writeSettings() {
 		data.stream << quint32(dbiLanguagesKey) << quint64(_languagesKey);
 	}
 
-	if (!Nx::Profile::WriteSettings(
-		_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey))) {
+	_settingsLastWriteSucceeded = Nx::Profile::WriteSettings(
+		_basePath, _settingsSalt, PrepareEncrypted(data, SettingsKey));
+	if (!_settingsLastWriteSucceeded) {
 		LOG(("NX Error: Could not save protected settings."));
 	}
+}
+
+bool writeSettingsForImport() {
+	if (!_settingsWriteAllowed || !Nx::Profile::SettingsAvailable()) return false;
+	writeSettings();
+	return _settingsLastWriteSucceeded;
 }
 
 void rewriteSettingsIfNeeded() {

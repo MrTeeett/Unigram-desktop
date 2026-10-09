@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_common.h"
 #include "history/view/history_view_quick_action.h"
 #include "lang/lang_keys.h"
+#include "nx/settings/settings_transfer_state.h"
 #include "platform/platform_notifications_manager.h"
 #include "spellcheck/spellcheck_types.h"
 #include "storage/serialize_common.h"
@@ -1850,7 +1851,7 @@ bool Settings::translateChatEnabled() const {
 }
 
 rpl::producer<bool> Settings::translateChatEnabledValue() const {
-	return _translateChatEnabled.value();
+	return _translateChatEnabled.value() | rpl::filter([] { return !Nx::SettingsTransfer::InTransaction(); });
 }
 
 [[nodiscard]] const std::vector<LanguageId> &DefaultSkipLanguages() {
@@ -1905,7 +1906,9 @@ auto Settings::skipTranslationLanguages() const -> std::vector<LanguageId> {
 
 auto Settings::skipTranslationLanguagesValue() const
 -> rpl::producer<std::vector<LanguageId>> {
-	return _skipTranslationLanguages.value() | rpl::map(NonEmptySkipList);
+	return _skipTranslationLanguages.value()
+		| rpl::filter([] { return !Nx::SettingsTransfer::InTransaction(); })
+		| rpl::map(NonEmptySkipList);
 }
 
 void Settings::setRememberedDeleteMessageOnlyForYou(bool value) {
@@ -1975,7 +1978,70 @@ Ui::ChatsFiltersTabsMode Settings::chatFiltersTabsMode() const {
 
 auto Settings::chatFiltersTabsModeValue() const
 -> rpl::producer<Ui::ChatsFiltersTabsMode> {
-	return _chatFiltersTabsMode.value();
+	return _chatFiltersTabsMode.value() | rpl::filter([] { return !Nx::SettingsTransfer::InTransaction(); });
+}
+
+void Settings::notifySettingsImport() {
+	_translateChatEnabled.force_assign(_translateChatEnabled.current());
+	_skipTranslationLanguages.force_assign(_skipTranslationLanguages.current());
+	_chatFiltersTabsMode.force_assign(_chatFiltersTabsMode.current());
+}
+
+QByteArray Settings::settingsImportCheckpoint(uint32 fields) const {
+	if (fields & ~31U) return {};
+	auto bytes = QByteArray();
+	auto stream = QDataStream(&bytes, QIODevice::WriteOnly);
+	stream.setVersion(QDataStream::Qt_5_1);
+	stream << quint32(0x4e584331) << quint8(fields);
+	if (fields & 1) {
+		const auto font = _customFontFamily.toUtf8();
+		if (font.size() > 4096) return {};
+		stream << quint16(font.size());
+		if (stream.writeRawData(font.constData(), font.size()) != font.size()) return {};
+	}
+	if (fields & 2) stream << quint8(_chatFiltersTabsMode.current());
+	if (fields & 4) stream << SerializeVideoQuality(_videoQuality);
+	if (fields & 8) stream << quint8(_translateButtonEnabled);
+	if (fields & 16) stream << quint8(_translateChatEnabled.current());
+	return stream.status() == QDataStream::Ok ? bytes : QByteArray();
+}
+
+bool Settings::restoreSettingsImportCheckpoint(const QByteArray &bytes) {
+	if (bytes.isEmpty() || bytes.size() > 8192) return false;
+	auto stream = QDataStream(bytes);
+	stream.setVersion(QDataStream::Qt_5_1);
+	auto magic = quint32();
+	auto fields = quint8();
+	stream >> magic >> fields;
+	if (magic != 0x4e584331 || (fields & ~31U)) return false;
+	auto family = QString();
+	if (fields & 1) {
+		auto size = quint16();
+		stream >> size;
+		if (size > 4096) return false;
+		auto font = QByteArray(size, '\0');
+		if (stream.readRawData(font.data(), size) != size) return false;
+		family = QString::fromUtf8(font);
+		if (family.toUtf8() != font) return false;
+	}
+	auto tabs = quint8();
+	auto video = quint32();
+	auto button = quint8();
+	auto chat = quint8();
+	if (fields & 2) stream >> tabs;
+	if (fields & 4) stream >> video;
+	if (fields & 8) stream >> button;
+	if (fields & 16) stream >> chat;
+	const auto quality = DeserializeVideoQuality(video);
+	if (tabs > 3 || button > 1 || chat > 1
+		|| SerializeVideoQuality(quality) != video
+		|| stream.status() != QDataStream::Ok || !stream.atEnd()) return false;
+	if (fields & 1) _customFontFamily = family;
+	if (fields & 2) _chatFiltersTabsMode = Ui::ChatsFiltersTabsMode(tabs);
+	if (fields & 4) _videoQuality = quality;
+	if (fields & 8) _translateButtonEnabled = (button != 0);
+	if (fields & 16) _translateChatEnabled = (chat != 0);
+	return true;
 }
 
 void Settings::setChatFiltersTabsMode(Ui::ChatsFiltersTabsMode value) {

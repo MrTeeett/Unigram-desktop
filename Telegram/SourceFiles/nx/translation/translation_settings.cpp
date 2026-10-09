@@ -5,6 +5,7 @@
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "nx/secrets/secret_store.h"
+#include "spellcheck/spellcheck_types.h"
 #include "crl/crl_async.h"
 #include "crl/crl_on_main.h"
 #include "crl/crl_time.h"
@@ -128,8 +129,9 @@ QJsonValue Option(const QString &key) {
 	return values.contains(key) ? values[key]
 		: Donor::Catalog()[u"settings"_q].toObject()[key].toObject()[u"default"_q];
 }
-bool SetOption(const QString &key, const QJsonValue &value) {
+bool SetOption(const QString &key, const QJsonValue &value, bool notify) {
 	if (Secret(key)) {
+		if (!notify) CacheSecrets(ReadSecretSnapshot());
 		if (SecretRetryAt) {
 			SecretValues.reset();
 		}
@@ -146,11 +148,26 @@ bool SetOption(const QString &key, const QJsonValue &value) {
 	}
 	if (key == u"showTranslate"_q) Core::App().settings().setTranslateButtonEnabled(value.toBool());
 	if (key == u"TelegramUIAutoTranslate"_q) Core::App().settings().setTranslateChatEnabled(value.toBool());
-	Core::App().saveSettingsDelayed();
-	++Generation;
-	Changed.fire({});
+	if (key == u"RestrictedLanguages"_q) {
+		auto languages = std::vector<LanguageId>();
+		for (const auto &code : value.toString().split(',', Qt::SkipEmptyParts)) {
+			languages.push_back(LanguageId::FromName(code.trimmed()));
+		}
+		Core::App().settings().setSkipTranslationLanguages(std::move(languages));
+	}
+	if (notify) {
+		Core::App().saveSettingsDelayed();
+		++Generation;
+		Changed.fire({});
+	}
 	return true;
 }
+std::optional<QJsonObject> TransferSecrets() {
+	auto snapshot = ReadSecretSnapshot();
+	return snapshot.status == Secrets::Status::Success || snapshot.status == Secrets::Status::Missing
+		? std::make_optional(std::move(snapshot.values)) : std::nullopt;
+}
+void NotifySettingsImport() { ++Generation; Changed.fire({}); }
 rpl::producer<> Changes() { return Changed.events(); }
 uint64 Revision() { return Generation; }
 QString String(const QString &key) {

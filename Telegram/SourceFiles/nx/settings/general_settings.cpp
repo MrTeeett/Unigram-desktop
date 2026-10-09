@@ -137,7 +137,7 @@ int Int(const QString &key) {
 	return Get(key).toInt();
 }
 
-bool Set(const QString &key, const QJsonValue &input) {
+bool Set(const QString &key, const QJsonValue &input, bool notify) {
 	auto value = input;
 	const auto row = Metadata(key);
 	const auto fallback = PlatformDefault(row);
@@ -199,16 +199,27 @@ bool Set(const QString &key, const QJsonValue &input) {
 			QJsonDocument(values).toJson(QJsonDocument::Compact));
 		Values = std::move(values);
 	}
-	if (key == u"SortByUnread"_q) {
+	if (notify && key == u"SortByUnread"_q) {
 		for (const auto &[index, account] : Core::App().domain().accounts()) {
 			if (const auto session = account->maybeSession()) {
 				session->data().refreshChatListUnreadOnTop();
 			}
 		}
 	}
-	Core::App().saveSettingsDelayed();
-	Changed.fire({});
+	if (notify) {
+		Core::App().saveSettingsDelayed();
+		Changed.fire({});
+	}
 	return true;
+}
+
+void NotifySettingsImport() {
+	for (const auto &[index, account] : Core::App().domain().accounts()) {
+		if (const auto session = account->maybeSession()) {
+			session->data().refreshChatListUnreadOnTop();
+		}
+	}
+	Changed.fire({});
 }
 
 rpl::producer<> Changes() {

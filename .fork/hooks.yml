@@ -1361,17 +1361,19 @@ hooks:
     features:
       - device-profile
       - local-transcription
+      - settings-sync
     owner: desktop-transcription
-    purpose: Cancel all local transcription operations before application teardown begins. Protect profile startup and storage with the OS device key.
+    purpose: Cancel all local transcription operations before application teardown begins. Protect profile startup and storage with the OS device key. Start the server synchronization coordinator after native settings recovery.
     anchor: Nx::Transcription::Shutdown()
     budget:
-      max_hunks: 4
-      max_added_lines: 35
+      max_hunks: 6
+      max_added_lines: 37
     acceptance:
       - device-profile-source
       - device-profile-runtime
       - local-transcription-static
       - local-transcription-runtime
+      - settings-server-runtime
   - id: nx-local-transcription-api-transcribes-h
     path: Telegram/SourceFiles/api/api_transcribes.h
     features:
@@ -1454,26 +1456,30 @@ hooks:
     path: Telegram/SourceFiles/storage/localstorage.cpp
     features:
       - device-profile
+      - settings-sync
     owner: desktop-security
-    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    purpose: Provide checked settings-import writes and recover before profile consumers. Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
     anchor: Nx::Profile::StartSettings
     budget:
-      max_hunks: 23
-      max_added_lines: 145
+      max_hunks: 25
+      max_added_lines: 162
     acceptance:
+      - settings-transfer-runtime
       - device-profile-source
       - device-profile-runtime
   - id: nx-device-profile-telegram-sourcefiles-storage-localstorage-h
     path: Telegram/SourceFiles/storage/localstorage.h
     features:
       - device-profile
+      - settings-sync
     owner: desktop-security
-    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    purpose: Provide checked settings-import writes and recover before profile consumers. Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
     anchor: bool retryDeviceSettings();
     budget:
-      max_hunks: 1
-      max_added_lines: 1
+      max_hunks: 2
+      max_added_lines: 2
     acceptance:
+      - settings-transfer-runtime
       - device-profile-source
       - device-profile-runtime
   - id: nx-device-profile-telegram-sourcefiles-storage-storage-account-h
@@ -1646,3 +1652,39 @@ hooks:
       max_added_lines: 2
     acceptance:
       - local-transcription-static
+  - id: nx-settings-transfer-core
+    path: Telegram/SourceFiles/core/core_settings.cpp
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Defer reactive changes until settings import commits and preserve native values hidden by portable settings adapters for rollback.
+    anchor: Nx::SettingsTransfer::InTransaction
+    budget:
+      max_hunks: 4
+      max_added_lines: 69
+    acceptance:
+      - settings-transfer-runtime
+  - id: nx-settings-transfer-core-header
+    path: Telegram/SourceFiles/core/core_settings.h
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Expose bounded local settings recovery state and deferred notifications.
+    anchor: settingsImportCheckpoint
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - settings-transfer-runtime
+  - id: nx-settings-sync-ssh-helper
+    path: Telegram/SourceFiles/main.cpp
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Handle the native SSH askpass helper before launching the GUI; passwords pass only through a private local socket.
+    anchor: Nx::ServerSync::RunSetupHelper
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - settings-server-runtime

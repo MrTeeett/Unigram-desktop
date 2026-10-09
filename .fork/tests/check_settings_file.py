@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Generated settings-file snapshot check; does not compile code."""
+import hashlib
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+FILES = {'Telegram/SourceFiles/nx/contracts/nx_settings_file.h': '36af54d820e245c6ace08813051eafb61d9df9267c9fa7d217fa65543d352459', 'Telegram/ThirdParty/nx_settings_file/settings_file_crypto.c': '452d1e85e66fdb487058610e83d42815a844dab0fccb6f6a7666153768986ba8', 'Telegram/ThirdParty/nx_settings_file/settings_file_crypto.h': '90b0784095a19fd8f09a5aae7c9af43170f60413e105c823a2a1c835a7e9b78a', 'Telegram/ThirdParty/nx_settings_file/settings_sync_crypto.c': 'b692b9fbdb0ecdc24d63a4be70faa620b0b03afb0d77b118a61eddf111282db3', 'Telegram/ThirdParty/nx_settings_file/settings_sync_crypto.h': 'e9381dc0e0df4f328a0b9aecffa4121e13211096939b63fadefcaadf3017eb0c', 'Telegram/ThirdParty/nx_settings_file/CMakeLists.txt': 'e2f7543c16797cb9dcf76b6957e2b4c2d5427edeb8a49f29b287f92e7f4b64d6', 'Telegram/ThirdParty/nx_sodium/CMakeLists.txt': 'c11d921e26352deef2bbcb8acd8d059e07a142910de86c44e154e9d7cebd6556', 'Telegram/ThirdParty/nx_sodium/LICENSE': '508a76d186356c0dd807a670ef510964f8724557024796a2c426c6c0e19ab683', 'Telegram/ThirdParty/nx_sodium/libsodium-1.0.22.tar.gz': 'adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349', 'Telegram/ThirdParty/nx_sodium/libsodium-1.0.22.tar.gz.minisig': 'c0186d6cf8c9c2ec5c6dbb6d4ff4f701e5592376490e8ad97a4ceeecabbff0f3', 'Telegram/ThirdParty/nx_sodium/provenance.json': '141cc8abfb83d8666960eb35e0a4a8e7b7fc9764a5ae0a38e17052e980f6eb86', '.fork/contracts/settings-file-format.v1.json': '6ce898bf5916fcc8530d390e358fdc174ce3dba77f54096812119a54544284d5', '.fork/contracts/settings-file.v1.json': 'e3c6c2cd4ee2e27e17854150465dd64c10a12112d1305a072bf61ba391830b2c'}
+for name, expected in FILES.items():
+    if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != expected:
+        raise SystemExit("Settings file snapshot mismatch: " + name)
+print("Settings file engine, format and pinned crypto snapshots match")

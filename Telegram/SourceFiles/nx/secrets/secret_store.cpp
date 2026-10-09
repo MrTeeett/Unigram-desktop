@@ -5,7 +5,7 @@
 namespace Nx::Secrets {
 
 bool IsValidScope(Slot slot, const QString &scope) {
-	if (slot != Slot::DeviceProfile) return scope.isEmpty();
+	if (slot != Slot::DeviceProfile && slot != Slot::SettingsSync) return scope.isEmpty();
 	if (scope.size() != 32) return false;
 	for (const auto ch : scope) {
 		const auto value = ch.unicode();

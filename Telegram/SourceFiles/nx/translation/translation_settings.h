@@ -7,7 +7,9 @@ namespace Nx::Translation {
 using Provider = Donor::Provider;
 [[nodiscard]] QJsonValue Option(const QString &key);
 void PrepareProviderSecrets(Provider provider, Fn<void()> done);
-bool SetOption(const QString &key, const QJsonValue &value);
+bool SetOption(const QString &key, const QJsonValue &value, bool notify = true);
+[[nodiscard]] std::optional<QJsonObject> TransferSecrets();
+void NotifySettingsImport();
 [[nodiscard]] rpl::producer<> Changes();
 [[nodiscard]] uint64 Revision();
 struct Cancellation { uint64 accountId = 0; uint64 peerId = 0; };

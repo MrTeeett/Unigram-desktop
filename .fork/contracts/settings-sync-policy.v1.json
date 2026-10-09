@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "context": {
+    "platform": "android",
+    "operation": "send",
+    "encrypted": true,
+    "enabled": true,
+    "allowPlaintext": false,
+    "categoryDirection": "inherit",
+    "fieldDirection": "inherit"
+  },
+  "cases": [
+    {
+      "id": "shared-default",
+      "field": "general.CustomTitle",
+      "context": {},
+      "expected": "allow"
+    },
+    {
+      "id": "sync-disabled",
+      "field": "general.CustomTitle",
+      "context": {
+        "enabled": false
+      },
+      "expected": "sync_disabled"
+    },
+    {
+      "id": "file-without-sync",
+      "field": "general.CustomTitle",
+      "context": {
+        "operation": "export",
+        "enabled": false
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "plaintext-needs-local-choice",
+      "field": "general.CustomTitle",
+      "context": {
+        "encrypted": false
+      },
+      "expected": "plaintext_not_accepted"
+    },
+    {
+      "id": "explicit-plaintext",
+      "field": "general.CustomTitle",
+      "context": {
+        "encrypted": false,
+        "allowPlaintext": true
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "category-off",
+      "field": "general.CustomTitle",
+      "context": {
+        "categoryDirection": "off",
+        "fieldDirection": "both"
+      },
+      "expected": "category_disabled"
+    },
+    {
+      "id": "field-off",
+      "field": "general.CustomTitle",
+      "context": {
+        "fieldDirection": "off"
+      },
+      "expected": "field_disabled"
+    },
+    {
+      "id": "receive-only-no-upload",
+      "field": "general.CustomTitle",
+      "context": {
+        "categoryDirection": "receive"
+      },
+      "expected": "send_disabled"
+    },
+    {
+      "id": "receive-only-pull",
+      "field": "general.CustomTitle",
+      "context": {
+        "categoryDirection": "receive",
+        "operation": "receive"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "send-only-no-apply",
+      "field": "general.CustomTitle",
+      "context": {
+        "fieldDirection": "send",
+        "operation": "receive"
+      },
+      "expected": "receive_disabled"
+    },
+    {
+      "id": "api-default-off",
+      "field": "translator.LlmProviderOpenAIKey",
+      "context": {},
+      "expected": "category_disabled"
+    },
+    {
+      "id": "provider-not-selected",
+      "field": "translator.LlmProviderOpenAIKey",
+      "context": {
+        "categoryDirection": "both"
+      },
+      "expected": "field_disabled"
+    },
+    {
+      "id": "api-explicit-encrypted",
+      "field": "translator.LlmProviderOpenAIKey",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "api-never-plaintext",
+      "field": "translator.LlmProviderOpenAIKey",
+      "context": {
+        "encrypted": false,
+        "allowPlaintext": true,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "encryption_required"
+    },
+    {
+      "id": "api-file-never-plaintext",
+      "field": "translator.LlmApiKey",
+      "context": {
+        "operation": "export",
+        "encrypted": false,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "encryption_required"
+    },
+    {
+      "id": "network-default-off",
+      "field": "general.IPv6",
+      "context": {},
+      "expected": "category_disabled"
+    },
+    {
+      "id": "network-explicit-encrypted",
+      "field": "general.DnsType",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "dns-never-plaintext",
+      "field": "general.CustomDoH",
+      "context": {
+        "encrypted": false,
+        "allowPlaintext": true,
+        "categoryDirection": "both",
+        "fieldDirection": "both",
+        "operation": "receive"
+      },
+      "expected": "encryption_required"
+    },
+    {
+      "id": "public-ai-endpoint-protected",
+      "field": "translator.LlmApiUrl",
+      "context": {
+        "encrypted": false,
+        "allowPlaintext": true,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "encryption_required"
+    },
+    {
+      "id": "resources-default-off",
+      "field": "general.customSavePath",
+      "context": {},
+      "expected": "category_disabled"
+    },
+    {
+      "id": "resource-profile-plaintext",
+      "field": "general.customSavePath",
+      "context": {
+        "encrypted": false,
+        "allowPlaintext": true,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "whisper-always-local",
+      "field": "chats.TranscribeProvider",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "never_transfer"
+    },
+    {
+      "id": "whisper-threads-always-local",
+      "field": "chats.LocalTranscriptionThreads",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "never_transfer"
+    },
+    {
+      "id": "cleanup-is-not-setting",
+      "field": "chats.ResetMessageHistory",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "never_transfer"
+    },
+    {
+      "id": "device-identity-never-shared",
+      "field": "general.MtProtoDeviceModel",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "never_transfer"
+    },
+    {
+      "id": "push-desktop-unsupported",
+      "field": "general.PushServiceType",
+      "context": {
+        "platform": "desktop",
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "unsupported_platform"
+    },
+    {
+      "id": "wire-alias-not-second-field",
+      "field": "chats.showTranslate",
+      "context": {},
+      "expected": "unknown_field"
+    },
+    {
+      "id": "canonical-translation-field",
+      "field": "translator.showTranslate",
+      "context": {
+        "platform": "desktop"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "session-never-known",
+      "field": "general.authKey",
+      "context": {
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "unknown_field"
+    },
+    {
+      "id": "invalid-direction-fails",
+      "field": "general.CustomTitle",
+      "context": {
+        "fieldDirection": "everything"
+      },
+      "expected": "invalid_request"
+    },
+    {
+      "id": "invalid-platform-fails",
+      "field": "general.CustomTitle",
+      "context": {
+        "platform": "unknown"
+      },
+      "expected": "invalid_request"
+    },
+    {
+      "id": "invalid-operation-fails",
+      "field": "general.CustomTitle",
+      "context": {
+        "operation": "delete"
+      },
+      "expected": "invalid_request"
+    },
+    {
+      "id": "file-import-while-sync-disabled",
+      "field": "general.CustomTitle",
+      "context": {
+        "operation": "import",
+        "enabled": false
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "file-import-respects-receive-direction",
+      "field": "general.CustomTitle",
+      "context": {
+        "operation": "import",
+        "fieldDirection": "send"
+      },
+      "expected": "receive_disabled"
+    },
+    {
+      "id": "file-import-network-no-e2ee",
+      "field": "general.IPv6",
+      "context": {
+        "operation": "import",
+        "encrypted": false,
+        "allowPlaintext": true,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "encryption_required"
+    },
+    {
+      "id": "file-import-network-explicit-encrypted",
+      "field": "general.IPv6",
+      "context": {
+        "operation": "import",
+        "enabled": false,
+        "categoryDirection": "both",
+        "fieldDirection": "both"
+      },
+      "expected": "allow"
+    }
+  ],
+  "values": [
+    {
+      "id": "forward-by-stored-value",
+      "field": "chats.LeftBottomButtonAction",
+      "native": 0,
+      "wire": "forward-no-author"
+    },
+    {
+      "id": "reply-by-stored-value",
+      "field": "chats.LeftBottomButtonAction",
+      "native": 1,
+      "wire": "reply"
+    },
+    {
+      "id": "sticker-size-is-not-index",
+      "field": "chats.stickerSize",
+      "native": 14,
+      "wire": "size-14"
+    },
+    {
+      "id": "sticker-limit-is-not-index",
+      "field": "chats.maxRecentStickerCount",
+      "native": 20,
+      "wire": "count-20"
+    },
+    {
+      "id": "retention-days",
+      "field": "chats.MessageHistoryRetention",
+      "native": 365,
+      "wire": "days-365"
+    },
+    {
+      "id": "provider-stable-id",
+      "field": "translator.translationProvider",
+      "native": 8,
+      "wire": "telegram"
+    },
+    {
+      "id": "preset-stable-id",
+      "field": "translator.LlmProviderPreset",
+      "native": 7,
+      "wire": "ollama-cloud"
+    },
+    {
+      "id": "dns-stable-id",
+      "field": "general.DnsType",
+      "native": 3,
+      "wire": "custom-doh"
+    }
+  ]
+}

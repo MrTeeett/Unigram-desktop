@@ -54,6 +54,7 @@ void sync();
 void finish();
 
 void writeSettings();
+[[nodiscard]] bool writeSettingsForImport();
 void rewriteSettingsIfNeeded();
 
 void writeAutoupdatePrefix(const QString &prefix);

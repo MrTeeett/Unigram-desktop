@@ -20,6 +20,7 @@ namespace {
 	case Slot::Microsoft: return L"NX/translation/microsoft";
 	case Slot::YandexCloud: return L"NX/translation/yandex-cloud";
 	case Slot::DeviceProfile: return L"NX/profile/" + scope.toStdWString();
+	case Slot::SettingsSync: return L"NX/settings-sync/" + scope.toStdWString();
 	}
 	Unexpected("Unknown NX secret slot.");
 }

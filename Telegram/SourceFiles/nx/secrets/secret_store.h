@@ -13,6 +13,7 @@ enum class Slot {
 	Microsoft,
 	YandexCloud,
 	DeviceProfile,
+	SettingsSync,
 };
 
 enum class Status {

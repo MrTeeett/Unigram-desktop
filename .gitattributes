@@ -5,5 +5,8 @@
 *.diff text eol=lf
 *.bat text eol=crlf
 
+# Executed on the Linux VPS after upload from the native client.
+Telegram/Resources/nx/bootstrap-online text eol=lf
+
 # Ensure lottie animations are treated as binary files
 *.lottie binary

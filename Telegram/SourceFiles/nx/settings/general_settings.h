@@ -10,7 +10,8 @@ namespace Nx::General {
 [[nodiscard]] QJsonValue Get(const QString &key);
 [[nodiscard]] bool Bool(const QString &key);
 [[nodiscard]] int Int(const QString &key);
-[[nodiscard]] bool Set(const QString &key, const QJsonValue &value);
+[[nodiscard]] bool Set(const QString &key, const QJsonValue &value, bool notify = true);
+void NotifySettingsImport();
 [[nodiscard]] rpl::producer<> Changes();
 [[nodiscard]] QString Localized(const QJsonObject &labels);
 [[nodiscard]] QString Title();

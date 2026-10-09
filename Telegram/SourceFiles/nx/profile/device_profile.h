@@ -11,7 +11,7 @@ class DeviceKey final {
 public:
 
 	DeviceKey(QString path, QString name);
-	[[nodiscard]] bool open(bool forMigration = false);
+	[[nodiscard]] bool open(bool forMigration = false, bool allowCreate = true);
 	[[nodiscard]] bool removeMarker();
 	[[nodiscard]] bool protectedProfile() const;
 	[[nodiscard]] bool markProtected();

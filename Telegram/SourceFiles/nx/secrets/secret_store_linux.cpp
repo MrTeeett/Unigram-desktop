@@ -47,10 +47,12 @@ QString Name(Slot slot) {
 	case Slot::Microsoft: return u"microsoft"_q;
 	case Slot::YandexCloud: return u"yandex-cloud"_q;
 	case Slot::DeviceProfile: return u"device-profile"_q;
+	case Slot::SettingsSync: return u"settings-sync"_q;
 	}
 	Unexpected("Unknown NX secret slot.");
 }
 QMap<QString, QString> Attributes(Slot slot, const QString &scope) {
+	if (slot == Slot::SettingsSync) return { { u"application"_q, u"NX"_q }, { u"settings-sync-id"_q, scope } };
 	if (slot == Slot::DeviceProfile) {
 		return { { u"application"_q, u"NX"_q }, { u"profile-key-id"_q, scope } };
 	}

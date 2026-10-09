@@ -20,12 +20,29 @@ PRIVATE
     nx/contracts/nx_connection_ledger_entry.h
     nx/contracts/nx_network_decision.h
     nx/contracts/nx_network_policy.h
+    nx/contracts/nx_settings_sync.h
+    nx/contracts/nx_settings_file.h
     nx/contracts/nx_network_purpose.h
     nx/contracts/nx_telemetry_category.h
     nx/contracts/nx_translation_provider.h
     nx/contracts/nx_nagram_translation.h
     nx/settings/nx_settings.cpp
     nx/settings/nx_settings.h
+    nx/settings/server_setup.cpp
+    nx/settings/server_setup.h
+    nx/settings/server_sync.cpp
+    nx/settings/server_sync.h
+    nx/settings/server_sync_wire.cpp
+    nx/settings/server_sync_wire.h
+    nx/settings/server_sync_http.cpp
+    nx/settings/server_sync_http.h
+    nx/settings/server_sync_section.cpp
+    nx/settings/server_sync_section.h
+    nx/settings/settings_transfer.cpp
+    nx/settings/settings_transfer.h
+    nx/settings/settings_transfer_state.h
+    nx/settings/settings_transfer_section.cpp
+    nx/settings/settings_transfer_section.h
     nx/contracts/nx_nagram_general.h
     nx/settings/download_folders.cpp
     nx/settings/download_folders.h
@@ -131,3 +148,6 @@ else()
 endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/nx_whisper.cmake)
+
+add_subdirectory(${src_loc}/../ThirdParty/nx_settings_file ${CMAKE_CURRENT_BINARY_DIR}/nx_settings_file)
+target_link_libraries(Telegram PRIVATE nx_settings_file_crypto)

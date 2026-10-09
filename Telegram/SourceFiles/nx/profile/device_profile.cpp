@@ -195,7 +195,7 @@ DeviceKey::DeviceKey(QString path, QString name)
 	+ u".key-id"_q) {
 }
 
-bool DeviceKey::open(bool forMigration) {
+bool DeviceKey::open(bool forMigration, bool allowCreate) {
 	LastError = ProtectionError::None;
 	if (!Encryption && !forMigration) return true;
 	if (!_key.empty()) return true;
@@ -223,6 +223,7 @@ bool DeviceKey::open(bool forMigration) {
 		return true;
 	}
 
+	if (!allowCreate) return false;
 	// A new vault record is created only for a missing marker, never to replace
 	// a missing key of an existing profile.
 	auto id = QByteArray(kIdSize, Qt::Uninitialized);

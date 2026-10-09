@@ -86,7 +86,7 @@ int Int(const QString &key) {
 	return Get(key).toInt();
 }
 
-bool Set(const QString &key, const QJsonValue &input) {
+bool Set(const QString &key, const QJsonValue &input, bool notify) {
 	auto value = input;
 	const auto row = Metadata(key);
 	const auto fallback = PlatformDefault(row);
@@ -104,7 +104,7 @@ bool Set(const QString &key, const QJsonValue &input) {
 		return false;
 	}
 	if (key == u"showTranslate"_q) {
-		return Translation::SetOption(key, value);
+		return Translation::SetOption(key, value, notify);
 	}
 	auto values = Stored();
 	values.insert(key, value);
@@ -112,10 +112,14 @@ bool Set(const QString &key, const QJsonValue &input) {
 		kSettings,
 		QJsonDocument(values).toJson(QJsonDocument::Compact));
 	Values = std::move(values);
-	Core::App().saveSettingsDelayed();
-	Changed.fire({});
+	if (notify) {
+		Core::App().saveSettingsDelayed();
+		Changed.fire({});
+	}
 	return true;
 }
+
+void NotifySettingsImport() { Changed.fire({}); }
 
 rpl::producer<> Changes() {
 	return rpl::merge(Changed.events(), Translation::Changes());
