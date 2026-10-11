@@ -1,6 +1,7 @@
 #include "nx/settings/server_sync_section.h"
 
 #include "nx/settings/server_sync.h"
+#include "nx/settings/server_sync_pairing.h"
 #include "nx/settings/settings_transfer.h"
 #include "nx/settings/general_settings.h"
 #include "settings/settings_builder.h"
@@ -12,6 +13,8 @@
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 #include "crl/crl_on_main.h"
+#include "qr/qr_generate.h"
+#include "ui/painter.h"
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include "styles/style_layers.h"
@@ -27,6 +30,36 @@ namespace Transfer = SettingsTransfer;
 namespace File = Sync::File;
 QString Label(const QString &ru,const QString &en) { return General::Localized({{u"ru"_q,ru},{u"en"_q,en}}); }
 QString Title() { return Label(u"Сервер синхронизации"_q,u"Sync server"_q); }
+
+class PairingQr final : public Ui::RpWidget {
+public:
+	PairingQr(QWidget *parent, const QString &code) : RpWidget(parent) {
+		const auto data = Qr::Encode(code,Qr::Redundancy::Medium);
+		constexpr auto quietModules = 4;
+		const auto available = st::boxWideWidth-st::boxRowPadding.left()-st::boxRowPadding.right();
+		const auto pixel = std::max(1,available/(data.size+2*quietModules))*style::DevicePixelRatio();
+		const auto side = (data.size+2*quietModules)*pixel;
+		_image = QImage(side,side,QImage::Format_ARGB32_Premultiplied);
+		_image.fill(Qt::white);
+		{
+			auto painter = QPainter(&_image);
+			for (auto y = 0; y != data.size; ++y) for (auto x = 0; x != data.size; ++x) {
+				if (data.values[y*data.size+x]) painter.fillRect((x+quietModules)*pixel,(y+quietModules)*pixel,pixel,pixel,Qt::black);
+			}
+		}
+		_image.setDevicePixelRatio(style::DevicePixelRatio());
+		resize(available,available);
+		paintRequest() | rpl::on_next([=] {
+			auto painter = QPainter(this);
+			const auto size = _image.size()/style::DevicePixelRatio();
+			painter.drawImage(QPoint((width()-size.width())/2,(height()-size.height())/2),_image);
+		},lifetime());
+	}
+	QAccessible::Role accessibilityRole() override { return QAccessible::Role::Graphic; }
+	QString accessibilityName() override { return Label(u"QR подключения устройства"_q,u"Device pairing QR"_q); }
+private:
+	QImage _image;
+};
 
 void Input(not_null<Window::SessionController*> controller,const QString &title,Fn<void(QString)> done) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
@@ -51,7 +84,11 @@ QString Status(const QString &message) {
 	if (message == u"enabled"_q) return Label(u"Автоматическая синхронизация включена"_q,u"Automatic sync enabled"_q);
 	if (message == u"paused"_q) return Label(u"Синхронизация приостановлена"_q,u"Sync paused"_q);
 	if (message == u"disconnected"_q) return Label(u"Подключение забыто. Настройки приложения сохранены; можно подключиться заново."_q,u"Connection forgotten. App settings are retained; you can connect again."_q);
-	if (message == u"invitation_expired"_q) return Label(u"Код истёк. Повторите добавление устройства, чтобы получить новый."_q,u"The code expired. Repeat Add a device to get a new one."_q);
+	if (message == u"invitation_expired"_q) return Label(u"Код больше не действует. Повторите добавление устройства, чтобы получить новый."_q,u"The code is no longer valid. Repeat Add a device to get a new one."_q);
+	if (message == u"pairing_expired"_q) return Label(u"QR истёк. Откройте новый код и повторите сканирование."_q,u"The QR expired. Open a new code and scan again."_q);
+	if (message == u"pairing_invalid"_q) return Label(u"Этот QR не подходит: проверьте срок действия и Telegram-аккаунт на обоих устройствах."_q,u"This QR is not valid. Check its expiry and the Telegram account on both devices."_q);
+	if (message == u"pairing_sent"_q) return Label(u"Запрос подтверждён. Новое устройство подключится автоматически."_q,u"Request approved. The new device will connect automatically."_q);
+	if (message == u"pairing_delivery_failed"_q) return Label(u"Не удалось передать ответ через «Избранное». Повторите подтверждение или используйте ручной код."_q,u"Could not deliver the reply through Saved Messages. Approve again or use a manual code."_q);
 	if (message == u"review_required"_q) return Label(u"Проверьте изменения с сервера или явно отправьте локальные настройки."_q,u"Review server changes or explicitly publish local settings."_q);
 	if (message == u"owner_required"_q) return Label(u"Добавьте устройство с главного устройства."_q,u"Add devices from the main device."_q);
 	if (message == u"device_request_required"_q) return Label(u"Сначала создайте запрос этого устройства и подтвердите его на главном."_q,u"First create this device's request and approve it on the main device."_q);
@@ -63,6 +100,44 @@ QString Status(const QString &message) {
 }
 
 void Complete(not_null<Window::SessionController*> controller,SyncServer::Result result);
+
+void ConnectQr(not_null<Window::SessionController*> controller) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(Label(u"Подключение по QR"_q,u"Connect by QR"_q)); box->setWidth(st::boxWideWidth);
+		const auto text = box->addRow(object_ptr<Ui::FlatLabel>(box,Label(u"Создаётся запрос…"_q,u"Creating request…"_q),st::boxLabel));
+		const auto waiting = new SyncServer::Pairing::Waiting(&controller->session(),box);
+		box->addButton(rpl::single(Label(u"Без камеры — ручной код"_q,u"No camera — manual code"_q)),[=] {
+			waiting->stop(); box->closeBox();
+			SyncServer::DeviceRequest(&controller->session(),crl::guard(controller,[=](SyncServer::Result result) { Complete(controller,std::move(result)); }));
+		});
+		box->addButton(rpl::single(Label(u"Отмена"_q,u"Cancel"_q)),[=] { waiting->stop(); box->closeBox(); });
+		box->boxClosing() | rpl::on_next([=] { waiting->stop(); },box->lifetime());
+		crl::on_main(box,[=] {
+			waiting->start(crl::guard(box,[=](QString code) {
+				text->setText(Label(u"На главном устройстве откройте сервер синхронизации и нажмите «Сканировать QR». Подтвердите подключение. QR действует 5 минут. Зашифрованный ответ придёт через «Избранное» и будет удалён автоматически."_q,
+					u"Open Sync server on the main device and tap Scan QR. Approve the connection. This QR expires in 5 minutes. The encrypted reply is delivered through Saved Messages and deleted automatically."_q));
+				box->addRow(object_ptr<PairingQr>(box,code));
+			}),crl::guard(box,[=](SyncServer::Result result) {
+				box->closeBox(); Complete(controller,std::move(result));
+			}));
+		});
+	}));
+}
+
+void AddRequest(not_null<Window::SessionController*> controller, QString code, SyncServer::Callback done) {
+	if (!code.startsWith(u"nxpair1:"_q)) { SyncServer::AddDevice(&controller->session(),std::move(code),std::move(done)); return; }
+	try {
+		const auto value = SyncServer::Pairing::Parse(&controller->session(),code);
+		const auto device = (value[u"platform"_q] == u"android"_q) ? u"Android"_q : u"Desktop"_q;
+		controller->show(Ui::MakeConfirmBox({
+			.text = device+u" · "_q+value[u"device_id"_q].toString().left(8)+u"\n\n"_q+Label(
+				u"Устройство получит доступ к выбранным настройкам этого Telegram-аккаунта. Зашифрованный ответ будет отправлен в «Избранное» и удалён автоматически."_q,
+				u"The device will gain access to the selected settings for this Telegram account. An encrypted reply will be sent to Saved Messages and deleted automatically."_q),
+			.confirmed = [=] { SyncServer::Pairing::Approve(&controller->session(),code,done); },
+			.confirmText = Label(u"Подключить"_q,u"Connect"_q),
+		}));
+	} catch (...) { done({u"pairing_invalid"_q}); }
+}
 void Preview(not_null<Window::SessionController*> controller,File::Preview preview) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(Label(u"Изменения с сервера"_q,u"Changes from the server"_q)); box->setWidth(st::boxWideWidth);
@@ -111,12 +186,13 @@ void ShowServerSync(not_null<Window::SessionController*> controller) {
 		const auto add = [&](const QString &id,const QString &title,Fn<void()> click) {
 			builder.addButton({.id = id,.title = rpl::single(title),.onClick = std::move(click)});
 		};
+		add(u"nx/sync/qr"_q,Label(u"Подключить это устройство по QR"_q,u"Connect this device by QR"_q),[=] { ConnectQr(controller); });
 		add(u"nx/sync/connect"_q,Label(u"Подключить по коду"_q,u"Connect using a code"_q),[=] { Input(controller,Label(u"Код подключения"_q,u"Connection code"_q),[=](QString code) { SyncServer::Connect(&controller->session(),std::move(code),done); }); });
 		add(u"nx/sync/setup"_q,Label(u"Настроить сервер по SSH"_q,u"Set up a server over SSH"_q),[=] { ShowServerSetup(controller); });
 		add(u"nx/sync/update"_q,Label(u"Обновить сервер синхронизации"_q,u"Update sync server"_q),[=] { ShowServerSetup(controller, ServerSetupMode::Update); });
 		add(u"nx/sync/uninstall"_q,Label(u"Удалить службу синхронизации с VPS"_q,u"Remove the sync service from the VPS"_q),[=] { ShowServerSetup(controller, ServerSetupMode::Uninstall); });
 		add(u"nx/sync/request"_q,Label(u"Создать запрос этого устройства"_q,u"Create this device's request"_q),[=] { SyncServer::DeviceRequest(&controller->session(),done); });
-		add(u"nx/sync/add"_q,Label(u"Добавить устройство"_q,u"Add a device"_q),[=] { Input(controller,Label(u"Запрос нового устройства"_q,u"New device request"_q),[=](QString code) { SyncServer::AddDevice(&controller->session(),std::move(code),done); }); });
+		add(u"nx/sync/add"_q,Label(u"Добавить устройство по коду"_q,u"Add a device using a code"_q),[=] { Input(controller,Label(u"Запрос нового устройства"_q,u"New device request"_q),[=](QString code) { AddRequest(controller,std::move(code),done); }); });
 		add(u"nx/sync/ping"_q,Label(u"Пинг"_q,u"Ping"_q),[=] { SyncServer::Ping(&controller->session(),done); });
 		add(u"nx/sync/review"_q,Label(u"Проверить изменения с сервера"_q,u"Review server changes"_q),[=] { SyncServer::Synchronize(&controller->session(),true,false,done); });
 		add(u"nx/sync/publish"_q,Label(u"Отправить локальные настройки"_q,u"Publish local settings"_q),[=] {

@@ -112,14 +112,15 @@ Poly1305 context 1 protects envelopes; context 2 wraps enrollment keys; context
 bind profile, generation, epochs, operation, revision/sequence and payload hash.
 Root/owner/device/token/checkpoint keys remain in the native private vault.
 
-Exchange starts off. Connect using a five-minute server code, select categories
+Exchange starts off. Connect using QR or a five-minute server code, select categories
 and field directions, review/apply server values or explicitly publish selected
 local values, then enable automatic sync. Initial local defaults are a baseline,
 not an implicit cloud update. A second device generates its own request, which
 the main app approves; it receives a private, short-lived invitation and keeps
 its own writer key/token. Enrollment operations are persisted before network
-I/O so an exact retry preserves identity. Expired unused invitations can be
-reissued. There is no short-code PAKE or QR requirement in this slice.
+I/O so an exact retry preserves identity. Adding a device again renews an unused
+invitation when no more than one minute remains. QR pairing uses this same
+enrollment protocol.
 
 The foreground coordinator maintains an authenticated SSE connection on the
 configured pinned HTTPS port. Hints carry only a state cursor. A hint or
@@ -186,6 +187,30 @@ The pinned `Telegram/lib_ui` dependency uses the owned
 [`MrTeeett/lib_ui`](https://github.com/MrTeeett/lib_ui) fork. Its checkbox
 accessibility adapter supports the native Toggle action; the exact tested
 revision is recorded by the submodule gitlink.
+
+## QR enrollment without entering a server address
+
+Both devices must already use the same Telegram account and environment.
+On the new device, select **Connect this device by QR**. On the main Android
+device, select **Scan QR — on the main device**, scan the screen and approve
+the connection. The new device receives the server address, TLS pin and its
+invitation automatically, then joins using the existing signed enrollment
+protocol. Review settings before enabling automatic exchange.
+
+QR requests expire after five minutes and carry a fresh request ID and a
+32-byte reply key. The invitation is encrypted with the existing AEAD using
+separate QR associated data bound to the account, environment, device ID,
+public key, request ID and expiry. A silent temporary Saved Messages message
+carries only the encrypted reply. The receiver deletes its exact message ID;
+the sender also persists that ID for expiry cleanup and restores cleanup after
+restart. Closing the QR stops its listener and cancels an unfinished join.
+There is no continuous pairing poll or additional rendezvous server.
+
+When the main device has no camera or camera permission is denied, use
+**No camera — manual code** and the existing request/invitation code flow.
+Desktop owners can use **Add a device using a code**. Manual codes remain
+compatible with the existing version-1 sync server; no server update is needed
+for QR enrollment.
 
 ## SSH server removal and setup progress
 

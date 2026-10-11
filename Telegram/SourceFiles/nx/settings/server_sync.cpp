@@ -10,6 +10,7 @@
 #include "nx/translation/translation_settings.h"
 #include "nx/settings/server_sync_http.h"
 #include "nx/settings/server_sync_wire.h"
+#include "nx/settings/server_sync_pairing.h"
 #include "storage/localstorage.h"
 #include "base/weak_ptr.h"
 #include <QtCore/QCoreApplication>
@@ -39,6 +40,7 @@ namespace Transfer = SettingsTransfer;
 using namespace Sync::Contracts;
 using Object = QJsonObject;
 using namespace std::literals;
+constexpr auto kInvitationRefreshSeconds = 60;
 constexpr auto kPlatform = Platform::Desktop;
 
 qint64 Now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -194,12 +196,14 @@ public:
 	void request(QByteArray method,QString path,Object body,QByteArray etag,Fn<void(Reply)> next) {
 		if (!_http) _http = std::make_unique<Http>(_config,this);
 		const auto generation = _generation;
+		const auto joining = (path == u"/v1/join"_q);
 		_http->request(std::move(method),std::move(path),std::move(body),std::move(etag),[=, next = std::move(next)](Reply reply) {
 			if (!_busy || generation != _generation) return;
 			try {
 				const auto session = _session.get(); if (!session || Core::App().maybePrimarySession() != session) { finish({u"paused"_q}); return; }
 				if (!Wire::Account(_config).matches(Transfer::Account(session))) Wire::Invalid();
 				if (!reply.error.isEmpty()) {
+					if (joining && reply.status == 401) { finish({u"invitation_expired"_q}); return; }
 					if (reply.status == 401 || reply.status == 403 || reply.status == 410 || reply.error == u"stale_epoch"_q || reply.error == u"server_reset"_q) {
 						_config[u"enabled"_q] = false; Save(session,_config); stopWatch();
 					}
@@ -283,7 +287,7 @@ public:
 	}
 	void ping(Main::Session *session,Callback done) {
 		if (!begin(session,std::move(done))) return;
-		if (_config.isEmpty()) { finish({u"not_connected"_q}); return; }
+		if (!_config.contains(u"endpoint"_q)) { finish({u"not_connected"_q}); return; }
 		const auto started = Now(); request("GET",u"/health"_q,{},{},[=](Reply reply) {
 			finish({reply.body[u"status"_q].toString() == u"ready"_q && reply.body[u"protocol_version"_q].toInt() == 1 ? u"ping:"_q+QString::number(Now()-started) : u"not_ready"_q});
 		});
@@ -408,7 +412,7 @@ public:
 			if (!Wire::Account(device).matches(Transfer::Account(session)) || !Client::ValidId(device[u"device_id"_q].toString().toStdString()) || Wire::Raw(device,"public_key").size() != 32) Wire::Invalid();
 			_checkpoint = std::make_unique<Checkpoint>(_config);
 			const auto pending = _checkpoint->metadata[u"enrollment"_q].toObject();
-			const auto expired = pending.contains(u"expires_at"_q) && Wire::Number(pending,"expires_at") <= QDateTime::currentSecsSinceEpoch();
+			const auto expired = pending.contains(u"expires_at"_q) && Wire::Number(pending,"expires_at") <= QDateTime::currentSecsSinceEpoch()+kInvitationRefreshSeconds;
 			if (!pending.isEmpty() && !expired && pending[u"device_id"_q] == device[u"device_id"_q]) { issueInvitation(); return; }
 			request("GET",Path(_config,u"/control"_q),{},{},[=](Reply reply) {
 				const auto revision = reply.etag.mid(1,reply.etag.size()-2).toLongLong();
@@ -456,6 +460,10 @@ public:
 	void stopWatch() { _watch.reset(); _streamReady = false; _streamRetry = 0; }
 	void tick() {
 		const auto session = Core::App().maybePrimarySession();
+		if (session && !_cleanupSessions[session->uniqueId()].get()) {
+			_cleanupSessions[session->uniqueId()] = base::make_weak(session);
+			Pairing::RestoreCleanup(session);
+		}
 		if (!session || !Enabled(session)) { stopWatch(); return; }
 		if (_watchSession.get() != session) stopWatch();
 		if (!_watch && Now() >= _streamRetry) {
@@ -478,6 +486,7 @@ private:
 	rpl::lifetime _lifetime;
 	base::weak_ptr<Main::Session> _session;
 	base::weak_ptr<Main::Session> _watchSession;
+	std::map<uint64,base::weak_ptr<Main::Session>> _cleanupSessions;
 	Object _config;
 	std::unique_ptr<Http> _http;
 	std::unique_ptr<Http> _watch;
