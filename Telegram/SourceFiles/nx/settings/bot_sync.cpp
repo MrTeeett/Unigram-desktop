@@ -17,14 +17,17 @@
 #include "nx/settings/settings_transfer.h"
 #include "nx/translation/translation_settings.h"
 #include "storage/localstorage.h"
+#include "rpl/event_stream.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
 #include <atomic>
+#include <limits>
 #include <sstream>
 
 namespace Nx::BotSync {
@@ -44,7 +47,42 @@ constexpr auto kDeadline = 300000;
 constexpr auto kDebounce = 5000;
 const auto kHeadKey = u"nx_settings_v1"_q;
 std::atomic<bool> CryptoBusy = false;
-std::map<QString, QString> Fingerprints;
+rpl::event_stream<> StatusEvents;
+
+std::string Pref(const QString &scope, const char *key) {
+	return std::string("nx-bot-sync-") + key + "-" + scope.toStdString();
+}
+
+QByteArray Read(const QString &scope, const char *key) {
+	return Core::App().settings().readPref<QByteArray>(Pref(scope, key));
+}
+
+QString Text(const QString &scope, const char *key) {
+	return QString::fromUtf8(Read(scope, key));
+}
+
+qint64 Number(const QString &scope, const char *key, qint64 fallback = 0) {
+	auto ok = false;
+	const auto result = Read(scope, key).toLongLong(&ok);
+	return ok && result >= 0 ? result : fallback;
+}
+
+void Write(const QString &scope, const char *key, const QByteArray &value) {
+	Core::App().settings().writePref<QByteArray>(Pref(scope, key), value);
+}
+
+void Clear(const QString &scope, const char *key) {
+	Core::App().settings().clearPref(Pref(scope, key));
+}
+
+void Baseline(const QString &scope, const QString &head,
+		const QString &fingerprint, const QString &sent) {
+	Write(scope, "head", head.toUtf8());
+	Write(scope, "fingerprint", fingerprint.toUtf8());
+	Write(scope, "sent", sent.toUtf8());
+	for (const auto key : { "blocked-head", "blocked-fingerprint", "blocked-result" }) Clear(scope, key);
+	if (!Local::writeSettingsForImport()) Wire::Invalid();
+}
 
 std::string Flag(const QString &scope) {
 	return "nx-bot-sync-enabled-" + scope.toStdString();
@@ -62,6 +100,45 @@ QString Fingerprint(const File::Document &document) {
 	nx_settings_file_wipe(encoded->data(), encoded->size());
 	return QString::fromLatin1(Wire::Hash(value.bytes()).toHex());
 }
+
+struct ReviewBaseline {
+	explicit ReviewBaseline(not_null<Main::Session*> session, const QString &scope) {
+		selection = Transfer::Selection();
+		const auto full = Transfer::SyncSnapshot(session);
+		const auto outgoing = Transfer::Snapshot(session);
+		if (!selection || !full || !outgoing) Wire::Invalid();
+		local = Fingerprint(*full); sent = Fingerprint(*outgoing);
+		knownLocal = Text(scope, "fingerprint"); knownSent = Text(scope, "sent");
+	}
+
+	static QString pending(const QString &before, const QString &known, const QString &current) {
+		return current != before || (!known.isEmpty() && current != known)
+			? known.isEmpty() ? before : known : QString();
+	}
+
+	void prepare(not_null<Main::Session*> session) {
+		prepared = false;
+		const auto current = Transfer::Selection();
+		const auto full = Transfer::SyncSnapshot(session);
+		const auto outgoing = Transfer::Snapshot(session);
+		if (!current || !full || !outgoing || current->categories != selection->categories || current->fields != selection->fields) Wire::Invalid();
+		pendingLocal = pending(local, knownLocal, Fingerprint(*full));
+		pendingSent = pending(sent, knownSent, Fingerprint(*outgoing));
+		prepared = true;
+	}
+
+	void apply(not_null<Main::Session*> session, const QString &scope, const QString &head) const {
+		const auto full = Transfer::SyncSnapshot(session);
+		const auto outgoing = Transfer::Snapshot(session);
+		if (!prepared || !full || !outgoing) Wire::Invalid();
+		Baseline(scope, head, pendingLocal.isEmpty() ? Fingerprint(*full) : pendingLocal,
+			pendingSent.isEmpty() ? Fingerprint(*outgoing) : pendingSent);
+	}
+
+	std::optional<Sync::Contracts::Selection> selection;
+	QString local, sent, knownLocal, knownSent, pendingLocal, pendingSent;
+	bool prepared = false;
+};
 
 int Integer(const Object &value, const QString &key) {
 	const auto entry = value.value(key);
@@ -109,7 +186,7 @@ struct Head {
 	}
 };
 
-enum class Action { Configure, Send, Receive, Delete, Enable, Automatic };
+enum class Action { Configure, Send, Receive, Delete, Enable, EnableReceive, Automatic, Check };
 class Operation;
 
 class Service final : public QObject {
@@ -121,19 +198,27 @@ public:
 	void cancelAutomatic(not_null<Main::Session*> session);
 	void forget(not_null<Main::Session*> session, Callback done);
 	void finished(Operation *operation, const QString &scope,
-		bool automatic, const QString &status);
+		bool automatic, QString status, qint64 floodWait);
+	void schedulePolling(bool opening = false);
+	void endReview(const QString &scope) {
+		if (!reviews.erase(scope)) return;
+		schedule(); schedulePolling();
+	}
 
 	QString status = u"ready"_q;
+	std::set<QString> reviews;
 
 private:
 	void changed();
 	void schedule();
 	void automatic();
+	void check();
 
 	OperationId _nextId = 0;
 	QPointer<Operation> _active;
 	std::set<QString> _dirty;
 	QTimer _debounce;
+	QTimer _polling;
 	rpl::lifetime _lifetime;
 
 };
@@ -176,6 +261,15 @@ public:
 				|| QString::fromUtf8(_password->bytes()).size() < 8)) {
 				fail(u"password_required"_q); return;
 			}
+			if (automatic() || _action == Action::EnableReceive) {
+				_localAtStart = localFingerprint();
+				const auto snapshot = Transfer::Snapshot(_session.get());
+				if (!snapshot) Wire::Invalid();
+				if (!ReceiveEnabled(_session.get()) && _action != Action::EnableReceive
+					&& Fingerprint(*snapshot) == Text(_scope, "sent")) {
+					finish({ u"up_to_date"_q }); return;
+				}
+			}
 			_deadline.start(kDeadline);
 			update(u"reading"_q);
 			if (const auto bot = _session->data().userLoaded(UserId(kBotId))) {
@@ -207,12 +301,20 @@ public:
 
 	void cancel() { fail(u"paused"_q); }
 	bool isAutomatic(Main::Session *session) const {
-		return _action == Action::Automatic && _session.get() == session;
+		return automatic() && _session.get() == session;
 	}
 	bool belongsTo(Main::Session *session) const { return _session.get() == session; }
 	const OperationId id = 0;
 
 private:
+	bool automatic() const { return _action == Action::Automatic || _action == Action::Check; }
+
+	QString localFingerprint() const {
+		const auto snapshot = Transfer::SyncSnapshot(_session.get());
+		if (!snapshot) Wire::Invalid();
+		return Fingerprint(*snapshot);
+	}
+
 	bool valid() {
 		if (_finished) return false;
 		const auto session = _session.get();
@@ -247,9 +349,19 @@ private:
 				_previous = raw;
 				if (raw.isEmpty()) {
 					if (_action == Action::Receive) fail(u"empty"_q);
+					else if (automatic() || _action == Action::EnableReceive) automaticPrepared(std::nullopt);
 					else prepared(std::nullopt);
 				} else {
 					_remote.emplace(raw);
+					if (automatic() || _action == Action::EnableReceive) {
+						if (raw == Text(_scope, "head") && _action != Action::EnableReceive) {
+							automaticPrepared(std::nullopt); return;
+						}
+						if (_action != Action::EnableReceive && raw == Text(_scope, "blocked-head")
+							&& _localAtStart == Text(_scope, "blocked-fingerprint")) {
+							fail(Text(_scope, "blocked-result")); return;
+						}
+					}
 					readChunks(0, {}, [=](QByteArray file) {
 						recheck([=] { decrypt(file); });
 					});
@@ -326,19 +438,75 @@ private:
 			crl::on_main([=, document = std::move(document)]() mutable {
 				if (!guard || !guard->valid()) return;
 				if (!document || !document->account.matches(guard->_account)) {
-					guard->fail(u"decrypt_failed"_q); return;
+					if (guard->automatic()) guard->block(u"decrypt_failed"_q);
+					else guard->fail(u"decrypt_failed"_q);
+					return;
 				}
-				try { guard->prepared(std::move(document)); }
+				try {
+					if (guard->automatic() || guard->_action == Action::EnableReceive) guard->automaticPrepared(std::move(document));
+					else guard->prepared(std::move(document));
+				}
 				catch (...) { guard->fail(u"invalid_data"_q); }
 			});
 		});
+	}
+
+	void block(QString reason) {
+		Write(_scope, "blocked-head", _previous.toUtf8());
+		Write(_scope, "blocked-fingerprint", _localAtStart.toUtf8());
+		Write(_scope, "blocked-result", reason.toUtf8());
+		if (!Local::writeSettingsForImport()) { fail(u"secure_store_failed"_q); return; }
+		fail(std::move(reason));
+	}
+
+	void automaticPrepared(std::optional<File::Document> document) {
+		if (!valid()) return;
+		auto current = localFingerprint();
+		auto saved = Text(_scope, "fingerprint");
+		if (saved.isEmpty()) saved = _localAtStart;
+		const auto localChanged = current != saved;
+		const auto changedDuringRead = current != _localAtStart;
+		const auto remoteChanged = !_previous.isEmpty() && _previous != Text(_scope, "head");
+		if (document) {
+			const auto preview = Transfer::Preview(_session.get(), *document, {});
+			if (!preview) Wire::Invalid();
+			auto approved = std::set<std::string>();
+			for (const auto &change : preview->changes()) {
+				if (change.group == File::Group::Preferences) approved.emplace(change.id);
+			}
+			if ((localChanged || changedDuringRead) && remoteChanged && !approved.empty()) {
+				block(u"review_required"_q); return;
+			}
+			if (ReceiveEnabled(_session.get()) || _action == Action::EnableReceive) {
+				if (changedDuringRead && !approved.empty()) { block(u"review_required"_q); return; }
+				const auto result = Transfer::Apply(_session.get(), *preview, approved);
+				if (result != File::ApplyResult::Applied && result != File::ApplyResult::NoChanges) Wire::Invalid();
+				current = localFingerprint();
+			}
+		}
+		const auto snapshot = Transfer::Snapshot(_session.get());
+		if (!snapshot) Wire::Invalid();
+		const auto sent = Fingerprint(*snapshot);
+		if (_action == Action::EnableReceive) {
+			Baseline(_scope, _previous, current, sent);
+			Core::App().settings().writePref<bool>(Pref(_scope, "receive"), true);
+			if (!Local::writeSettingsForImport()) Wire::Invalid();
+			finish({ u"receive_on"_q }); return;
+		}
+		if (Enabled(_session.get()) && sent != Text(_scope, "sent")
+			&& !(document && ReceiveEnabled(_session.get()) && !localChanged)) {
+			prepared(std::nullopt); return;
+		}
+		if (document || _previous.isEmpty()) Baseline(_scope, _previous, current, sent);
+		finish({ document ? u"synced"_q : u"up_to_date"_q });
 	}
 
 	void prepared(std::optional<File::Document> document) {
 		if (_action == Action::Receive) { finish({ u"received"_q, std::move(document) }); return; }
 		const auto snapshot = Transfer::Snapshot(_session.get());
 		if (!snapshot) { fail(u"secure_store_failed"_q); return; }
-		_fingerprint = Fingerprint(*snapshot);
+		_fingerprint = localFingerprint();
+		_sentFingerprint = Fingerprint(*snapshot);
 		if (CryptoBusy.exchange(true)) { fail(u"busy"_q); return; }
 		update(u"encrypting"_q);
 		const auto password = _password;
@@ -359,6 +527,8 @@ private:
 								Secrets::Value(guard->_password->bytes()), guard->_scope) != Secrets::Status::Success) {
 							guard->fail(u"secure_store_failed"_q); return;
 						}
+						for (const auto key : { "blocked-head", "blocked-fingerprint", "blocked-result", "retry", "failures" }) Clear(guard->_scope, key);
+						if (!Local::writeSettingsForImport()) Wire::Invalid();
 						guard->finish({ u"configured"_q }); return;
 					}
 					const auto bytes = Wire::Array(*file);
@@ -382,7 +552,7 @@ private:
 				_publishing = true;
 				put(kHeadKey, _outgoing->raw, [=] {
 					if (_remote) rememberCleanup(*_remote);
-					Fingerprints[_scope] = _fingerprint;
+					Baseline(_scope, _outgoing->raw, _fingerprint, _sentFingerprint);
 					if (_action == Action::Enable && !SaveEnabled(_scope, true)) {
 						Core::App().settings().writePref<bool>(Flag(_scope), false);
 						finish({ u"saved_auto_failed"_q }); return;
@@ -490,7 +660,14 @@ private:
 
 	void requestFailed(const MTP::Error &error) {
 		_timeout.stop(); _request = 0;
-		if (valid()) fail(error.type().startsWith(u"FLOOD_WAIT"_q) ? u"flood_wait"_q : u"telegram_failed"_q);
+		if (!valid()) return;
+		const auto limited = error.type().startsWith(u"FLOOD_WAIT"_q);
+		if (limited) {
+			auto ok = false;
+			const auto seconds = error.type().mid(error.type().lastIndexOf('_') + 1).toLongLong(&ok);
+			if (ok && seconds > 0 && seconds <= std::numeric_limits<qint64>::max() / 1000) _floodWait = seconds * 1000;
+		}
+		fail(limited ? u"flood_wait"_q : u"telegram_failed"_q);
 	}
 
 	void fail(QString reason) {
@@ -508,7 +685,42 @@ private:
 		_timeout.stop(); _deadline.stop();
 		if (_request) _api->request(_request).cancel();
 		_request = 0; _password.reset(); _encoded.clear();
-		_service->finished(this, _scope, _action == Action::Automatic, result.message);
+		_service->finished(this, _scope, automatic(), result.message, _floodWait);
+		result.message = _service->status;
+		if (result.document && _done) {
+			const auto scope = _scope;
+			const auto head = _previous;
+			const auto origin = _session;
+			const auto account = _account;
+			const auto service = _service;
+			service->reviews.emplace(scope);
+			result.reviewClosed = [=] { service->endReview(scope); };
+			const auto review = [&]() -> std::shared_ptr<ReviewBaseline> {
+				try {
+					const auto session = origin.get();
+					return session ? std::make_shared<ReviewBaseline>(session, scope) : nullptr;
+				}
+				catch (...) { return nullptr; }
+			}();
+			result.prepareApply = [=] {
+				const auto session = origin.get();
+				if (!review || !session || Core::App().maybePrimarySession() != session || !account.matches(Transfer::Account(session)) || !Configured(session)) Wire::Invalid();
+				review->prepare(session);
+			};
+			result.applied = [=] {
+				const auto session = origin.get();
+				if (!session || Core::App().maybePrimarySession() != session || !account.matches(Transfer::Account(session)) || !Configured(session)) return;
+				try {
+					if (!review) Wire::Invalid();
+					review->apply(session, scope, head);
+					Write(scope, "checked", QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
+					Write(scope, "retry", "0"); Write(scope, "failures", "0"); Write(scope, "result", "synced");
+					if (!Local::writeSettingsForImport()) Wire::Invalid();
+					service->status = u"synced"_q;
+				} catch (...) { service->status = u"secure_store_failed"_q; }
+				StatusEvents.fire({});
+			};
+		}
 		auto done = std::move(_done);
 		if (done) done(std::move(result));
 		deleteLater();
@@ -529,6 +741,9 @@ private:
 	QTimer _deadline;
 	QString _previous;
 	QString _fingerprint;
+	QString _sentFingerprint;
+	QString _localAtStart;
+	qint64 _floodWait = 0;
 	QByteArray _encoded;
 	std::optional<Head> _remote;
 	std::optional<Head> _outgoing;
@@ -541,6 +756,8 @@ private:
 
 Service::Service() : QObject(QCoreApplication::instance()) {
 	_debounce.setSingleShot(true);
+	_polling.setSingleShot(true);
+	QObject::connect(&_polling, &QTimer::timeout, this, [=] { check(); });
 	QObject::connect(&_debounce, &QTimer::timeout, this, [=] { automatic(); });
 	const auto changes = [=] { changed(); };
 	General::Changes() | rpl::on_next(changes, _lifetime);
@@ -548,18 +765,15 @@ Service::Service() : QObject(QCoreApplication::instance()) {
 	Translation::Changes() | rpl::on_next(changes, _lifetime);
 	Core::App().domain().activeSessionValue() | rpl::on_next([=](Main::Session *session) {
 		if (_active && !_active->belongsTo(session)) _active->cancel();
-		if (!session || !Enabled(session)) return;
+		_polling.stop();
+		if (!session) return;
 		const auto scope = Wire::Scope(Transfer::Account(session));
-		if (!Fingerprints.contains(scope)) {
-			try {
-				if (const auto snapshot = Transfer::Snapshot(session)) Fingerprints[scope] = Fingerprint(*snapshot);
-			} catch (...) { }
-		}
 		if (_dirty.contains(scope)) schedule();
+		schedulePolling(true);
 	}, _lifetime);
 	Transfer::SelectionChanges() | rpl::on_next([=] {
 		if (_active) _active->cancel();
-		changed();
+		changed(); schedulePolling(true);
 	}, _lifetime);
 }
 
@@ -567,6 +781,7 @@ OperationId Service::begin(not_null<Main::Session*> session, Action action,
 		std::shared_ptr<Secrets::Value> password, Progress progress, Callback done) {
 	if (_active || CryptoBusy.load()) { if (done) done({ u"busy"_q }); return 0; }
 	try {
+		if (action != Action::Delete && reviews.contains(Wire::Scope(Transfer::Account(session)))) { if (done) done({ u"busy"_q }); return 0; }
 		const auto operation = new Operation(this, ++_nextId, session,
 			action, std::move(password), std::move(progress), std::move(done));
 		_active = operation;
@@ -588,8 +803,12 @@ void Service::forget(not_null<Main::Session*> session, Callback done) {
 	try {
 		const auto scope = Wire::Scope(Transfer::Account(session));
 		if (!SaveEnabled(scope, false)) Wire::Invalid();
-		_dirty.erase(scope);
-		Fingerprints.erase(scope);
+		_dirty.erase(scope); reviews.erase(scope);
+		Core::App().settings().writePref<bool>(Pref(scope, "receive"), false);
+		for (const auto key : { "head", "fingerprint", "sent", "blocked-head", "blocked-fingerprint", "blocked-result", "checked", "retry", "failures" }) Clear(scope, key);
+		Write(scope, "result", "forgotten");
+		if (!Local::writeSettingsForImport()) Wire::Invalid();
+		schedulePolling(); StatusEvents.fire({});
 		const auto result = Secrets::Remove(Secrets::Slot::BotSettingsSync, scope);
 		if (result != Secrets::Status::Success && result != Secrets::Status::Missing) Wire::Invalid();
 		status = u"forgotten"_q;
@@ -601,11 +820,47 @@ void Service::forget(not_null<Main::Session*> session, Callback done) {
 }
 
 void Service::finished(Operation *operation, const QString &scope,
-		bool automatic, const QString &result) {
+		bool automatic, QString result, qint64 floodWait) {
 	if (_active == operation) _active.clear();
-	status = result;
-	if (automatic && result != u"saved"_q) _dirty.emplace(scope);
+	const auto now = QDateTime::currentMSecsSinceEpoch();
+	const auto success = result == u"saved"_q || result == u"synced"_q || result == u"up_to_date"_q
+		|| result == u"automatic_on"_q || result == u"receive_on"_q || result == u"received"_q;
+	Write(scope, "result", result.toUtf8());
+	if ((automatic && result != u"paused"_q) || success || floodWait) {
+		Write(scope, "checked", QByteArray::number(now));
+		const auto failures = success ? 0 : std::min(8LL, Number(scope, "failures") + 1);
+		const auto minutes = std::clamp(Number(scope, "interval", 30), 15LL, 1440LL);
+		const auto delay = std::max(floodWait, success ? 0LL : std::min(86400000LL, minutes * 60000 * (1LL << failures)));
+		Write(scope, "failures", QByteArray::number(failures));
+		Write(scope, "retry", QByteArray::number(delay > std::numeric_limits<qint64>::max() - now ? std::numeric_limits<qint64>::max() : now + delay));
+	}
+	if (!Local::writeSettingsForImport()) result = u"secure_store_failed"_q;
+	status = std::move(result);
+	if (automatic && !success) _dirty.emplace(scope);
 	else if (!_dirty.empty()) schedule();
+	schedulePolling(); StatusEvents.fire({});
+}
+
+void Service::schedulePolling(bool opening) {
+	_polling.stop();
+	const auto session = Core::App().maybePrimarySession();
+	if (!session || (!Enabled(session) && !ReceiveEnabled(session))) return;
+	const auto scope = Wire::Scope(Transfer::Account(session));
+	if (reviews.contains(scope)) return;
+	const auto now = QDateTime::currentMSecsSinceEpoch();
+	const auto next = opening
+		? std::max(LastCheck(session) + 60000, Number(scope, "retry")) : NextCheck(session);
+	_polling.start(int(std::clamp(next - now, 1000LL, 86400000LL)));
+}
+
+void Service::check() {
+	const auto session = Core::App().maybePrimarySession();
+	if (!session || (!Enabled(session) && !ReceiveEnabled(session))) return;
+	const auto scope = Wire::Scope(Transfer::Account(session));
+	if (QDateTime::currentMSecsSinceEpoch() < Number(scope, "retry")) { schedulePolling(); return; }
+	if (reviews.contains(scope)) return;
+	if (_active || CryptoBusy.load()) { _polling.start(60000); return; }
+	begin(session, Action::Check, nullptr, nullptr, nullptr);
 }
 
 void Service::changed() {
@@ -621,12 +876,11 @@ void Service::automatic() {
 	const auto session = Core::App().maybePrimarySession();
 	if (_active || CryptoBusy.load() || !session || !Enabled(session)) return;
 	const auto scope = Wire::Scope(Transfer::Account(session));
-	if (!_dirty.erase(scope)) return;
+	if (reviews.contains(scope) || QDateTime::currentMSecsSinceEpoch() < Number(scope, "retry") || !_dirty.erase(scope)) return;
 	try {
 		const auto snapshot = Transfer::Snapshot(session);
 		if (!snapshot) { _dirty.emplace(scope); return; }
-		const auto found = Fingerprints.find(scope);
-		if (found != Fingerprints.end() && found->second == Fingerprint(*snapshot)) { status = u"up_to_date"_q; return; }
+		if (Text(scope, "sent") == Fingerprint(*snapshot)) { status = u"up_to_date"_q; return; }
 	} catch (...) { _dirty.emplace(scope); return; }
 	begin(session, Action::Automatic, nullptr, nullptr, nullptr);
 }
@@ -642,7 +896,29 @@ bool Configured(not_null<Main::Session*> session) {
 bool Enabled(not_null<Main::Session*> session) {
 	return Core::App().settings().readPref<bool>(Flag(Wire::Scope(Transfer::Account(session))));
 }
+bool ReceiveEnabled(not_null<Main::Session*> session) {
+	return Core::App().settings().readPref<bool>(Pref(Wire::Scope(Transfer::Account(session)), "receive"));
+}
+int IntervalMinutes(not_null<Main::Session*> session) {
+	return int(std::clamp(Number(Wire::Scope(Transfer::Account(session)), "interval", 30), 15LL, 1440LL));
+}
+qint64 LastCheck(not_null<Main::Session*> session) { return Number(Wire::Scope(Transfer::Account(session)), "checked"); }
+qint64 NextCheck(not_null<Main::Session*> session) {
+	return std::max(LastCheck(session) ? LastCheck(session) + IntervalMinutes(session) * 60000LL : 0LL,
+		Number(Wire::Scope(Transfer::Account(session)), "retry"));
+}
+bool SetInterval(not_null<Main::Session*> session, int minutes) {
+	if (minutes < 15 || minutes > 1440) return false;
+	Write(Wire::Scope(Transfer::Account(session)), "interval", QByteArray::number(minutes));
+	if (!Local::writeSettingsForImport()) return false;
+	Instance()->schedulePolling(); StatusEvents.fire({}); return true;
+}
 QString Status() { return Instance()->status; }
+QString Status(not_null<Main::Session*> session) {
+	const auto value = Text(Wire::Scope(Transfer::Account(session)), "result");
+	return value.isEmpty() ? u"ready"_q : value;
+}
+rpl::producer<> StatusChanges() { return StatusEvents.events(); }
 OperationId Configure(not_null<Main::Session*> session,
 		std::shared_ptr<Secrets::Value> password, Progress progress, Callback done) {
 	return Instance()->begin(session, Action::Configure, std::move(password), std::move(progress), std::move(done));
@@ -655,15 +931,33 @@ OperationId Receive(not_null<Main::Session*> session, Progress progress, Callbac
 }
 OperationId Delete(not_null<Main::Session*> session, Progress progress, Callback done) {
 	Instance()->cancelAutomatic(session);
-	if (!SaveEnabled(Wire::Scope(Transfer::Account(session)), false)) { done({ u"secure_store_failed"_q }); return 0; }
+	const auto scope = Wire::Scope(Transfer::Account(session));
+	Core::App().settings().writePref<bool>(Pref(scope, "receive"), false);
+	if (!SaveEnabled(scope, false)) { done({ u"secure_store_failed"_q }); return 0; }
 	return Instance()->begin(session, Action::Delete, nullptr, std::move(progress), std::move(done));
 }
 OperationId SetEnabled(not_null<Main::Session*> session, bool enabled,
 		Progress progress, Callback done) {
 	if (enabled) return Instance()->begin(session, Action::Enable, nullptr, std::move(progress), std::move(done));
 	Instance()->cancelAutomatic(session);
-	done({ SaveEnabled(Wire::Scope(Transfer::Account(session)), false) ? u"automatic_off"_q : u"secure_store_failed"_q });
+	const auto scope = Wire::Scope(Transfer::Account(session));
+	auto result = SaveEnabled(scope, false) ? u"automatic_off"_q : u"secure_store_failed"_q;
+	Write(scope, "result", result.toUtf8());
+	if (!Local::writeSettingsForImport()) result = u"secure_store_failed"_q;
+	Instance()->status = result; Instance()->schedulePolling(); StatusEvents.fire({});
+	done({ result });
 	return 0;
+}
+OperationId SetReceiveEnabled(not_null<Main::Session*> session, bool enabled,
+		Progress progress, Callback done) {
+	if (enabled) return Instance()->begin(session, Action::EnableReceive, nullptr, std::move(progress), std::move(done));
+	Instance()->cancelAutomatic(session);
+	const auto scope = Wire::Scope(Transfer::Account(session));
+	Core::App().settings().writePref<bool>(Pref(scope, "receive"), false);
+	Write(scope, "result", "receive_off");
+	const auto result = Local::writeSettingsForImport() ? u"receive_off"_q : u"secure_store_failed"_q;
+	Instance()->status = result; Instance()->schedulePolling(); StatusEvents.fire({});
+	done({ result }); return 0;
 }
 void Forget(not_null<Main::Session*> session, Callback done) { Instance()->forget(session, std::move(done)); }
 void Cancel(OperationId id) { Instance()->cancel(id); }

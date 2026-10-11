@@ -8,6 +8,9 @@
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/fields/password_input.h"
+#include "ui/widgets/fields/input_field.h"
+#include <QtCore/QDateTime>
+#include <QtCore/QLocale>
 #include "ui/widgets/labels.h"
 #include "window/window_session_controller.h"
 #include "styles/style_layers.h"
@@ -36,8 +39,12 @@ QString StatusText(const QString &status) {
 	if (status == u"saved"_q) return Label(u"Зашифрованная копия сохранена в боте"_q, u"Encrypted copy saved in bot"_q);
 	if (status == u"received"_q) return Label(u"Копия расшифрована. Проверьте изменения перед применением"_q, u"Copy decrypted. Review changes before applying"_q);
 	if (status == u"deleted"_q) return Label(u"Копия NX удалена из бота"_q, u"NX copy deleted from bot"_q);
-	if (status == u"forgotten"_q) return Label(u"Локальный пароль удалён, автосохранение выключено"_q, u"Local password removed; auto-save is off"_q);
+	if (status == u"forgotten"_q) return Label(u"Локальный пароль удалён, автообмен выключен"_q, u"Local password removed; automatic sync is off"_q);
 	if (status == u"automatic_on"_q) return Label(u"Копия сохранена, автосохранение включено"_q, u"Copy saved; auto-save is on"_q);
+	if (status == u"synced"_q) return Label(u"Изменения настроек получены автоматически"_q, u"Settings changes received automatically"_q);
+	if (status == u"receive_on"_q) return Label(u"Автоматическое получение включено"_q, u"Automatic receiving is on"_q);
+	if (status == u"receive_off"_q) return Label(u"Автоматическое получение выключено"_q, u"Automatic receiving is off"_q);
+	if (status == u"review_required"_q) return Label(u"Настройки изменились на обоих устройствах. Нажмите «Восстановить» и проверьте изменения или отправьте свою копию вручную"_q, u"Settings changed on both devices. Tap Restore and review the changes, or send your copy manually"_q);
 	if (status == u"automatic_off"_q) return Label(u"Автосохранение выключено"_q, u"Auto-save is off"_q);
 	if (status == u"saved_auto_failed"_q) return Label(u"Копия сохранена, но включить автосохранение не удалось"_q, u"Copy saved, but auto-save could not be enabled"_q);
 	if (status == u"password_required"_q) return Label(u"Сначала настройте отдельный пароль длиной от 8 символов"_q, u"First set up a separate password of at least 8 characters"_q);
@@ -78,7 +85,7 @@ void Run(not_null<Window::SessionController*> controller, Launch start, Fn<void(
 				if (changed) changed();
 				if (result.document) {
 					box->closeBox();
-					ShowSettingsImportPreview(controller, *result.document);
+					ShowSettingsImportPreview(controller, *result.document, std::move(result.prepareApply), std::move(result.applied), std::move(result.reviewClosed));
 				}
 			}));
 		});
@@ -121,6 +128,31 @@ void Password(not_null<Window::SessionController*> controller, Fn<void()> change
 	}));
 }
 
+void Interval(not_null<Window::SessionController*> controller, Fn<void()> changed) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(Label(u"Интервал проверки"_q, u"Check interval"_q));
+		box->addRow(object_ptr<Ui::FlatLabel>(box, Label(
+			u"От 15 минут до суток. По умолчанию — 30 минут. Проверки выполняются, пока NX запущен. После сна проверка может произойти позже."_q,
+			u"From 15 minutes to one day. Default: 30 minutes. Checks run while NX is running. Checks may occur later after sleep."_q), st::boxLabel));
+		const auto row = box->addRow(object_ptr<Ui::RpWidget>(box));
+		row->resize(row->width(), st::defaultInputField.heightMin);
+		const auto field = Ui::CreateChild<Ui::InputField>(row, st::defaultInputField,
+			rpl::single(Label(u"Минуты: 15–1440"_q, u"Minutes: 15–1440"_q)),
+			QString::number(BotSync::IntervalMinutes(&controller->session())));
+		row->sizeValue() | rpl::on_next([=](QSize size) { field->resize(size.width(), field->height()); }, row->lifetime());
+		box->setFocusCallback([=] { field->setFocusFast(); });
+		box->addButton(rpl::single(Label(u"Сохранить"_q, u"Save"_q)), [=] {
+			auto ok = false;
+			const auto minutes = field->getLastText().toInt(&ok);
+			if (!ok || minutes < 15 || minutes > 1440) { field->showError(); return; }
+			if (!BotSync::SetInterval(&controller->session(), minutes)) { field->showError(); return; }
+			if (changed) changed();
+			box->closeBox();
+		});
+		box->addButton(rpl::single(Label(u"Отмена"_q, u"Cancel"_q)), [=] { box->closeBox(); });
+	}));
+}
+
 } // namespace
 
 void ShowBotSync(not_null<Window::SessionController*> controller) {
@@ -133,16 +165,26 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 		builder.addDividerText(rpl::single(Label(
 			u"Зашифрованная копия выбранных настроек в @NextAloneBot, как в NagramX. Укажите одинаковый отдельный пароль на всех устройствах. Бот получает только шифротекст; пароль хранится в защищённом хранилище этого устройства."_q,
 			u"An encrypted copy of selected settings in @NextAloneBot, as in NagramX. Use the same separate password on every device. The bot receives only ciphertext; the password stays in this device's secure storage."_q)));
-		const auto text = box->addRow(object_ptr<Ui::FlatLabel>(box, StatusText(BotSync::Status()), st::boxLabel));
+		const auto text = box->addRow(object_ptr<Ui::FlatLabel>(box, StatusText(BotSync::Status(&controller->session())), st::boxLabel));
 		const auto passwordStatus = std::make_shared<rpl::variable<QString>>();
 		const auto autoStatus = std::make_shared<rpl::variable<QString>>();
+		const auto receiveStatus = std::make_shared<rpl::variable<QString>>();
+		const auto intervalStatus = std::make_shared<rpl::variable<QString>>();
+		const auto lastCheck = box->addRow(object_ptr<Ui::FlatLabel>(box, QString(), st::boxLabel));
 		const auto changed = crl::guard(box, [=] {
 			*passwordStatus = BotSync::Configured(&controller->session())
 				? Label(u"Сохранён на устройстве"_q, u"Saved on this device"_q) : Label(u"Не настроен"_q, u"Not configured"_q);
 			*autoStatus = BotSync::Enabled(&controller->session()) ? Label(u"Включено"_q, u"On"_q) : Label(u"Выключено"_q, u"Off"_q);
-			text->setText(StatusText(BotSync::Status()));
+			*receiveStatus = BotSync::ReceiveEnabled(&controller->session()) ? Label(u"Включено"_q, u"On"_q) : Label(u"Выключено"_q, u"Off"_q);
+			*intervalStatus = QString::number(BotSync::IntervalMinutes(&controller->session())) + Label(u" мин"_q, u" min"_q);
+			const auto checked = BotSync::LastCheck(&controller->session());
+			lastCheck->setText(Label(u"Последняя проверка: "_q, u"Last check: "_q)
+				+ (checked ? QLocale().toString(QDateTime::fromMSecsSinceEpoch(checked), QLocale::ShortFormat)
+					: Label(u"ещё не выполнялась"_q, u"not checked yet"_q)));
+			text->setText(StatusText(BotSync::Status(&controller->session())));
 		});
 		changed();
+		BotSync::StatusChanges() | rpl::on_next(changed, box->lifetime());
 		builder.addButton({ .id = u"nx/bot/password"_q,
 			.title = rpl::single(Label(u"Настроить пароль синхронизации"_q, u"Set up sync password"_q)),
 			.label = passwordStatus->value(), .onClick = [=] { Password(controller, changed); },
@@ -151,8 +193,8 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 			.title = rpl::single(Label(u"Отправить настройки боту"_q, u"Send settings to bot"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
-					.text = Label(u"Выбранные локальные настройки заменят копию NX в боте. Восстановление на других устройствах выполняется через предпросмотр."_q,
-						u"Selected local settings will replace the NX copy in the bot. Other devices restore it through a preview."_q),
+					.text = Label(u"Выбранные локальные настройки заменят копию NX в боте. Устройства с автополучением применят обычные настройки автоматически; остальные — через ручное восстановление."_q,
+						u"Selected local settings will replace the NX copy in the bot. Devices with automatic receiving apply ordinary settings automatically; others use manual restore."_q),
 					.confirmed = [=] { Run(controller, [=](BotSync::Progress progress, BotSync::Callback done) {
 						return BotSync::Send(&controller->session(), std::move(progress), std::move(done));
 					}, changed); }, .confirmText = Label(u"Отправить"_q, u"Send"_q),
@@ -172,9 +214,28 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 				return BotSync::SetEnabled(&controller->session(), !BotSync::Enabled(&controller->session()), std::move(progress), std::move(done));
 			}, changed); },
 		});
+		builder.addButton({ .id = u"nx/bot/auto-receive"_q,
+			.title = rpl::single(Label(u"Автоматически получать изменения"_q, u"Automatically receive changes"_q)),
+			.label = receiveStatus->value(),
+			.onClick = [=] {
+				const auto toggle = [=] { Run(controller, [=](BotSync::Progress progress, BotSync::Callback done) {
+					return BotSync::SetReceiveEnabled(&controller->session(), !BotSync::ReceiveEnabled(&controller->session()), std::move(progress), std::move(done));
+				}, changed); };
+				if (BotSync::ReceiveEnabled(&controller->session())) toggle();
+				else controller->show(Ui::MakeConfirmBox({
+					.text = Label(u"Выбранные обычные настройки будут применяться автоматически. API-ключи, сеть и ресурсы требуют ручного предпросмотра."_q,
+						u"Selected ordinary settings will apply automatically. API keys, network and resources require a manual preview."_q),
+					.confirmed = toggle, .confirmText = Label(u"Включить"_q, u"Enable"_q),
+				}));
+			},
+		});
+		builder.addButton({ .id = u"nx/bot/interval"_q,
+			.title = rpl::single(Label(u"Интервал проверки"_q, u"Check interval"_q)),
+			.label = intervalStatus->value(), .onClick = [=] { Interval(controller, changed); },
+		});
 		builder.addDividerText(rpl::single(Label(
-			u"Автосохранение отправляет изменения выбранных настроек активного аккаунта. На другом устройстве нажмите «Восстановить» и проверьте изменения. Выбор полей и направлений — в «Перенос настроек»; сеть, ресурсы и каждый API-ключ выключены по умолчанию. Данные входа и локальные пароли не переносятся."_q,
-			u"Auto-save uploads changes to selected settings for the active account. On another device, tap Restore and review the changes. Choose fields and directions in Settings transfer; network, resources and every API key are off by default. Login data and local passcodes are excluded."_q)));
+			u"Изменения отправляются после редактирования. Получение — при запуске NX и через выбранный интервал, пока приложение работает. Интервал настраивается отдельно на каждом устройстве. При конфликте потребуется ручное восстановление. Выбор полей и направлений — в «Перенос настроек»; API-ключи, сеть и ресурсы принимаются только через ручной предпросмотр. Данные входа и локальные пароли не переносятся."_q,
+			u"Changes are uploaded after editing. Receiving runs on starting NX and at the chosen interval while the app is running. Each device has its own interval. Conflicts require manual restore. Choose fields and directions in Settings transfer; API keys, network and resources are received only through a manual preview. Login data and local passcodes are excluded."_q)));
 		builder.addButton({ .id = u"nx/bot/delete"_q,
 			.title = rpl::single(Label(u"Удалить копию из бота"_q, u"Delete copy from bot"_q)),
 			.onClick = [=] {
@@ -191,8 +252,8 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 			.title = rpl::single(Label(u"Забыть пароль на этом устройстве"_q, u"Forget password on this device"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
-					.text = Label(u"Удалить сохранённый пароль и выключить автосохранение на этом устройстве? Копия в боте сохранится."_q,
-						u"Remove the saved password and turn off auto-save on this device? The bot copy is retained."_q),
+					.text = Label(u"Удалить сохранённый пароль и выключить автоотправку и автополучение на этом устройстве? Копия в боте сохранится."_q,
+						u"Remove the saved password and turn off automatic sending and receiving on this device? The bot copy is retained."_q),
 					.confirmed = [=] { BotSync::Forget(&controller->session(), crl::guard(box, [=](BotSync::Result result) {
 						changed(); text->setText(StatusText(result.message));
 					})); }, .confirmText = Label(u"Забыть"_q, u"Forget"_q),

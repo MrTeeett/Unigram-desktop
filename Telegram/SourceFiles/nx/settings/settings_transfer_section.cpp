@@ -178,7 +178,7 @@ void Password(not_null<Window::SessionController*> controller, bool exporting,
 	}));
 }
 
-void ShowPreview(not_null<Window::SessionController*> controller, const File::Document &document, bool replace) {
+void ShowPreview(not_null<Window::SessionController*> controller, const File::Document &document, bool replace, Fn<void()> preparing = nullptr, Fn<void()> applied = nullptr, Fn<void()> closed = nullptr) {
 	auto categories = std::set<std::string>();
 	if (replace) {
 		const auto selection = Transfer::Selection();
@@ -189,9 +189,10 @@ void ShowPreview(not_null<Window::SessionController*> controller, const File::Do
 		}
 	}
 	auto preview = Transfer::Preview(&controller->session(), document, categories);
-	if (!preview) { Error(controller); return; }
+	if (!preview) { if (closed) closed(); Error(controller); return; }
 	controller->show(Box([=, preview = std::move(*preview)](not_null<Ui::GenericBox*> box) {
 		box->setTitle(Label(u"Предпросмотр изменений"_q, u"Preview changes"_q));
+		box->boxClosing() | rpl::on_next([=] { if (closed) closed(); }, box->lifetime());
 		box->setWidth(st::boxWideWidth);
 		const auto approved = std::make_shared<std::set<std::string>>();
 		for (const auto &change : preview.changes()) {
@@ -226,8 +227,13 @@ void ShowPreview(not_null<Window::SessionController*> controller, const File::Do
 			u"Common settings affect all accounts on this device. API keys are replaced only when individually selected above."_q), st::boxLabel));
 		box->addButton(rpl::single(Label(u"Применить"_q, u"Apply"_q)), crl::guard(controller, [=] {
 			if (approved->empty()) return;
-			const auto result = Transfer::Apply(&controller->session(), preview, *approved);
+			auto result = File::ApplyResult::Invalid;
+			try {
+				if (preparing) preparing();
+				result = Transfer::Apply(&controller->session(), preview, *approved);
+			} catch (...) { Error(controller); return; }
 			if (result != File::ApplyResult::Applied && result != File::ApplyResult::NoChanges) { Error(controller); return; }
+			if (applied) applied();
 			box->closeBox();
 			controller->show(Ui::MakeInformBox(Label(
 				u"Настройки применены. Некоторые изменения интерфейса могут потребовать перезапуска NX."_q,
@@ -352,8 +358,8 @@ public:
 
 } // namespace
 
-void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document) {
-	ShowPreview(controller, document, false);
+void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document, Fn<void()> preparing, Fn<void()> applied, Fn<void()> closed) {
+	ShowPreview(controller, document, false, std::move(preparing), std::move(applied), std::move(closed));
 }
 
 void AddSettingsTransferSectionButton(::Settings::Builder::SectionBuilder &builder) {

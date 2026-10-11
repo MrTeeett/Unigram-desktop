@@ -6,5 +6,5 @@ namespace Nx::Sync::File { struct Document; }
 
 namespace Nx::Settings {
 void AddSettingsTransferSectionButton(::Settings::Builder::SectionBuilder &builder);
-void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document);
+void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document, Fn<void()> preparing = nullptr, Fn<void()> applied = nullptr, Fn<void()> closed = nullptr);
 } // namespace Nx::Settings
