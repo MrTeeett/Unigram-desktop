@@ -1,5 +1,6 @@
 #include "nx/settings/settings_transfer_section.h"
 #include "nx/settings/server_sync_section.h"
+#include "nx/settings/bot_sync_section.h"
 
 #include "core/application.h"
 #include "core/file_utilities.h"
@@ -318,6 +319,10 @@ public:
 				.title = rpl::single(Label(u"Сервер синхронизации"_q, u"Sync server"_q)),
 				.onClick = [=] { ShowServerSync(controller); },
 			});
+			builder.addButton({ .id = u"nx/transfer/bot"_q,
+				.title = rpl::single(Label(u"Синхронизация через бота"_q, u"Sync through a bot"_q)),
+				.onClick = [=] { ShowBotSync(controller); },
+			});
 			builder.addButton({ .id = u"nx/transfer/export"_q,
 				.title = rpl::single(Label(u"Экспорт в зашифрованный файл"_q, u"Export encrypted file"_q)),
 				.onClick = [=] { Export(controller); },
@@ -346,6 +351,10 @@ public:
 };
 
 } // namespace
+
+void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document) {
+	ShowPreview(controller, document, false);
+}
 
 void AddSettingsTransferSectionButton(::Settings::Builder::SectionBuilder &builder) {
 	builder.addSectionButton({ .title = rpl::single(Title()), .targetSection = TransferSection::Id(),

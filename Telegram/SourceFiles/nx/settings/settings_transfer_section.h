@@ -1,7 +1,10 @@
 #pragma once
 
 namespace Settings::Builder { class SectionBuilder; }
+namespace Window { class SessionController; }
+namespace Nx::Sync::File { struct Document; }
 
 namespace Nx::Settings {
 void AddSettingsTransferSectionButton(::Settings::Builder::SectionBuilder &builder);
+void ShowSettingsImportPreview(not_null<Window::SessionController*> controller, const Sync::File::Document &document);
 } // namespace Nx::Settings

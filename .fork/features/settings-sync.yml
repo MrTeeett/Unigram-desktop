@@ -1,6 +1,6 @@
 schema_version: 1
 id: settings-sync
-title: Encrypted settings transfer and server synchronization with native preview
+title: Encrypted settings transfer, server and bot synchronization
 catalog_ids:
   - F-SYNC-001
 platforms:
@@ -14,6 +14,7 @@ owned_paths:
   - .fork/contracts/settings-file-format.v1.json
   - .fork/contracts/settings-file.v1.json
   - .fork/docs/settings-sync.md
+  - .fork/docs/bot-sync.md
   - .fork/tests/check_settings_sync.py
   - .fork/tests/check_settings_file.py
   - Telegram/SourceFiles/nx/contracts/nx_settings_sync.h
@@ -31,6 +32,10 @@ owned_paths:
   - Telegram/SourceFiles/nx/settings/settings_transfer_state.h
   - Telegram/SourceFiles/nx/settings/settings_transfer_section.cpp
   - Telegram/SourceFiles/nx/settings/settings_transfer_section.h
+  - Telegram/SourceFiles/nx/settings/bot_sync.cpp
+  - Telegram/SourceFiles/nx/settings/bot_sync.h
+  - Telegram/SourceFiles/nx/settings/bot_sync_section.cpp
+  - Telegram/SourceFiles/nx/settings/bot_sync_section.h
   - .fork/tests/check_sync_client.py
   - Telegram/SourceFiles/nx/contracts/nx_sync_client.h
   - Telegram/SourceFiles/nx/settings/server_sync.cpp
@@ -76,6 +81,7 @@ hooks:
   - nx-local-transcription-shutdown
   - nx-settings-sync-ssh-helper
 external_endpoints:
+  - Telegram Mini App CloudStorage for NextAloneBot (user ID 1433866570), via authenticated MTProto
   - User-configured HTTPS synchronization origin (configured_sync)
   - User-configured SSH installation host (configured_sync_ssh)
 dependencies:
@@ -88,6 +94,9 @@ upstream_touch_budget:
   max_hunks: 40
   max_added_lines: 270
 acceptance_tests:
+  - id: settings-bot-runtime
+    kind: manual
+    requirement: Follow .fork/docs/bot-sync.md for encrypted Android/Desktop transfer, wrong password and corrupt copy rejection, cancellation, selected-field auto-save and scoped deletion.
   - id: settings-sync-contract
     kind: static
     command: python3 -B .fork/tests/check_settings_sync.py

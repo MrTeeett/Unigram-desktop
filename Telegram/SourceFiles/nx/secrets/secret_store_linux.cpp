@@ -48,10 +48,12 @@ QString Name(Slot slot) {
 	case Slot::YandexCloud: return u"yandex-cloud"_q;
 	case Slot::DeviceProfile: return u"device-profile"_q;
 	case Slot::SettingsSync: return u"settings-sync"_q;
+	case Slot::BotSettingsSync: return u"bot-settings-sync"_q;
 	}
 	Unexpected("Unknown NX secret slot.");
 }
 QMap<QString, QString> Attributes(Slot slot, const QString &scope) {
+	if (slot == Slot::BotSettingsSync) return { { u"application"_q, u"NX"_q }, { u"bot-settings-sync-id"_q, scope } };
 	if (slot == Slot::SettingsSync) return { { u"application"_q, u"NX"_q }, { u"settings-sync-id"_q, scope } };
 	if (slot == Slot::DeviceProfile) {
 		return { { u"application"_q, u"NX"_q }, { u"profile-key-id"_q, scope } };
@@ -234,7 +236,7 @@ Status Write(Slot slot, Value value, const QString &scope) {
 	const auto collectionStatus = CollectionStatus(collection);
 	if (collectionStatus != Status::Success) return collectionStatus;
 	const auto properties = QVariantMap{
-		{ u"org.freedesktop.Secret.Item.Label"_q, slot == Slot::DeviceProfile ? u"NX device profile"_q : u"NX translation"_q },
+		{ u"org.freedesktop.Secret.Item.Label"_q, slot == Slot::BotSettingsSync ? u"NX bot settings sync"_q : slot == Slot::DeviceProfile ? u"NX device profile"_q : u"NX translation"_q },
 		{ u"org.freedesktop.Secret.Item.Attributes"_q, QVariant::fromValue(Attributes(slot, scope)) },
 	};
 	const auto reply = Call(collection.path(), u"org.freedesktop.Secret.Collection"_q, u"CreateItem"_q,

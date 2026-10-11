@@ -32,6 +32,10 @@ PRIVATE
     nx/settings/server_setup.h
     nx/settings/server_sync.cpp
     nx/settings/server_sync.h
+    nx/settings/bot_sync.cpp
+    nx/settings/bot_sync.h
+    nx/settings/bot_sync_section.cpp
+    nx/settings/bot_sync_section.h
     nx/settings/server_sync_pairing.cpp
     nx/settings/server_sync_pairing.h
     nx/settings/server_sync_wire.cpp

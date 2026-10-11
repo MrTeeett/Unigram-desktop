@@ -1,4 +1,5 @@
 #include "nx/settings/server_sync.h"
+#include "nx/settings/bot_sync.h"
 
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -513,7 +514,7 @@ Service *Instance() { static auto instance = new Service(); return instance; }
 
 } // namespace
 
-void Start() { Instance(); }
+void Start() { Instance(); BotSync::Start(); }
 void Cancel() { Instance()->cancel(); }
 void Forget(not_null<Main::Session*> session,Callback done) { Instance()->forget(session,std::move(done)); }
 bool Enabled(not_null<Main::Session*> session) { return Core::App().settings().readPref<bool>(Flag(session).toStdString(),false); }

@@ -14,18 +14,19 @@ NSString *Name(Slot slot) {
 	case Slot::YandexCloud: return @"yandex-cloud";
 	case Slot::DeviceProfile: return @"device-profile";
 	case Slot::SettingsSync: return @"settings-sync";
+	case Slot::BotSettingsSync: return @"bot-settings-sync";
 	}
 	Unexpected("Unknown NX secret slot.");
 }
 NSMutableDictionary *Query(Slot slot, const QString &scope) {
 	auto result = [NSMutableDictionary dictionaryWithDictionary:@{
 		(id)kSecClass: (id)kSecClassGenericPassword,
-		(id)kSecAttrService: slot == Slot::SettingsSync ? @"NX settings sync" : slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation",
-		(id)kSecAttrAccount: (slot == Slot::DeviceProfile || slot == Slot::SettingsSync)
+		(id)kSecAttrService: slot == Slot::BotSettingsSync ? @"NX bot settings sync" : slot == Slot::SettingsSync ? @"NX settings sync" : slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation",
+		(id)kSecAttrAccount: (slot == Slot::DeviceProfile || slot == Slot::SettingsSync || slot == Slot::BotSettingsSync)
 			? [NSString stringWithUTF8String:scope.toUtf8().constData()] : Name(slot),
 		(id)kSecUseAuthenticationUI: (id)kSecUseAuthenticationUIFail,
 	}];
-	if (slot == Slot::DeviceProfile || slot == Slot::SettingsSync) result[(id)kSecAttrSynchronizable] = @NO;
+	if (slot == Slot::DeviceProfile || slot == Slot::SettingsSync || slot == Slot::BotSettingsSync) result[(id)kSecAttrSynchronizable] = @NO;
 	return result;
 }
 Status Convert(OSStatus status) {
@@ -65,7 +66,7 @@ Status Write(Slot slot, Value value, const QString &scope) {
 		auto status = SecItemUpdate((CFDictionaryRef)query, (CFDictionaryRef)@{ (id)kSecValueData: data });
 		if (status == errSecItemNotFound) {
 			query[(id)kSecValueData] = data;
-			query[(id)kSecAttrLabel] = slot == Slot::SettingsSync ? @"NX settings sync" : slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation";
+			query[(id)kSecAttrLabel] = slot == Slot::BotSettingsSync ? @"NX bot settings sync" : slot == Slot::SettingsSync ? @"NX settings sync" : slot == Slot::DeviceProfile ? @"NX device profile" : @"NX translation";
 			status = SecItemAdd((CFDictionaryRef)query, nullptr);
 		}
 		return Convert(status);

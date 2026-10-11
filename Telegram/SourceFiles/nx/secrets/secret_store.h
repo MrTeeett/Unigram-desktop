@@ -14,6 +14,7 @@ enum class Slot {
 	YandexCloud,
 	DeviceProfile,
 	SettingsSync,
+	BotSettingsSync,
 };
 
 enum class Status {
