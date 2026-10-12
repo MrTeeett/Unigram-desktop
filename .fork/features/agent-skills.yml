@@ -1,0 +1,22 @@
+schema_version: 1
+id: agent-skills
+title: NX engineering skill documentation
+platforms:
+  - desktop
+owners:
+  - desktop-foundation
+owned_paths:
+  - docs/agents/issue-tracker.md
+  - docs/agents/triage-labels.md
+  - docs/agents/domain.md
+integration_paths:
+  - AGENTS.md
+  - CLAUDE.md
+hooks:
+  - nx-agent-skills-codex-pointer
+  - nx-agent-skills-claude-setup
+external_endpoints: []
+acceptance_tests:
+  - id: agent-skills-config
+    kind: static
+    requirement: Resolve agent documentation links, repository issue routing and the five triage labels without building application code.

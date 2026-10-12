@@ -1688,3 +1688,27 @@ hooks:
       max_added_lines: 2
     acceptance:
       - settings-server-runtime
+  - id: nx-agent-skills-codex-pointer
+    path: AGENTS.md
+    features:
+      - agent-skills
+    owner: desktop-foundation
+    purpose: Expose fork-owned engineering skill configuration while preserving upstream agent instructions.
+    anchor: Agent skills
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - agent-skills-config
+  - id: nx-agent-skills-claude-setup
+    path: CLAUDE.md
+    features:
+      - agent-skills
+    owner: desktop-foundation
+    purpose: Expose fork-owned engineering skill configuration while preserving upstream agent instructions.
+    anchor: Agent skills
+    budget:
+      max_hunks: 1
+      max_added_lines: 32
+    acceptance:
+      - agent-skills-config
