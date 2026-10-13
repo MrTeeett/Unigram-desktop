@@ -9,6 +9,7 @@
 #include "nx/settings/server_sync_wire.h"
 #include "nx/settings/server_sync_section.h"
 #include "nx/settings/general_settings.h"
+#include "nx/settings/settings_transfer.h"
 #include "nx/network_gateway.h"
 #include "nx/secrets/secret_store.h"
 #include "storage/localstorage.h"
@@ -51,7 +52,9 @@ std::optional<int> RunSetupHelper(int argc,char *argv[]) {
 	const auto server = qEnvironmentVariable("NX_SYNC_ASKPASS_SOCKET");
 	if (!QRegularExpression(u"^nx-sync-askpass-[0-9a-f]{32}$"_q).match(server).hasMatch()) return 1;
 	auto socket = QLocalSocket(); socket.connectToServer(server);
-	if (!socket.waitForConnected(4000) || socket.write("password\n") != 9 || !socket.waitForBytesWritten(4000)) return 1;
+	const auto keyPrompt = argc > 1 && QString::fromLocal8Bit(argv[1]).contains(u"passphrase"_q,Qt::CaseInsensitive);
+	const auto request = keyPrompt ? QByteArray("key\n") : QByteArray("password\n");
+	if (!socket.waitForConnected(4000) || socket.write(request) != request.size() || !socket.waitForBytesWritten(4000)) return 1;
 	auto password = QByteArray();
 	while (!password.endsWith('\n')) {
 		if (!socket.bytesAvailable() && !socket.waitForReadyRead(4000)) { Wire::Wipe(password); return 1; }
@@ -81,6 +84,11 @@ struct SetupOptions {
 	QString identity;
 	Secrets::Value password;
 	Secrets::Value sudoPassword;
+	Secrets::Value keyPassword;
+	Secrets::Value identityData;
+	QString sshFingerprint;
+	QString sshHostKey;
+	QString sshAlgorithm;
 	int sshPort = 22;
 	int syncPort = 18443;
 	bool blockWebPorts = true;
@@ -90,6 +98,27 @@ struct SetupOptions {
 	int updateHours = 24;
 	SetupAction action = SetupAction::Install;
 };
+
+void RestoreOptions(SetupOptions &options,const Object &saved) {
+	if (saved.isEmpty()) return;
+	options.host = saved[u"host"_q].toString(); options.user = saved[u"user"_q].toString(u"root"_q);
+	options.tlsHost = saved[u"tls_host"_q].toString();
+	options.sshPort = saved[u"ssh_port"_q].toInt(22); options.syncPort = saved[u"sync_port"_q].toInt(18443);
+	options.blockWebPorts = saved[u"block_web_ports"_q].toBool(true);
+	options.useDev = saved[u"channel"_q].toString() == u"dev"_q;
+	options.autoUpdate = saved[u"auto_update"_q].toBool(); options.updateHours = saved[u"interval_hours"_q].toInt(24);
+	options.sshFingerprint = saved[u"ssh_fingerprint"_q].toString();
+	options.sshHostKey = saved[u"ssh_host_key"_q].toString(); options.sshAlgorithm = saved[u"ssh_algorithm"_q].toString();
+	for (const auto key : {"password","sudo_password","key_password","identity_data"}) {
+		if (!saved.contains(QLatin1String(key))) continue;
+		auto value = QByteArray::fromBase64(saved[QLatin1String(key)].toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
+		if (value.size() > (QByteArray(key) == "identity_data" ? 8192 : 1024)) { Wire::Wipe(value); Wire::Invalid(); }
+		const auto target = QByteArray(key) == "password" ? &options.password
+			: QByteArray(key) == "sudo_password" ? &options.sudoPassword
+			: QByteArray(key) == "key_password" ? &options.keyPassword : &options.identityData;
+		*target = Secrets::Value(std::move(value));
+	}
+}
 
 class Setup final : public QObject {
 public:
@@ -104,6 +133,8 @@ public:
 		_options->host = options->host; _options->user = options->user; _options->tlsHost = options->tlsHost;
 		_options->identity = options->identity;
 		_options->password = Secrets::Value(options->password.bytes()); _options->sudoPassword = Secrets::Value(options->sudoPassword.bytes());
+		_options->keyPassword = Secrets::Value(options->keyPassword.bytes()); _options->identityData = Secrets::Value(options->identityData.bytes());
+		_options->sshFingerprint = options->sshFingerprint; _options->sshHostKey = options->sshHostKey; _options->sshAlgorithm = options->sshAlgorithm;
 		_options->sshPort = options->sshPort; _options->syncPort = options->syncPort; _options->blockWebPorts = options->blockWebPorts;
 		_options->useDev = options->useDev; _options->autoUpdate = options->autoUpdate;
 		_options->purgeData = options->purgeData;
@@ -119,10 +150,11 @@ public:
 				const auto input = std::make_shared<QByteArray>();
 				QObject::connect(socket,&QIODevice::readyRead,this,[=] {
 					input->append(socket->readAll());
-					if (input->size() > 9 || !QByteArray("password\n").startsWith(*input)) { socket->abort(); return; }
-					if (*input != "password\n") return;
-					if (_options->password.empty()) { socket->abort(); return; }
-					auto password = _options->password.bytes(); password.append('\n');
+					if (input->size() > 9 || (!QByteArray("password\n").startsWith(*input) && !QByteArray("key\n").startsWith(*input))) { socket->abort(); return; }
+					if (*input != "password\n" && *input != "key\n") return;
+					const auto &secret = *input == "key\n" && !_options->keyPassword.empty() ? _options->keyPassword : _options->password;
+					if (secret.empty()) { socket->abort(); return; }
+					auto password = secret.bytes(); password.append('\n');
 					const auto accepted = socket->write(password) == password.size(); Wire::Wipe(password);
 					if (accepted) socket->disconnectFromServer(); else socket->abort();
 				});
@@ -138,6 +170,7 @@ public:
 		_timer.stop();
 		if (const auto process = _process.release()) { QObject::disconnect(process,nullptr,this,nullptr); process->kill(); process->deleteLater(); }
 		_options->password = Secrets::Value(); _options->sudoPassword = Secrets::Value();
+		_options->keyPassword = Secrets::Value(); _options->identityData = Secrets::Value();
 	}
 	void prepare(Confirm confirm,UnsignedConfirm unsignedWarning,Done done) {
 		_done = std::move(done); _confirm = std::move(confirm);
@@ -161,6 +194,20 @@ public:
 			stage(u"local_ssh"_q);
 			_ssh = QStandardPaths::findExecutable(u"ssh"_q);
 			if (_ssh.isEmpty() || !_directory.isValid()) Wire::Invalid();
+			if (!_options->identity.isEmpty()) {
+				auto file = QFile(_options->identity);
+				if (!file.open(QIODevice::ReadOnly) || file.size() < 1 || file.size() > 8192) Wire::Invalid();
+				_options->identityData = Secrets::Value(file.read(8193));
+			}
+			if (!_options->identityData.empty()) {
+				_identityPath = _directory.path()+u"/identity"_q;
+				auto file = QFile(_identityPath);
+				auto key = _options->identityData.bytes();
+				const auto written = file.open(QIODevice::WriteOnly)
+					&& file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+					&& file.write(key) == key.size();
+				Wire::Wipe(key); if (!written) Wire::Invalid();
+			}
 #ifndef Q_OS_WIN
 			const auto scan = QStandardPaths::findExecutable(u"ssh-keyscan"_q);
 			if (scan.isEmpty()) Wire::Invalid();
@@ -318,7 +365,8 @@ private:
 		}
 		if (keys.empty()) Wire::Invalid();
 		_pinKey = "nx-sync-ssh-host-" + Wire::Hash(_options->host.toUtf8() + ':' + QByteArray::number(_options->sshPort)).toHex();
-		const auto prior = Core::App().settings().readPref<QByteArray>(_pinKey.toStdString());
+		auto prior = Core::App().settings().readPref<QByteArray>(_pinKey.toStdString());
+		if (prior.isEmpty()) prior = _options->sshFingerprint.toLatin1();
 		const Key *selected = nullptr;
 		if (!prior.isEmpty()) {
 			for (const auto &key : keys) {
@@ -334,6 +382,9 @@ private:
 			}
 		}
 		if (!selected) Wire::Invalid();
+		_options->sshFingerprint = QString::fromLatin1(selected->fingerprint);
+		_options->sshHostKey = QString::fromLatin1(selected->encoded);
+		_options->sshAlgorithm = QString::fromLatin1(selected->type);
 		_type = selected->type == "ssh-rsa" ? u"rsa-sha2-512,rsa-sha2-256"_q : QString::fromLatin1(selected->type);
 		const auto host = _options->sshPort == 22 ? _options->host : u"["_q + _options->host + u"]:"_q + QString::number(_options->sshPort);
 		const auto record = host.toUtf8() + ' ' + selected->type + ' ' + selected->encoded + '\n';
@@ -362,6 +413,50 @@ private:
 			+(_unsignedAccepted ? u" --allow-unsigned"_q : QString());
 	}
 	void checkedHost() {
+		if (_options->action == SetupAction::Configure || _options->action == SetupAction::Uninstall) {
+			authorizeOwner(u"/opt/nx-syncd/current/nx-syncctl"_q,[=] { rememberOptions([=] { proceedCheckedHost(); }); });
+		} else proceedCheckedHost();
+	}
+	void authorizeOwner(const QString &helper, Fn<void()> next) {
+		stage(u"owner_authorization"_q);
+		const auto session = _options->session.get();
+		if (!session) { fail(u"owner_required"_q); return; }
+		const auto proof = Credential(session);
+		ssh(Quote(helper)+u" authorize-owner"_q,true,[=](QByteArray bytes) {
+			const auto response = object(bytes);
+			if (response[u"authorized"_q].toBool()) { next(); return; }
+			if (!response[u"migration_required"_q].toBool()) { fail(u"owner_required"_q); return; }
+			stage(u"owner_assignment"_q);
+			_confirm(u"owner_assignment"_q,crl::guard(this,[=](bool accepted) {
+				if (!accepted || _cancelled) { fail(u"cancelled"_q); return; }
+				ssh(Quote(helper)+u" assign-owner --profile "_q+Quote(proof[u"profile_id"_q].toString()),true,[=](QByteArray assigned) {
+					object(assigned); authorizeOwner(helper,next);
+				});
+			}));
+		},QJsonDocument(proof).toJson(QJsonDocument::Compact));
+	}
+	void rememberOptions(Fn<void()> next) {
+		stage(u"save_access"_q);
+		const auto session = _options->session.get(); if (!session) Wire::Invalid();
+		auto saved = Object{{u"host"_q,_options->host},{u"user"_q,_options->user},{u"tls_host"_q,_options->tlsHost},
+			{u"ssh_port"_q,_options->sshPort},{u"sync_port"_q,_selectedPort ? _selectedPort : _options->syncPort},
+			{u"block_web_ports"_q,_options->blockWebPorts},{u"channel"_q,channel()},
+			{u"auto_update"_q,_options->autoUpdate},{u"interval_hours"_q,_options->updateHours},
+			{u"ssh_fingerprint"_q,_options->sshFingerprint},{u"ssh_host_key"_q,_options->sshHostKey},
+			{u"ssh_algorithm"_q,_options->sshAlgorithm}};
+		const auto add = [&](const QString &key,const Secrets::Value &secret) {
+			if (secret.empty()) return;
+			auto bytes = secret.bytes(); saved[key] = QString::fromLatin1(bytes.toBase64()); Wire::Wipe(bytes);
+		};
+		add(u"password"_q,_options->password); add(u"sudo_password"_q,_options->sudoPassword);
+		add(u"key_password"_q,_options->keyPassword); add(u"identity_data"_q,_options->identityData);
+		RememberAdministration(session,std::move(saved),crl::guard(this,[=](Result result) {
+			if (_cancelled) return;
+			if (result.message != u"access_saved"_q) { fail(u"secure_store_failed"_q); return; }
+			next();
+		}));
+	}
+	void proceedCheckedHost() {
 		try {
 			if (_options->action == SetupAction::Uninstall) {
 				stage(u"uninstall_preflight"_q);
@@ -394,7 +489,8 @@ private:
 				if (_options->syncPort == 0) Wire::Invalid();
 				auto url = QUrl(); url.setScheme(u"https"_q); url.setHost(_options->tlsHost); url.setPort(_options->syncPort);
 				ssh(u"/opt/nx-syncd/current/nx-syncctl connection-code --endpoint "_q+Quote(url.toString())+u" --out -"_q, true, [=](QByteArray bytes) {
-					complete({}, object(bytes)[u"connection_code"_q].toString());
+					const auto code = object(bytes)[u"connection_code"_q].toString();
+					rememberOptions([=] { complete({},code); });
 				});
 				return;
 			}
@@ -412,6 +508,7 @@ private:
 				ssh(u"sh "_q+Quote(_remote+u"/bootstrap-online"_q)+u" "_q+channel()+u" "_q+Quote(_remote), false, [=](QByteArray downloaded) {
 					object(downloaded);
 					const auto update = _options->action == SetupAction::Update;
+					const auto preflight = [=] {
 					stage(u"preflight"_q);
 					ssh(command(update ? u"update-preflight"_q : u"preflight"_q, _options->syncPort), true, [=](QByteArray result) {
 						auto preview = object(result);
@@ -423,8 +520,11 @@ private:
 							if (_selectedPort <= 0 || _selectedPort == _options->sshPort) Wire::Invalid();
 							preview[u"sync_port"_q] = _selectedPort;
 						}
-						complete(preview, {});
+						rememberOptions([=] { complete(preview,{}); });
 					});
+					};
+					if (update) authorizeOwner(_remote+u"/nx-syncctl"_q,preflight);
+					else preflight();
 				});
 			});
 		} catch (...) { fail(); }
@@ -460,19 +560,20 @@ private:
 			u"-o"_q,u"GlobalKnownHostsFile=none"_q,u"-o"_q,u"UpdateHostKeys=no"_q,u"-o"_q,u"HostKeyAlgorithms="_q+_type,
 			u"-o"_q,u"PreferredAuthentications=publickey,password"_q,u"-o"_q,u"NumberOfPasswordPrompts=1"_q,
 			u"-o"_q,u"ConnectTimeout=10"_q,u"-o"_q,u"ServerAliveInterval=30"_q,u"-o"_q,u"ServerAliveCountMax=2"_q};
-		if (!_options->identity.isEmpty()) args << u"-i"_q << _options->identity << u"-o"_q << u"IdentitiesOnly=yes"_q;
+		if (!_identityPath.isEmpty()) args << u"-i"_q << _identityPath << u"-o"_q << u"IdentitiesOnly=yes"_q;
 		args << u"--"_q << _options->host << command; return args;
 	}
-	void ssh(QString command,bool administrative,Fn<void(QByteArray)> next) {
+	void ssh(QString command,bool administrative,Fn<void(QByteArray)> next,QByteArray payload = {}) {
 		auto input = QByteArray();
 		if (administrative && _options->user != u"root"_q) {
 			if (!_options->sudoPassword.empty()) { command = u"sudo -S -p '' -- "_q+command; input = _options->sudoPassword.bytes(); input.append('\n'); }
 			else command = u"sudo -n -- "_q+command;
 		}
+		input.append(payload); Wire::Wipe(payload);
 		run(_ssh,arguments(command),std::move(input),std::move(next));
 	}
 	void run(QString program,QStringList args,QByteArray input,Fn<void(QByteArray)> next,bool hostKeyProbe = false) {
-		if (_cancelled || _process) Wire::Invalid();
+		if (_cancelled || _process || !_options->session.get()) Wire::Invalid();
 		if (!directRoute()) { fail(u"proxy_route"_q); return; }
 		_process = std::make_unique<QProcess>(this); const auto process = _process.get();
 		auto environment = QProcessEnvironment::systemEnvironment();
@@ -541,6 +642,7 @@ private:
 	QString _ssh;
 	QString _type;
 	QString _remote;
+	QString _identityPath;
 	QString _uninstallId;
 	QString _uninstallPin;
 	bool _removalIssued = false;
@@ -565,6 +667,9 @@ namespace {
 QString SetupLabel(const QString &ru,const QString &en) { return General::Localized({{u"ru"_q,ru},{u"en"_q,en}}); }
 
 QString SetupStage(const QString &stage) {
+	if (stage == u"owner_authorization"_q) return SetupLabel(u"Проверка прав владельца аккаунта…"_q,u"Checking account owner permissions…"_q);
+	if (stage == u"owner_assignment"_q) return SetupLabel(u"Подтверждение владельца старой установки…"_q,u"Confirming the owner of an existing installation…"_q);
+	if (stage == u"save_access"_q) return SetupLabel(u"Сохранение защищённого доступа…"_q,u"Saving access securely…"_q);
 	if (stage == u"validation"_q) return SetupLabel(u"Проверка параметров…"_q, u"Checking parameters…"_q);
 	if (stage == u"network_policy"_q || stage == u"local_ssh"_q) return SetupLabel(u"Подготовка подключения…"_q, u"Preparing connection…"_q);
 	if (stage == u"host_key"_q) return SetupLabel(u"Проверка SSH-ключа сервера…"_q, u"Checking the server SSH key…"_q);
@@ -612,6 +717,8 @@ private:
 };
 
 QString SetupError(const QString &reason) {
+	if (reason == u"owner_required"_q || reason == u"owner_authorization"_q) return SetupLabel(u"Управление сервером разрешено только аккаунту владельца. Проверьте, что этот аккаунт подключён к выбранному серверу."_q,u"Only the owner account may manage the server. Check that this account is enrolled on the selected server."_q);
+	if (reason == u"secure_store_failed"_q) return SetupLabel(u"Не удалось сохранить SSH-доступ в защищённом хранилище."_q,u"Could not save SSH access in secure storage."_q);
 	if (reason == u"operation_pending"_q) return SetupLabel(
 		u"Служба не установлена полностью или прежняя операция не завершена. Проверьте status и recover через SSH перед удалением."_q,
 		u"The service is not fully installed or a previous operation is pending. Check status and recover over SSH before removal."_q);
@@ -625,8 +732,8 @@ QString SetupError(const QString &reason) {
 		u"SSH-ключ VPS не совпал с сохранённым отпечатком или не был получен. Подключение остановлено. Проверьте ключ сервера и повторите проверку."_q,
 		u"The VPS SSH key did not match the saved fingerprint or was not received. The connection was stopped. Verify the server key and retry."_q);
 	if (reason == u"ssh_auth"_q) return SetupLabel(
-		u"Сервер отклонил вход по SSH. Проверьте пользователя, пароль или ключ. После каждой попытки пароль нужно ввести заново."_q,
-		u"The server rejected SSH authentication. Check the username, password or key. Enter the password again for each attempt."_q);
+		u"Сервер отклонил вход по SSH. Проверьте пользователя, сохранённый пароль или ключ."_q,
+		u"The server rejected SSH authentication. Check the username, saved password or key."_q);
 	if (reason == u"ssh_dns"_q || reason == u"ssh_unreachable"_q) return SetupLabel(
 		u"Не удалось подключиться к SSH. Проверьте адрес VPS, SSH-порт и доступность сервера."_q,
 		u"Could not reach SSH. Check the VPS address, SSH port and server availability."_q);
@@ -683,10 +790,11 @@ Ui::PasswordInput *PasswordField(not_null<Ui::VerticalLayout*> box, const QStrin
 } // namespace
 
 void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetupMode mode) {
-	const auto update = mode == ServerSetupMode::Update;
+	const auto manage = mode == ServerSetupMode::Manage;
+	const auto update = mode == ServerSetupMode::Update || manage;
 	const auto remove = mode == ServerSetupMode::Uninstall;
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(remove ? SetupLabel(u"Удаление службы с VPS"_q, u"Remove service from VPS"_q) : update
+		box->setTitle(manage ? SetupLabel(u"Доступ и автообновления"_q,u"Access and automatic updates"_q) : remove ? SetupLabel(u"Удаление службы с VPS"_q, u"Remove service from VPS"_q) : update
 			? SetupLabel(u"Обновление сервера по SSH"_q, u"Server updates over SSH"_q)
 			: SetupLabel(u"Настройка сервера по SSH"_q, u"Server setup over SSH"_q));
 		box->setWidth(st::boxWideWidth);
@@ -700,6 +808,14 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 		const auto state = box->lifetime().make_state<State>();
 		const auto options = std::make_shared<ServerSync::SetupOptions>();
 		options->session = base::make_weak(&controller->session());
+		options->user = u"root"_q;
+		ServerSync::RestoreOptions(*options,ServerSync::Administration(&controller->session()));
+		const auto updates = ServerSync::CachedServerInfo(&controller->session())[u"updates"_q].toObject();
+		if (updates[u"known"_q].toBool()) {
+			options->autoUpdate = updates[u"enabled"_q].toBool();
+			options->useDev = updates[u"channel"_q].toString() == u"dev"_q;
+			options->updateHours = std::clamp(updates[u"interval_seconds"_q].toString().toInt()/3600,1,720);
+		}
 		const auto formWrap = box->addRow(object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			box, object_ptr<Ui::VerticalLayout>(box)));
 		const auto form = formWrap->entity();
@@ -713,24 +829,26 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 			result->setAllowTextLines(0);
 			return result;
 		};
-		const auto host = input(SetupLabel(u"IP или имя VPS"_q, u"VPS hostname or IP"_q), {});
-		const auto sshPort = input(u"SSH port"_q, u"22"_q);
-		const auto user = input(SetupLabel(u"Пользователь SSH"_q, u"SSH username"_q), u"root"_q);
-		const auto password = PasswordField(form, SetupLabel(u"Пароль SSH / пароль ключа"_q, u"SSH password / key passphrase"_q));
+		const auto host = input(SetupLabel(u"IP или имя VPS"_q, u"VPS hostname or IP"_q), options->host);
+		const auto sshPort = input(u"SSH port"_q, QString::number(options->sshPort));
+		const auto user = input(SetupLabel(u"Пользователь SSH"_q, u"SSH username"_q), options->user);
+		const auto password = PasswordField(form, SetupLabel(u"Пароль SSH"_q, u"SSH password"_q));
+		const auto keyPassword = PasswordField(form, SetupLabel(u"Пароль SSH-ключа"_q,u"SSH key passphrase"_q));
 		const auto sudoPassword = PasswordField(form, SetupLabel(u"Отдельный пароль sudo, если нужен"_q, u"Separate sudo password, if needed"_q));
 		const auto identity = input(SetupLabel(u"Путь к SSH-ключу (необязательно)"_q, u"SSH key path (optional)"_q), {});
-		const auto tls = update || remove ? nullptr : input(SetupLabel(u"Имя HTTPS (по умолчанию адрес VPS)"_q, u"HTTPS name (defaults to VPS address)"_q), {});
-		const auto port = update || remove ? nullptr : input(SetupLabel(u"Порт синхронизации; 0 = автоматически"_q, u"Sync port; 0 = automatic"_q), u"0"_q);
-		const auto block = update || remove ? nullptr : check(SetupLabel(u"Запретить порты 80 и 443"_q, u"Prohibit ports 80 and 443"_q), true);
-		const auto dev = remove ? nullptr : check(SetupLabel(u"Использовать dev-версию"_q, u"Use development version"_q), false);
-		const auto autoUpdate = remove ? nullptr : check(SetupLabel(u"Автоматически обновлять сервер"_q, u"Automatically update the server"_q), false);
-		const auto interval = remove ? nullptr : input(SetupLabel(u"Интервал проверки обновлений, часы (1–720)"_q, u"Update check interval, hours (1–720)"_q), u"24"_q);
+		const auto tls = update || remove ? nullptr : input(SetupLabel(u"Имя HTTPS (по умолчанию адрес VPS)"_q, u"HTTPS name (defaults to VPS address)"_q), options->tlsHost);
+		const auto port = update || remove ? nullptr : input(SetupLabel(u"Порт синхронизации; 0 = автоматически"_q, u"Sync port; 0 = automatic"_q), QString::number(options->host.isEmpty() ? 0 : options->syncPort));
+		const auto block = update || remove ? nullptr : check(SetupLabel(u"Запретить порты 80 и 443"_q, u"Prohibit ports 80 and 443"_q), options->blockWebPorts);
+		const auto dev = remove ? nullptr : check(SetupLabel(u"Использовать dev-версию"_q, u"Use development version"_q), options->useDev);
+		const auto autoUpdate = remove ? nullptr : check(SetupLabel(u"Автоматически обновлять сервер"_q, u"Automatically update the server"_q), options->autoUpdate);
+		const auto interval = remove ? nullptr : input(SetupLabel(u"Интервал проверки обновлений, часы (1–720)"_q, u"Update check interval, hours (1–720)"_q), QString::number(options->updateHours));
+		if (!options->password.empty() || !options->identityData.empty()) form->add(object_ptr<Ui::FlatLabel>(form,SetupLabel(u"Доступ сохранён. Пустые поля пароля и ключа сохраняют прежние значения."_q,u"Access is saved. Empty password and key fields retain their saved values."_q),st::boxLabel));
 		const auto purge = remove ? check(SetupLabel(u"Также удалить данные, TLS-ключи и резервные копии"_q, u"Also delete data, TLS keys and backups"_q), false) : nullptr;
 		form->add(object_ptr<Ui::FlatLabel>(form, remove ? SetupLabel(
 			u"Удаление остановит обмен на всех устройствах и уберёт службу синхронизации, её автообновление и правило firewall с VPS. По умолчанию данные и TLS-ключи сохраняются для повторной установки. Полное удаление потребует заново подключить устройства. Другие службы VPS сохраняются."_q,
 			u"Removal stops sync on every device and removes its service, automatic updates and firewall rule from the VPS. Data and TLS keys are retained for reinstallation by default. Full deletion requires connecting devices again. Other VPS services are retained."_q) : SetupLabel(
-			u"Пакет будет скачан прямо на VPS из GitHub. По умолчанию устанавливается stable; dev загружается только по галочке. При обновлении порт, HTTPS и данные сохраняются. SSH-пароли не сохраняются. Для SSH требуется OpenSSH и прямой маршрут к VPS; системный режим без прокси поддерживается. Для загрузки на VPS нужен curl или wget."_q,
-			u"The package is downloaded directly on the VPS from GitHub. Stable is the default; dev requires the checkbox. Updates preserve the port, HTTPS identity and data. SSH passwords are not saved. SSH requires OpenSSH and a direct route to the VPS; system mode without a proxy is supported. VPS downloads require curl or wget."_q), st::boxLabel));
+			u"Доступ хранится зашифрованно и передаётся только доверенным устройствам вашего аккаунта. Пакет загружается на VPS из GitHub. Для SSH нужен OpenSSH и прямое соединение; системный маршрут без прокси поддерживается."_q,
+			u"Access is stored encrypted and shared only with trusted devices of your account. The package is downloaded on the VPS from GitHub. SSH requires OpenSSH and a direct connection; a system route without a proxy is supported."_q), st::boxLabel));
 		const auto progressWrap = box->addRow(object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			box, object_ptr<Ui::VerticalLayout>(box)));
 		const auto progress = progressWrap->entity();
@@ -760,6 +878,7 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 			if (state->actor) state->actor->cancel();
 			if (state->connecting) ServerSync::Cancel();
 			options->password = Secrets::Value(); options->sudoPassword = Secrets::Value();
+			options->keyPassword = Secrets::Value(); options->identityData = Secrets::Value();
 		}, box->lifetime());
 		const auto finished = crl::guard(box, [=](QJsonObject result, QString code) {
 			if (!state->busy) return;
@@ -802,25 +921,29 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 			if (state->busy) return;
 			try {
 				auto sshValid = false, portValid = true, intervalValid = true;
+				const auto previousPort = options->sshPort;
 				options->sshPort = sshPort->getLastText().toInt(&sshValid);
-				options->syncPort = port ? port->getLastText().toInt(&portValid) : 18443;
+				options->syncPort = port ? port->getLastText().toInt(&portValid) : options->syncPort;
 				options->updateHours = interval ? interval->getLastText().toInt(&intervalValid) : 24;
 				if (!sshValid || options->sshPort < 1 || options->sshPort > 65535) { sshPort->showError(); return; }
 				if (!portValid || options->syncPort < 0 || options->syncPort > 65535) { if (port) port->showError(); return; }
 				if (!intervalValid || options->updateHours < 1 || options->updateHours > 720) { if (interval) interval->showError(); return; }
+				if (options->host != host->getLastText().trimmed() || previousPort != options->sshPort) {
+					options->sshFingerprint = {}; options->sshHostKey = {}; options->sshAlgorithm = {};
+				}
 				options->host = host->getLastText().trimmed(); options->user = user->getLastText().trimmed();
-				options->tlsHost = tls ? tls->getLastText().trimmed() : options->host;
+				options->tlsHost = tls ? tls->getLastText().trimmed() : options->tlsHost;
 				if (options->tlsHost.isEmpty()) options->tlsHost = options->host;
 				options->blockWebPorts = block ? block->checked() : true;
 				options->identity = identity->getLastText().trimmed(); options->useDev = dev && dev->checked();
 				options->autoUpdate = autoUpdate && autoUpdate->checked(); options->action = action;
 				options->purgeData = purge && purge->checked();
-				options->password = Secrets::Value(password->getLastText().toUtf8());
-				options->sudoPassword = Secrets::Value(sudoPassword->getLastText().toUtf8());
-				password->setText({}); sudoPassword->setText({});
+				if (!password->getLastText().isEmpty()) options->password = Secrets::Value(password->getLastText().toUtf8());
+				if (!keyPassword->getLastText().isEmpty()) options->keyPassword = Secrets::Value(keyPassword->getLastText().toUtf8());
+				if (!sudoPassword->getLastText().isEmpty()) options->sudoPassword = Secrets::Value(sudoPassword->getLastText().toUtf8());
+				password->setText({}); keyPassword->setText({}); sudoPassword->setText({});
 				if (state->actor) { state->actor->cancel(); state->actor->deleteLater(); }
 				state->actor = new ServerSync::Setup(options, box);
-				options->password = Secrets::Value(); options->sudoPassword = Secrets::Value();
 				state->busy = true;
 				formWrap->hide(anim::type::instant); progressWrap->show(anim::type::instant);
 				bar->setProgress(0); status->setText(SetupStage(u"validation"_q)); runningButtons();
@@ -829,6 +952,12 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 					status->setText(SetupStage(stage)); bar->setProgress(SetupStep(stage));
 				}));
 				state->actor->prepare(crl::guard(box, [=](QString fingerprint, Fn<void(bool)> confirm) {
+					if (fingerprint == u"owner_assignment"_q) {
+						status->setText(SetupLabel(u"В старой установке несколько профилей, поэтому первого владельца определить нельзя. Закрепить управление этой установкой за вашим текущим аккаунтом на всех его доверенных устройствах?"_q,u"This existing installation has several profiles, so its first owner cannot be determined. Assign this installation to your current account on all its trusted devices?"_q));
+						box->clearButtons();
+						box->addButton(rpl::single(SetupLabel(u"Назначить владельцем"_q,u"Assign as owner"_q)),[=] { runningButtons(); confirm(true); });
+						box->addButton(rpl::single(SetupLabel(u"Отмена"_q,u"Cancel"_q)),stop); return;
+					}
 					status->setText(options->host+u":"_q+QString::number(options->sshPort)+u"\n\n"_q+fingerprint+u"\n\n"_q+SetupLabel(u"Сравните отпечаток с ключом вашей VPS."_q, u"Compare the fingerprint with your VPS host key."_q));
 					box->clearButtons();
 					box->addButton(rpl::single(SetupLabel(u"Совпадает"_q, u"Matches"_q)), [=] { runningButtons(); confirm(true); });
@@ -871,9 +1000,18 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 			state->removing = false;
 			progressWrap->hide(anim::type::instant); formWrap->show(anim::type::instant);
 			box->clearButtons();
-			box->addButton(rpl::single(remove ? SetupLabel(u"Проверить перед удалением"_q, u"Check before removal"_q) : update ? SetupLabel(u"Проверить обновление"_q, u"Check for update"_q) : SetupLabel(u"Проверить новый сервер"_q, u"Check a new server"_q)), [=] { prepare(remove ? ServerSync::SetupAction::Uninstall : update ? ServerSync::SetupAction::Update : ServerSync::SetupAction::Install); });
-			if (update) box->addButton(rpl::single(SetupLabel(u"Сохранить настройки автообновления"_q, u"Save automatic update settings"_q)), [=] { prepare(ServerSync::SetupAction::Configure); });
-			else if (!remove) box->addButton(rpl::single(SetupLabel(u"Готовый сервер"_q, u"Installed server"_q)), [=] { prepare(ServerSync::SetupAction::Connect); });
+			box->addButton(rpl::single(manage ? SetupLabel(u"Сохранить"_q,u"Save"_q) : remove ? SetupLabel(u"Проверить перед удалением"_q, u"Check before removal"_q) : update ? SetupLabel(u"Проверить обновление"_q, u"Check for update"_q) : SetupLabel(u"Проверить новый сервер"_q, u"Check a new server"_q)), [=] { prepare(manage ? ServerSync::SetupAction::Configure : remove ? ServerSync::SetupAction::Uninstall : update ? ServerSync::SetupAction::Update : ServerSync::SetupAction::Install); });
+			if (update && !manage) box->addButton(rpl::single(SetupLabel(u"Сохранить настройки автообновления"_q, u"Save automatic update settings"_q)), [=] { prepare(ServerSync::SetupAction::Configure); });
+			if (manage) {
+				box->addButton(rpl::single(SetupLabel(u"Забыть доступ"_q,u"Forget access"_q)),[=] {
+					ServerSync::ForgetAdministration(&controller->session(),crl::guard(box,[=](ServerSync::Result result) {
+						if (result.message == u"access_forgotten"_q) box->closeBox();
+						else controller->show(Ui::MakeInformBox(SetupError(u"secure_store_failed"_q)));
+					}));
+				});
+				box->addButton(rpl::single(SetupLabel(u"Удалить службу"_q,u"Remove service"_q)),[=] { box->closeBox(); ShowServerSetup(controller,ServerSetupMode::Uninstall); });
+			}
+			else if (!remove && !update) box->addButton(rpl::single(SetupLabel(u"Готовый сервер"_q, u"Installed server"_q)), [=] { prepare(ServerSync::SetupAction::Connect); });
 			box->addButton(rpl::single(SetupLabel(u"Отмена"_q, u"Cancel"_q)), [=] { box->closeBox(); });
 		};
 		state->showForm();

@@ -10,6 +10,6 @@ void PerformServerCloudAction(
 	not_null<Window::SessionController*> controller,
 	ServerCloudAction action,
 	Fn<void(QString)> changed);
-enum class ServerSetupMode { Install, Update, Uninstall };
+enum class ServerSetupMode { Install, Update, Manage, Uninstall };
 void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetupMode mode = ServerSetupMode::Install);
 } // namespace Nx::Settings

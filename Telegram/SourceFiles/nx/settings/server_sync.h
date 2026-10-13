@@ -3,6 +3,7 @@
 #include "nx/contracts/nx_settings_file.h"
 #include "rpl/producer.h"
 #include <QtCore/QString>
+#include <QtCore/QJsonObject>
 
 namespace Main { class Session; }
 
@@ -24,6 +25,15 @@ void SetEnabled(not_null<Main::Session*> session, bool enabled, Callback done);
 void SetHistoryEnabled(not_null<Main::Session*> session, bool enabled, Callback done);
 void ClearData(not_null<Main::Session*> session, Callback done);
 void PauseForServer(not_null<Main::Session*> session, QString pin, Callback done);
+[[nodiscard]] QJsonObject CachedServerInfo(not_null<Main::Session*> session);
+[[nodiscard]] QJsonObject Administration(not_null<Main::Session*> session);
+[[nodiscard]] QJsonObject Credential(not_null<Main::Session*> session);
+void RememberAdministration(not_null<Main::Session*> session, QJsonObject options, Callback done);
+void ForgetAdministration(not_null<Main::Session*> session, Callback done);
+void ServerInfo(not_null<Main::Session*> session, Callback done);
+void ServerAccounts(not_null<Main::Session*> session, QString after, Callback done);
+void InviteAccount(not_null<Main::Session*> session, Callback done);
+void RevokeAccount(not_null<Main::Session*> session, QString target, Callback done);
 void Connect(not_null<Main::Session*> session, QString code, Callback done);
 void DeviceRequest(not_null<Main::Session*> session, Callback done);
 void AddDevice(not_null<Main::Session*> session, QString request, Callback done);

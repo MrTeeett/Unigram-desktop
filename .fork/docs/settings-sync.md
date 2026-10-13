@@ -359,3 +359,18 @@ from [message-history.md](message-history.md#server-archive-synchronization--13-
 Its consent and local memory budget never travel as ordinary preferences; selecting
 the bot disables archive exchange. Cloud clear also removes staged/committed
 archives on the new schema-3 server.
+
+## Account-wide server management
+
+The first admitted account owns the installation on all its trusted enrolled
+devices. Native server/account pages show the authenticated role, daemon version,
+automatic-update policy, and connected accounts with their devices. The owner
+can revoke an entire other account or all others. Returning requires a fresh
+invitation and a fresh profile.
+
+SSH credentials, portable private keys, and verified host fingerprints are retained
+in the encrypted account store and shared only inside account-encrypted management
+packets. They are excluded from settings exports and bot sync. Forget access removes
+the local SSH record. Legacy installations with several profiles require explicit
+owner confirmation over verified SSH. The daemon and downloaded update helpers
+must support management; client builds alone do not update the installed server.
