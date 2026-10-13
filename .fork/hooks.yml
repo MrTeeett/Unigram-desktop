@@ -1398,11 +1398,11 @@ hooks:
     features:
       - local-transcription
     owner: desktop-transcription
-    purpose: Route selected local transcription to the worker and show retryable results without cloud fallback.
+    purpose: Route local transcription to the worker and show progress and retryable results without cloud fallback.
     anchor: loadLocal
     budget:
       max_hunks: 4
-      max_added_lines: 72
+      max_added_lines: 82
     acceptance:
       - local-transcription-static
       - local-transcription-runtime
