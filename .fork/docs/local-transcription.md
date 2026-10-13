@@ -1,5 +1,20 @@
 # Local Whisper transcription
 
+## Windows verification — 2026-10-14
+
+The Windows Qt6 Debug build was checked with the production FFmpeg decoder and
+Whisper path on an OGG speech recording, including native cancellation. The local
+build used the existing AVX2 CPU profile, six threads, balanced recognition and
+Flash Attention off. The distribution default remains the portable CPU profile.
+
+Pending transcription now shows downloading, verification, audio preparation,
+model loading and recognition stages with elapsed time. A media download that
+stops reporting progress for 90 seconds returns a retryable download error.
+MSVC Debug inference kernels explicitly enable inlining with `/Ob2`.
+
+The port notes below record the original handoff. Current build resource budgets
+follow the applicable `AGENTS.md` instructions.
+
 Source implementation added on 2026-09-24. The user will build both clients;
 no compilation or client runtime checks were run during this port.
 

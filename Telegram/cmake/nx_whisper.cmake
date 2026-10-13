@@ -31,7 +31,7 @@ function(nx_add_whisper)
             # /RTC and /Od conflict with optimization; /Ob0 disables inlining.
             string(REGEX REPLACE "[/-]RTC(su|[1csu])" "" CMAKE_${language}_FLAGS_DEBUG "${CMAKE_${language}_FLAGS_DEBUG}")
             string(REGEX REPLACE "[/-]O(d|b0)" "" CMAKE_${language}_FLAGS_DEBUG "${CMAKE_${language}_FLAGS_DEBUG}")
-            string(APPEND CMAKE_${language}_FLAGS_DEBUG " /O2")
+            string(APPEND CMAKE_${language}_FLAGS_DEBUG " /O2 /Ob2")
         else()
             string(APPEND CMAKE_${language}_FLAGS_DEBUG " -O3")
         endif()

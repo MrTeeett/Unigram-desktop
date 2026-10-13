@@ -8,6 +8,7 @@
 #include "rpl/merge.h"
 #include "rpl/event_stream.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 
 namespace Nx::Chats {
@@ -15,6 +16,7 @@ namespace {
 
 constexpr auto kSettings = "nx-chats-v1";
 std::optional<QJsonObject> Values;
+QHash<QString, QJsonValue> Resolved;
 rpl::event_stream<> Changed;
 
 QJsonValue PlatformDefault(const QJsonObject &row) {
@@ -48,7 +50,9 @@ QJsonObject Metadata(const QString &key) {
 	return options[key].toObject();
 }
 
-QJsonValue Get(const QString &key) {
+namespace {
+
+QJsonValue ReadValue(const QString &key) {
 	const auto row = Metadata(key);
 	const auto fallback = PlatformDefault(row);
 	if (!Core::IsAppLaunched()) {
@@ -78,6 +82,21 @@ QJsonValue Get(const QString &key) {
 			return fallback;
 		}
 	}
+	return value;
+}
+
+} // namespace
+
+QJsonValue Get(const QString &key) {
+	if (!Core::IsAppLaunched() || key == u"showTranslate"_q) {
+		return ReadValue(key);
+	}
+	const auto cached = Resolved.constFind(key);
+	if (cached != Resolved.cend()) {
+		return *cached;
+	}
+	const auto value = ReadValue(key);
+	if (!value.isUndefined()) Resolved.insert(key, value);
 	return value;
 }
 
@@ -127,6 +146,7 @@ bool Set(const QString &key, const QJsonValue &input, bool notify) {
 		kSettings,
 		QJsonDocument(values).toJson(QJsonDocument::Compact));
 	Values = std::move(values);
+	Resolved.remove(key);
 	if (notify) {
 		Core::App().saveSettingsDelayed();
 		Changed.fire({});
@@ -134,7 +154,11 @@ bool Set(const QString &key, const QJsonValue &input, bool notify) {
 	return true;
 }
 
-void NotifySettingsImport() { Changed.fire({}); }
+void NotifySettingsImport() {
+	Values.reset();
+	Resolved.clear();
+	Changed.fire({});
+}
 
 rpl::producer<> Changes() {
 	return rpl::merge(Changed.events(), Translation::Changes());

@@ -541,6 +541,13 @@ void ImportChat(not_null<Main::Session*> session, PeerId peer, QByteArray part,
 
 void Observe(not_null<Main::Session*> session, const MTPMessage &message, not_null<HistoryItem*> item) {
 	if (!Eligible(item) || message.type() != mtpc_message) return;
+	if (!SaveDeleted(
+			Chats::Bool(u"EnableSaveDeletedMessages"_q),
+			Chats::Int(u"SaveDeletedMessagesMode"_q),
+			item->out())
+		&& !Chats::Bool(u"EnableSaveEditedMessages"_q)) {
+		return;
+	}
 	if (const auto ttl = message.c_message().vttl_period()) {
 		if (ttl->v != 0) return;
 	}
@@ -557,11 +564,7 @@ void Observe(not_null<Main::Session*> session, const MTPMessage &message, not_nu
 		liveBytes -= engine->live.begin()->second.size();
 		engine->live.erase(engine->live.begin());
 	}
-	if (SaveDeleted(Chats::Bool(u"EnableSaveDeletedMessages"_q),
-			Chats::Int(u"SaveDeletedMessagesMode"_q), item->out())
-		|| Chats::Bool(u"EnableSaveEditedMessages"_q)) {
-		engine->observe(std::move(record));
-	}
+	engine->observe(std::move(record));
 }
 
 void Edited(not_null<HistoryItem*> item, const MTPMessage &incoming) {

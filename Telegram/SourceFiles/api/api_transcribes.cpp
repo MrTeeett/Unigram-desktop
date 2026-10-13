@@ -69,6 +69,16 @@ void Transcribes::loadLocal(not_null<HistoryItem*> item) {
 			if (entry.roundview) _session->data().requestItemViewRefresh(current);
 			_session->data().requestItemResize(current);
 		}
+	}, [=](QString progress) {
+		auto &entry = _map[id];
+		if (entry.localGeneration != generation
+			|| !entry.pending || entry.localCancelling) {
+			return;
+		}
+		entry.result = std::move(progress);
+		if (const auto current = _session->data().message(id)) {
+			_session->data().requestItemResize(current);
+		}
 	});
 }
 

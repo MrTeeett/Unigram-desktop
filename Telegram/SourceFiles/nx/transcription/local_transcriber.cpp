@@ -197,7 +197,8 @@ WorkerResult Run(
 		const QByteArray &language,
 		const InferenceOptions &options,
 		bool keepLoaded,
-		const std::shared_ptr<std::atomic_bool> &cancelled) {
+		const std::shared_ptr<std::atomic_bool> &cancelled,
+		Fn<void(Stage)> progress) {
 	const auto cache = ModelCache();
 	cache->owner = cancelled;
 	auto succeeded = false;
@@ -211,6 +212,7 @@ WorkerResult Run(
 			|| cache->flashAttention != options.flashAttention) {
 			cache->context.reset();
 		}
+		progress(Stage::Verifying);
 		auto file = QFile(modelPath);
 		if (!file.open(QIODevice::ReadOnly) || file.size() != model.size) {
 			return { {}, "LocalTranscriptionModelNotInstalled" };
@@ -226,6 +228,7 @@ WorkerResult Run(
 		if (language != "auto" && whisper_lang_id(language.constData()) < 0) {
 			return { {}, "LocalTranscriptionLanguageInvalid" };
 		}
+		progress(Stage::Decoding);
 		auto samples = std::vector<float>();
 		if (const auto error = Decode(location, data, MaxSeconds(model), *cancelled, samples)) {
 			return { {}, error };
@@ -245,6 +248,7 @@ WorkerResult Run(
 			return { {}, "LocalTranscriptionGpuUnavailable" };
 		}
 		if (!cache->context) {
+			progress(Stage::Loading);
 			cache->context.reset(whisper_init_with_params(&loader, contextParams));
 			if (!cache->context && options.device == 1
 				&& contextParams.use_gpu && !cancelled->load()) {
@@ -260,10 +264,10 @@ WorkerResult Run(
 			cache->flashAttention = options.flashAttention;
 		}
 		const auto context = cache->context.get();
+		if (!context) return { {}, "LocalTranscriptionModelLoadError" };
 		if (options.device == 2 && !whisper_ctx_uses_gpu(context)) {
 			return { {}, "LocalTranscriptionGpuLoadError" };
 		}
-		if (!context) return { {}, "LocalTranscriptionModelLoadError" };
 		if (cancelled->load()) return {};
 		auto params = whisper_full_default_params(options.quality == 2
 			? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
@@ -288,6 +292,7 @@ WorkerResult Run(
 			return !static_cast<std::atomic_bool*>(opaque)->load();
 		};
 		params.encoder_begin_callback_user_data = cancelled.get();
+		progress(Stage::Recognizing);
 		if (whisper_full(context, params, samples.data(), int(samples.size())) != 0) {
 			return { {}, "LocalTranscriptionNativeError" };
 		}
@@ -340,6 +345,16 @@ LocalTranscriber::LocalTranscriber() {
 	QObject::connect(&_unloadTimer, &QTimer::timeout, this, [=] {
 		scheduleModelUnload();
 	});
+	_downloadTimer.setSingleShot(true);
+	_downloadTimer.setInterval(90 * 1000);
+	QObject::connect(&_downloadTimer, &QTimer::timeout, this, [=] {
+		const auto failed = base::take(_downloadFailed);
+		if (failed) failed();
+	});
+	_progressTimer.setInterval(1000);
+	QObject::connect(&_progressTimer, &QTimer::timeout, this, [=] {
+		reportProgress();
+	});
 	Chats::Changes() | rpl::on_next([=] {
 		scheduleModelUnload();
 	}, _settingsLifetime);
@@ -354,6 +369,8 @@ LocalTranscriber::~LocalTranscriber() {
 }
 
 void LocalTranscriber::cancelDownload() {
+	_downloadTimer.stop();
+	_downloadFailed = nullptr;
 	_downloadLifetime.destroy();
 	if (_download) {
 		_download->cancel();
@@ -364,6 +381,7 @@ void LocalTranscriber::cancelDownload() {
 void LocalTranscriber::cancel(Fn<void()> finished) {
 	const auto waitForWorker = _cachedOperation && _cachedOperation == _cancelled;
 	if (_cancelled) _cancelled->store(true);
+	stopProgress();
 	cancelDownload();
 	unloadModel();
 	if (finished) {
@@ -399,7 +417,52 @@ void LocalTranscriber::scheduleModelUnload() {
 	}
 }
 
-void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done) {
+void LocalTranscriber::updateProgress(Stage stage) {
+	_stage = stage;
+	reportProgress();
+}
+
+void LocalTranscriber::reportProgress() {
+	if (!_progress) return;
+	const auto text = [&] {
+		switch (_stage) {
+		case Stage::Downloading:
+			return Chats::Localized({
+				{ u"ru"_q, u"Скачивание аудио…"_q },
+				{ u"en"_q, u"Downloading audio…"_q },
+			});
+		case Stage::Verifying:
+			return Text("LocalTranscriptionVerifying");
+		case Stage::Decoding:
+			return Chats::Localized({
+				{ u"ru"_q, u"Подготовка аудио…"_q },
+				{ u"en"_q, u"Preparing audio…"_q },
+			});
+		case Stage::Loading:
+			return Chats::Localized({
+				{ u"ru"_q, u"Загрузка модели…"_q },
+				{ u"en"_q, u"Loading model…"_q },
+			});
+		case Stage::Recognizing:
+			return Text("LocalTranscriptionWorking");
+		}
+		Unexpected("Local transcription stage.");
+	}();
+	const auto seconds = _operationClock.elapsed() / 1000;
+	_progress(text + u" · %1:%2"_q.arg(seconds / 60).arg(
+		seconds % 60, 2, 10, QChar('0')));
+}
+
+void LocalTranscriber::stopProgress() {
+	_progressTimer.stop();
+	_progress = nullptr;
+	_operationClock.invalidate();
+}
+
+void LocalTranscriber::start(
+		not_null<HistoryItem*> item,
+		Fn<void(Result)> done,
+		Fn<void(QString)> progress) {
 	if (ShuttingDown) {
 		done({ {}, Text("LocalTranscriptionCancelled") });
 		return;
@@ -425,7 +488,12 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 	}
 	if (_cancelled) _cancelled->store(true);
 	cancelDownload();
+	stopProgress();
 	const auto cancelled = _cancelled = std::make_shared<std::atomic_bool>(false);
+	_progress = std::move(progress);
+	_operationClock.start();
+	if (_progress) _progressTimer.start();
+	updateProgress(Stage::Downloading);
 	const auto weak = QPointer<LocalTranscriber>(this);
 	const auto path = ModelPath(model);
 	const auto origin = Data::FileOrigin(item->fullId());
@@ -437,6 +505,7 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 		if (cancelled->load() || *dispatched) return;
 		*dispatched = true;
 		cancelDownload();
+		stopProgress();
 		done(std::move(result));
 	};
 	const auto launch = [=](QByteArray data) {
@@ -458,6 +527,13 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 		_cachedOperation = cancelled;
 		_cachedModelId = QString::fromLatin1(model.id);
 		const auto keepLoaded = Chats::Int(u"LocalTranscriptionIdleTimeout"_q) > 0;
+		const auto report = [=](Stage stage) {
+			crl::on_main(weak, [=] {
+				if (!cancelled->load() && _cancelled == cancelled) {
+					updateProgress(stage);
+				}
+			});
+		};
 		WorkerQueue().async([=] {
 			const auto result = Run(
 				model,
@@ -467,9 +543,11 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 				language,
 				options,
 				keepLoaded,
-				cancelled);
+				cancelled,
+				report);
 			crl::on_main(weak, [=] {
 				if (!cancelled->load()) {
+					stopProgress();
 					if (result.error) {
 						unloadModel();
 					} else {
@@ -497,6 +575,9 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 		}
 		_download->updates(
 		) | rpl::on_next_error_done([=] {
+			if (!cancelled->load() && !*dispatched) {
+				_downloadTimer.start();
+			}
 		}, [=](FileLoader::Error) {
 			crl::on_main(weak, [=] {
 				finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
@@ -510,6 +591,10 @@ void LocalTranscriber::start(not_null<HistoryItem*> item, Fn<void(Result)> done)
 	if ((!data.isEmpty() && !data.startsWith("partial:")) || !location.isEmpty()) {
 		launch(data);
 	} else {
+		_downloadFailed = [=] {
+			finish({ {}, Text("LocalTranscriptionAudioDownloadError") });
+		};
+		_downloadTimer.start();
 		document->owner().cache().get(document->cacheKey(), [=](QByteArray &&data) {
 			crl::on_main(weak, [=, data = std::move(data)] {
 				if (!data.isEmpty() && !data.startsWith("partial:")) {

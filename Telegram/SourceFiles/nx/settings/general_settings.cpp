@@ -14,6 +14,7 @@
 #include "ui/style/style_core_font.h"
 #include "rpl/event_stream.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 #include <QtCore/QDir>
 #include <array>
@@ -24,6 +25,7 @@ namespace {
 constexpr auto kSettings = "nx-general-v1";
 constexpr auto kVideoHeights = std::array{ 0, 0, 1440, 1080, 720, 144 };
 std::optional<QJsonObject> Values;
+QHash<QString, QJsonValue> Resolved;
 rpl::event_stream<> Changed;
 
 QJsonValue PlatformDefault(const QJsonObject &row) {
@@ -82,7 +84,9 @@ QJsonObject Metadata(const QString &key) {
 	return options[key].toObject();
 }
 
-QJsonValue Get(const QString &key) {
+namespace {
+
+QJsonValue ReadValue(const QString &key) {
 	const auto row = Metadata(key);
 	const auto fallback = PlatformDefault(row);
 	if (!Core::IsAppLaunched()) {
@@ -122,6 +126,26 @@ QJsonValue Get(const QString &key) {
 			return fallback;
 		}
 	}
+	return value;
+}
+
+} // namespace
+
+QJsonValue Get(const QString &key) {
+	if (!Core::IsAppLaunched()
+		|| key == u"IPv6"_q
+		|| key == u"TabTitleType"_q
+		|| key == u"customSavePath"_q
+		|| key == u"TypefaceUseDefault"_q
+		|| key == u"DefaultHlsVideoQuality"_q) {
+		return ReadValue(key);
+	}
+	const auto cached = Resolved.constFind(key);
+	if (cached != Resolved.cend()) {
+		return *cached;
+	}
+	const auto value = ReadValue(key);
+	if (!value.isUndefined()) Resolved.insert(key, value);
 	return value;
 }
 
@@ -199,6 +223,7 @@ bool Set(const QString &key, const QJsonValue &input, bool notify) {
 			QJsonDocument(values).toJson(QJsonDocument::Compact));
 		Values = std::move(values);
 	}
+	Resolved.remove(key);
 	if (notify && key == u"SortByUnread"_q) {
 		for (const auto &[index, account] : Core::App().domain().accounts()) {
 			if (const auto session = account->maybeSession()) {
@@ -214,6 +239,8 @@ bool Set(const QString &key, const QJsonValue &input, bool notify) {
 }
 
 void NotifySettingsImport() {
+	Values.reset();
+	Resolved.clear();
 	for (const auto &[index, account] : Core::App().domain().accounts()) {
 		if (const auto session = account->maybeSession()) {
 			session->data().refreshChatListUnreadOnTop();
