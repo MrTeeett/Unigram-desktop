@@ -1,11 +1,15 @@
 #include "nx/settings/settings_transfer_section.h"
-#include "nx/settings/server_sync_section.h"
-#include "nx/settings/bot_sync_section.h"
 
 #include "core/application.h"
 #include "core/file_utilities.h"
+#include "crl/crl_async.h"
+#include "crl/crl_on_main.h"
 #include "nx/secrets/secret_store.h"
+#include "nx/settings/bot_sync_section.h"
+#include "nx/settings/cloud_sync_settings.h"
 #include "nx/settings/general_settings.h"
+#include "nx/settings/server_sync_section.h"
+#include "nx/settings/settings_row.h"
 #include "nx/settings/settings_transfer.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
@@ -18,16 +22,15 @@
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
-#include "crl/crl_async.h"
-#include "crl/crl_on_main.h"
-#include "styles/style_layers.h"
-#include "styles/style_menu_icons.h"
-#include "styles/style_settings.h"
-#include "styles/style_widgets.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QSaveFile>
 #include <sstream>
+
+#include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
+#include "styles/style_widgets.h"
 
 namespace Nx::Settings {
 namespace {
@@ -44,6 +47,32 @@ QString Label(const QString &ru, const QString &en) {
 
 QString Text(std::string_view value) { return QString::fromUtf8(value.data(), int(value.size())); }
 QString Title() { return Label(u"Перенос настроек"_q, u"Settings transfer"_q); }
+
+void ChooseSyncBackend(not_null<Window::SessionController*> controller) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		SettingsChoiceBox(box, {
+			.title = rpl::single(Label(u"Способ синхронизации"_q, u"Sync method"_q)),
+			.options = {
+				Label(u"Бот Telegram (по умолчанию)"_q, u"Telegram bot (default)"_q),
+				Label(u"Свой сервер"_q, u"Own server"_q),
+			},
+			.initialSelection = (CloudSync::CurrentBackend(&controller->session())
+				== CloudSync::Backend::Server) ? 1 : 0,
+			.callback = crl::guard(controller, [=](int value) {
+				CloudSync::SelectBackend(
+					&controller->session(),
+					value == 0 ? CloudSync::Backend::Bot : CloudSync::Backend::Server,
+					crl::guard(controller, [=](bool success) {
+						if (!success) {
+							controller->show(Ui::MakeInformBox(Label(
+								u"Не удалось сохранить способ синхронизации"_q,
+								u"Could not save sync method"_q)));
+						}
+					}));
+			}),
+		});
+	}));
+}
 
 bool Busy(not_null<Window::SessionController*> controller) {
 	if (!Processing) return false;
@@ -62,16 +91,6 @@ QString Category(std::string_view id) {
 	return Label(u"API-ключи"_q, u"API keys"_q);
 }
 
-QString DirectionLabel(Direction direction) {
-	switch (direction) {
-	case Direction::Off: return Label(u"Выключено"_q, u"Off"_q);
-	case Direction::Send: return Label(u"Только отправка"_q, u"Send only"_q);
-	case Direction::Receive: return Label(u"Только получение"_q, u"Receive only"_q);
-	case Direction::Both: return Label(u"Отправка и получение"_q, u"Send and receive"_q);
-	default: return Label(u"По умолчанию"_q, u"Default"_q);
-	}
-}
-
 void Error(not_null<Window::SessionController*> controller) {
 	controller->show(Ui::MakeInformBox(Label(
 		u"Операция не завершена. Проверьте пароль, аккаунт, файл и доступ к защищённому хранилищу. "
@@ -80,33 +99,39 @@ void Error(not_null<Window::SessionController*> controller) {
 		"Restart NX after an apply error to complete recovery."_q)));
 }
 
-void ChooseDirection(not_null<Window::SessionController*> controller, std::string id, bool category) {
-	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		auto options = std::vector<QString>();
-		for (auto i = 0; i != (category ? 4 : 5); ++i) options.push_back(DirectionLabel(Direction(i)));
+rpl::producer<bool> FieldSelected(std::string id) {
+	const auto read = [=] {
 		const auto selection = Transfer::Selection();
-		if (!selection) { box->closeBox(); Error(controller); return; }
-		const auto &values = category ? selection->categories : selection->fields;
-		const auto selected = values.find(id);
-		SingleChoiceBox(box, {
-			.title = rpl::single(category ? Category(id) : Transfer::FieldTitle(*Find(id))),
-			.options = options,
-			.initialSelection = selected == values.end() ? (category ? (id == "network" || id == "resources" || id == "apiKeys" ? 0 : 3) : 4) : int(selected->second),
-			.callback = crl::guard(controller, [=](int value) {
-				if (!Transfer::Select(id, category, Direction(value))) Error(controller);
-			}),
-		});
-	}));
+		return selection && Transfer::Selected(*Find(id), *selection);
+	};
+	return rpl::single(read()) | rpl::then(
+		Transfer::SelectionChanges() | rpl::map(read));
 }
 
-rpl::producer<QString> Mode(std::string id, bool category) {
+void ToggleField(
+		not_null<Window::SessionController*> controller,
+		std::string id) {
+	const auto selection = Transfer::Selection();
+	if (!selection || !Transfer::SetSelected(
+			id,
+			!Transfer::Selected(*Find(id), *selection))) {
+		Error(controller);
+	}
+}
+
+rpl::producer<QString> CategorySelection(std::string id) {
 	const auto read = [=] {
 		const auto selection = Transfer::Selection();
 		if (!selection) return Label(u"Недоступно"_q, u"Unavailable"_q);
-		const auto &values = category ? selection->categories : selection->fields;
-		const auto i = values.find(id);
-		return DirectionLabel(i != values.end() ? i->second : !category ? Direction::Inherit
-			: id == "network" || id == "resources" || id == "apiKeys" ? Direction::Off : Direction::Both);
+		auto selected = 0;
+		auto total = 0;
+		for (const auto &field : Fields()) {
+			if (field.category != id || !Transfer::Transferable(field)) continue;
+			++total;
+			if (Transfer::Selected(field, *selection)) ++selected;
+		}
+		return QString::number(selected) + Label(u" из "_q, u" of "_q)
+			+ QString::number(total);
 	};
 	return rpl::single(read()) | rpl::then(Transfer::SelectionChanges() | rpl::map(read));
 }
@@ -119,25 +144,23 @@ void ShowCategory(not_null<Window::SessionController*> controller, std::string i
 			.container = box->verticalLayout(), .controller = controller,
 			.showOther = [](auto) {},
 		});
-		builder.addButton({
-			.id = u"nx/transfer/category"_q,
-			.title = rpl::single(Label(u"Режим категории"_q, u"Category mode"_q)),
-			.label = Mode(id, true),
-			.onClick = [=] { ChooseDirection(controller, id, true); },
-		});
+		builder.addDividerText(rpl::single(Label(
+			u"Выберите, какие настройки синхронизировать между устройствами."_q,
+			u"Choose which settings to sync between devices."_q)));
 		for (const auto &field : Fields()) {
 			if (field.category != id || !Transfer::Transferable(field)) continue;
 			const auto wire = std::string(field.id);
-			builder.addButton({
+			AddSettingsRow(builder, {
 				.id = u"nx/transfer/"_q + Text(wire),
-				.title = rpl::single(Transfer::FieldTitle(field)),
-				.label = Mode(wire, false),
-				.onClick = [=] { ChooseDirection(controller, wire, false); },
+				.title = rpl::single(Transfer::SelectionTitle(field)),
+				.toggled = FieldSelected(wire),
+				.toggleLocked = true,
+				.onClick = [=] { ToggleField(controller, wire); },
 			});
 		}
 		if (id == "apiKeys") builder.addDividerText(rpl::single(Label(
-			u"Выберите каждый нужный ключ отдельно. Включение категории не включает ключи автоматически."_q,
-			u"Select each required key individually. Enabling the category does not select keys automatically."_q)));
+			u"Включите каждый нужный ключ отдельно. Остальные ключи останутся выключены."_q,
+			u"Select each required key individually. Other keys stay off."_q)));
 		box->addButton(rpl::single(Label(u"Закрыть"_q, u"Close"_q)), [=] { box->closeBox(); });
 	}));
 }
@@ -208,6 +231,7 @@ void ShowPreview(not_null<Window::SessionController*> controller, const File::Do
 			const auto selected = change.group == File::Group::Preferences;
 			if (selected) approved->emplace(change.id);
 			const auto checkbox = box->addRow(object_ptr<Ui::Checkbox>(box, title, selected));
+			checkbox->setAllowTextLines(0);
 			box->addRow(object_ptr<Ui::FlatLabel>(box, field->secret
 				? Label(u"Заменить выбранный ключ"_q, u"Replace selected key"_q)
 				: Transfer::Display(*field, change.before).left(160) + u" → "_q + Transfer::Display(*field, change.after).left(160), st::boxLabel));
@@ -259,7 +283,7 @@ void Import(not_null<Window::SessionController*> controller) {
 					controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 						const auto options = std::vector<QString>{ Label(u"Объединить выбранные поля"_q, u"Merge selected fields"_q),
 							Label(u"Заменить выбранные категории"_q, u"Replace selected categories"_q) };
-						SingleChoiceBox(box, {
+						SettingsChoiceBox(box, {
 							.title = rpl::single(Label(u"Режим импорта"_q, u"Import mode"_q)), .options = options,
 							.initialSelection = -1,
 							.callback = crl::guard(controller, [=](int mode) { ShowPreview(controller, *value, mode == 1); }),
@@ -321,27 +345,36 @@ public:
 			auto builder = Builder(::Settings::Builder::WidgetContext{
 				.container = container, .controller = controller, .showOther = std::move(showOther),
 			});
-			builder.addButton({ .id = u"nx/transfer/server"_q,
-				.title = rpl::single(Label(u"Сервер синхронизации"_q, u"Sync server"_q)),
-				.onClick = [=] { ShowServerSync(controller); },
+			AddSettingsRow(builder, { .id = u"nx/transfer/method"_q,
+				.title = rpl::single(Label(u"Способ синхронизации"_q, u"Sync method"_q)),
+				.label = rpl::single(CloudSync::BackendTitle(&controller->session())) | rpl::then(
+					CloudSync::BackendChanges() | rpl::map([=] { return CloudSync::BackendTitle(&controller->session()); })),
+				.onClick = [=] { ChooseSyncBackend(controller); },
 			});
-			builder.addButton({ .id = u"nx/transfer/bot"_q,
-				.title = rpl::single(Label(u"Синхронизация через бота"_q, u"Sync through a bot"_q)),
-				.onClick = [=] { ShowBotSync(controller); },
+			const auto setupTitle = [=] {
+				return CloudSync::CurrentBackend(&controller->session()) == CloudSync::Backend::Server
+					? Label(u"Настройки сервера"_q, u"Server settings"_q) : Label(u"Настройки бота"_q, u"Bot settings"_q);
+			};
+			AddSettingsRow(builder, { .id = u"nx/transfer/setup"_q,
+				.title = rpl::single(setupTitle()) | rpl::then(CloudSync::BackendChanges() | rpl::map(setupTitle)),
+				.onClick = [=] {
+					if (CloudSync::CurrentBackend(&controller->session()) == CloudSync::Backend::Server) ShowServerSync(controller);
+					else ShowBotSync(controller);
+				},
 			});
-			builder.addButton({ .id = u"nx/transfer/export"_q,
+			AddSettingsRow(builder, { .id = u"nx/transfer/export"_q,
 				.title = rpl::single(Label(u"Экспорт в зашифрованный файл"_q, u"Export encrypted file"_q)),
 				.onClick = [=] { Export(controller); },
 			});
-			builder.addButton({ .id = u"nx/transfer/import"_q,
+			AddSettingsRow(builder, { .id = u"nx/transfer/import"_q,
 				.title = rpl::single(Label(u"Импорт из файла"_q, u"Import file"_q)),
 				.onClick = [=] { Import(controller); },
 			});
-			builder.addSubsectionTitle(rpl::single(Label(u"Категории и поля"_q, u"Categories and fields"_q)));
+			builder.addSubsectionTitle(rpl::single(Label(u"Выбор настроек"_q, u"Choose settings"_q)));
 			for (const auto category : { "appearance", "chats", "messages", "translation", "history", "network", "resources", "apiKeys" }) {
 				const auto id = std::string(category);
-				builder.addButton({ .id = u"nx/transfer/"_q + Text(id),
-					.title = rpl::single(Category(id)), .label = Mode(id, true),
+				AddSettingsRow(builder, { .id = u"nx/transfer/"_q + Text(id),
+					.title = rpl::single(Category(id)), .label = CategorySelection(id),
 					.onClick = [=] { ShowCategory(controller, id); },
 				});
 			}
@@ -366,6 +399,10 @@ void AddSettingsTransferSectionButton(::Settings::Builder::SectionBuilder &build
 	builder.addSectionButton({ .title = rpl::single(Title()), .targetSection = TransferSection::Id(),
 		.icon = { &st::menuIconSettings }, .keywords = { u"export"_q, u"import"_q, u"экспорт"_q, u"импорт"_q },
 	});
+}
+
+void ShowSettingsTransfer(not_null<Window::SessionController*> controller) {
+	controller->showSettings(TransferSection::Id());
 }
 
 } // namespace Nx::Settings

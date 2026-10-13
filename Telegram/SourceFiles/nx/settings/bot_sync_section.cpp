@@ -2,17 +2,21 @@
 
 #include "crl/crl_on_main.h"
 #include "nx/settings/bot_sync.h"
+#include "nx/settings/cloud_sync_settings.h"
 #include "nx/settings/general_settings.h"
+#include "nx/settings/settings_row.h"
 #include "nx/settings/settings_transfer_section.h"
 #include "settings/settings_builder.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
-#include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/fields/input_field.h"
-#include <QtCore/QDateTime>
-#include <QtCore/QLocale>
+#include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/labels.h"
 #include "window/window_session_controller.h"
+
+#include <QtCore/QDateTime>
+#include <QtCore/QLocale>
+
 #include "styles/style_layers.h"
 #include "styles/style_widgets.h"
 
@@ -155,6 +159,87 @@ void Interval(not_null<Window::SessionController*> controller, Fn<void()> change
 
 } // namespace
 
+QString BotCloudStatus(not_null<Window::SessionController*> controller) {
+	return StatusText(BotSync::Status(&controller->session()));
+}
+
+void PerformBotCloudAction(
+		not_null<Window::SessionController*> controller,
+		BotCloudAction action,
+		Fn<void()> changed) {
+	if (action != BotCloudAction::Delete
+		&& !BotSync::Configured(&controller->session())
+		&& (action != BotCloudAction::Automatic
+			|| !BotSync::Enabled(&controller->session()))) {
+		Password(controller, crl::guard(controller, [=] {
+			if (changed) changed();
+			if (BotSync::Configured(&controller->session())) {
+				PerformBotCloudAction(controller, action, changed);
+			}
+		}));
+		return;
+	}
+	const auto start = [=] {
+		Run(controller, [=](BotSync::Progress progress, BotSync::Callback done) {
+			switch (action) {
+			case BotCloudAction::Send:
+				return BotSync::Send(
+					&controller->session(),
+					std::move(progress),
+					std::move(done));
+			case BotCloudAction::Restore:
+				return BotSync::Receive(
+					&controller->session(),
+					std::move(progress),
+					std::move(done));
+			case BotCloudAction::Delete:
+				return BotSync::Delete(
+					&controller->session(),
+					std::move(progress),
+					std::move(done));
+			case BotCloudAction::Automatic:
+				return BotSync::SetEnabled(
+					&controller->session(),
+					!BotSync::Enabled(&controller->session()),
+					std::move(progress),
+					std::move(done));
+			}
+			Unexpected("Invalid bot cloud action.");
+		}, changed);
+	};
+	if (action == BotCloudAction::Automatic
+		&& !BotSync::Enabled(&controller->session())) {
+		CloudSync::SelectBackend(
+			&controller->session(),
+			CloudSync::Backend::Bot,
+			crl::guard(controller, [=](bool success) {
+				if (success) {
+					start();
+				} else {
+					controller->show(Ui::MakeInformBox(Label(
+						u"Не удалось сохранить способ синхронизации"_q,
+						u"Could not save sync method"_q)));
+				}
+			}));
+	} else if (action == BotCloudAction::Send || action == BotCloudAction::Delete) {
+		controller->show(Ui::MakeConfirmBox({
+			.text = action == BotCloudAction::Send
+				? Label(
+					u"Выбранные локальные настройки заменят облачную копию NX."_q,
+					u"Your selected local settings will replace the NX cloud copy."_q)
+				: Label(
+					u"Удалить облачную копию NX? Настройки устройств сохранятся. Отключите автосинхронизацию на других устройствах, чтобы они не создали копию снова."_q,
+					u"Delete the NX cloud copy? Device settings are retained. Turn off automatic sync on other devices to prevent recreating it."_q),
+			.confirmed = start,
+			.confirmText = action == BotCloudAction::Send
+				? Label(u"Синхронизировать"_q, u"Sync"_q)
+				: Label(u"Очистить"_q, u"Clear"_q),
+		}));
+	} else {
+		start();
+	}
+}
+
 void ShowBotSync(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(Title());
@@ -185,11 +270,11 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 		});
 		changed();
 		BotSync::StatusChanges() | rpl::on_next(changed, box->lifetime());
-		builder.addButton({ .id = u"nx/bot/password"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/password"_q,
 			.title = rpl::single(Label(u"Настроить пароль синхронизации"_q, u"Set up sync password"_q)),
 			.label = passwordStatus->value(), .onClick = [=] { Password(controller, changed); },
 		});
-		builder.addButton({ .id = u"nx/bot/send"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/send"_q,
 			.title = rpl::single(Label(u"Отправить настройки боту"_q, u"Send settings to bot"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
@@ -201,20 +286,20 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 				}));
 			},
 		});
-		builder.addButton({ .id = u"nx/bot/receive"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/receive"_q,
 			.title = rpl::single(Label(u"Восстановить настройки из бота"_q, u"Restore settings from bot"_q)),
 			.onClick = [=] { Run(controller, [=](BotSync::Progress progress, BotSync::Callback done) {
 				return BotSync::Receive(&controller->session(), std::move(progress), std::move(done));
 			}, changed); },
 		});
-		builder.addButton({ .id = u"nx/bot/automatic"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/automatic"_q,
 			.title = rpl::single(Label(u"Автосохранение изменений в боте"_q, u"Automatically save changes to bot"_q)),
 			.label = autoStatus->value(),
 			.onClick = [=] { Run(controller, [=](BotSync::Progress progress, BotSync::Callback done) {
 				return BotSync::SetEnabled(&controller->session(), !BotSync::Enabled(&controller->session()), std::move(progress), std::move(done));
 			}, changed); },
 		});
-		builder.addButton({ .id = u"nx/bot/auto-receive"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/auto-receive"_q,
 			.title = rpl::single(Label(u"Автоматически получать изменения"_q, u"Automatically receive changes"_q)),
 			.label = receiveStatus->value(),
 			.onClick = [=] {
@@ -229,14 +314,14 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 				}));
 			},
 		});
-		builder.addButton({ .id = u"nx/bot/interval"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/interval"_q,
 			.title = rpl::single(Label(u"Интервал проверки"_q, u"Check interval"_q)),
 			.label = intervalStatus->value(), .onClick = [=] { Interval(controller, changed); },
 		});
 		builder.addDividerText(rpl::single(Label(
-			u"Изменения отправляются после редактирования. Получение — при запуске NX и через выбранный интервал, пока приложение работает. Интервал настраивается отдельно на каждом устройстве. При конфликте потребуется ручное восстановление. Выбор полей и направлений — в «Перенос настроек»; API-ключи, сеть и ресурсы принимаются только через ручной предпросмотр. Данные входа и локальные пароли не переносятся."_q,
-			u"Changes are uploaded after editing. Receiving runs on starting NX and at the chosen interval while the app is running. Each device has its own interval. Conflicts require manual restore. Choose fields and directions in Settings transfer; API keys, network and resources are received only through a manual preview. Login data and local passcodes are excluded."_q)));
-		builder.addButton({ .id = u"nx/bot/delete"_q,
+			u"Изменения отправляются после редактирования. Получение — при запуске NX и через выбранный интервал, пока приложение работает. Интервал настраивается отдельно на каждом устройстве. При конфликте потребуется ручное восстановление. Выбор настроек — в «Перенос настроек»; API-ключи, сеть и ресурсы принимаются только через ручной предпросмотр. Данные входа и локальные пароли не переносятся."_q,
+			u"Changes are uploaded after editing. Receiving runs on starting NX and at the chosen interval while the app is running. Each device has its own interval. Conflicts require manual restore. Choose settings to sync in Settings transfer; API keys, network and resources are received only through a manual preview. Login data and local passcodes are excluded."_q)));
+		AddSettingsRow(builder, { .id = u"nx/bot/delete"_q,
 			.title = rpl::single(Label(u"Удалить копию из бота"_q, u"Delete copy from bot"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
@@ -248,7 +333,7 @@ void ShowBotSync(not_null<Window::SessionController*> controller) {
 				}));
 			},
 		});
-		builder.addButton({ .id = u"nx/bot/forget"_q,
+		AddSettingsRow(builder, { .id = u"nx/bot/forget"_q,
 			.title = rpl::single(Label(u"Забыть пароль на этом устройстве"_q, u"Forget password on this device"_q)),
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({

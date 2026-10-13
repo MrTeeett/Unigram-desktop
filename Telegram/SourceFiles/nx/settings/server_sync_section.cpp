@@ -1,9 +1,13 @@
 #include "nx/settings/server_sync_section.h"
 
+#include "crl/crl_on_main.h"
+#include "nx/settings/cloud_sync_settings.h"
+#include "nx/settings/general_settings.h"
 #include "nx/settings/server_sync.h"
 #include "nx/settings/server_sync_pairing.h"
+#include "nx/settings/settings_row.h"
 #include "nx/settings/settings_transfer.h"
-#include "nx/settings/general_settings.h"
+#include "qr/qr_generate.h"
 #include "settings/settings_builder.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
@@ -11,12 +15,12 @@
 #include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
-#include "window/window_session_controller.h"
-#include "crl/crl_on_main.h"
-#include "qr/qr_generate.h"
 #include "ui/painter.h"
-#include <QtGui/QGuiApplication>
+#include "window/window_session_controller.h"
+
 #include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
@@ -79,10 +83,18 @@ void Input(not_null<Window::SessionController*> controller,const QString &title,
 
 QString Status(const QString &message) {
 	if (message.startsWith(u"ping:"_q)) return Label(u"Сервер доступен: "_q,u"Server reachable: "_q)+message.mid(5)+u" ms"_q;
-	if (message == u"connected"_q) return Label(u"Сервер подключён. Выберите поля и проверьте настройки перед включением обмена."_q,u"Server connected. Select fields and review settings before enabling sync."_q);
+	if (message == u"connected"_q) return Label(
+		u"Подключено. При первом включении автосинхронизация сохранит выбранные локальные настройки. Серверную копию можно сначала восстановить."_q,
+		u"Connected. First-time automatic sync saves the selected local settings. You can restore the server copy beforehand."_q);
 	if (message == u"synced"_q || message == u"applied"_q) return Label(u"Настройки синхронизированы"_q,u"Settings synchronized"_q);
 	if (message == u"enabled"_q) return Label(u"Автоматическая синхронизация включена"_q,u"Automatic sync enabled"_q);
 	if (message == u"paused"_q) return Label(u"Синхронизация приостановлена"_q,u"Sync paused"_q);
+	if (message == u"cloud_cleared"_q) return Label(
+		u"Облачные настройки очищены. Подключения и локальные данные сохранены; автоматический обмен выключен."_q,
+		u"Cloud settings cleared. Connections and local data are retained; automatic exchange is disabled."_q);
+	if (message == u"clear_owner_required"_q) return Label(
+		u"Очистить облачные настройки сервера можно только с главного устройства профиля."_q,
+		u"Clear the server's cloud settings from the profile's main device."_q);
 	if (message == u"disconnected"_q) return Label(u"Подключение забыто. Настройки приложения сохранены; можно подключиться заново."_q,u"Connection forgotten. App settings are retained; you can connect again."_q);
 	if (message == u"invitation_expired"_q) return Label(u"Код больше не действует. Повторите добавление устройства, чтобы получить новый."_q,u"The code is no longer valid. Repeat Add a device to get a new one."_q);
 	if (message == u"pairing_expired"_q) return Label(u"QR истёк. Откройте новый код и повторите сканирование."_q,u"The QR expired. Open a new code and scan again."_q);
@@ -149,8 +161,16 @@ void Preview(not_null<Window::SessionController*> controller,File::Preview previ
 				box->addRow(object_ptr<Ui::FlatLabel>(box,title+u": "_q+Label(u"требует отдельного применения"_q,u"requires separate application"_q),st::boxLabel)); continue;
 			}
 			const auto detail = title+u"\n"_q+Transfer::Display(*field,change.before)+u" → "_q+Transfer::Display(*field,change.after);
-			const auto checkbox = box->addRow(object_ptr<Ui::Checkbox>(box,detail,true,st::defaultBoxCheckbox));
-			approved->insert(change.id);
+			const auto selected = change.group == File::Group::Preferences;
+			const auto checkbox = box->addRow(object_ptr<Ui::Checkbox>(
+				box,
+				detail,
+				selected,
+				st::defaultBoxCheckbox));
+			checkbox->setAllowTextLines(0);
+			if (selected) {
+				approved->insert(change.id);
+			}
 			checkbox->checkedChanges() | rpl::on_next([=](bool checked) { if (checked) approved->insert(change.id); else approved->erase(change.id); },checkbox->lifetime());
 		}
 		box->addRow(object_ptr<Ui::FlatLabel>(box,Label(u"Общие настройки меняются во всём приложении. API-ключи скрыты. Снятые поля отключаются от синхронизации."_q,u"General settings affect the entire app. API keys are hidden. Unchecked fields are excluded from sync."_q),st::boxLabel));
@@ -178,13 +198,76 @@ void Complete(not_null<Window::SessionController*> controller,SyncServer::Result
 
 } // namespace
 
+void PerformServerCloudAction(
+		not_null<Window::SessionController*> controller,
+		ServerCloudAction action,
+		Fn<void(QString)> changed) {
+	const auto done = crl::guard(controller, [=](SyncServer::Result result) {
+		if (changed) {
+			changed(Status(result.message));
+		}
+		if (result.message == u"not_connected"_q) {
+			ShowServerSync(controller);
+		} else {
+			Complete(controller, std::move(result));
+		}
+	});
+	const auto start = [=] {
+		if (action == ServerCloudAction::Delete) {
+			SyncServer::ClearData(&controller->session(), done);
+		} else if (action == ServerCloudAction::Automatic) {
+			SyncServer::SetEnabled(
+				&controller->session(),
+				!SyncServer::Enabled(&controller->session()),
+				done);
+		} else {
+			SyncServer::Synchronize(
+				&controller->session(),
+				true,
+				action == ServerCloudAction::Send,
+				done);
+		}
+	};
+	if (action == ServerCloudAction::Automatic
+		&& !SyncServer::Enabled(&controller->session())) {
+		CloudSync::SelectBackend(
+			&controller->session(),
+			CloudSync::Backend::Server,
+			crl::guard(controller, [=](bool success) {
+				if (success) {
+					start();
+				} else {
+					controller->show(Ui::MakeInformBox(Label(
+						u"Не удалось сохранить способ синхронизации"_q,
+						u"Could not save sync method"_q)));
+				}
+			}));
+	} else if (action == ServerCloudAction::Send || action == ServerCloudAction::Delete) {
+		controller->show(Ui::MakeConfirmBox({
+			.text = action == ServerCloudAction::Delete
+				? Label(
+					u"Очистить настройки NX этого профиля на сервере? Подключения устройств и локальные настройки сохранятся. Автосинхронизация будет выключена."_q,
+					u"Clear NX settings for this server profile? Device connections and local settings are retained. Automatic settings sync will be disabled."_q)
+				: Label(
+					u"Локальные значения выбранных настроек станут новыми изменениями на сервере."_q,
+					u"Your selected local settings will become new changes on the server."_q),
+			.confirmed = start,
+			.confirmText = action == ServerCloudAction::Delete
+				? Label(u"Очистить"_q, u"Clear"_q)
+				: Label(u"Синхронизировать"_q, u"Sync"_q),
+		}));
+	} else {
+		start();
+	}
+}
+
 void ShowServerSync(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(Title()); box->setWidth(st::boxWideWidth);
 		auto builder = Builder(::Settings::Builder::WidgetContext{.container = box->verticalLayout(),.controller = controller,.showOther = [](auto) {}});
 		const auto done = crl::guard(controller,[=](SyncServer::Result result) { Complete(controller,std::move(result)); });
 		const auto add = [&](const QString &id,const QString &title,Fn<void()> click) {
-			builder.addButton({.id = id,.title = rpl::single(title),.onClick = std::move(click)});
+			AddSettingsRow(builder, {.id = id,.title = rpl::single(title),.onClick = std::move(click)});
 		};
 		add(u"nx/sync/qr"_q,Label(u"Подключить это устройство по QR"_q,u"Connect this device by QR"_q),[=] { ConnectQr(controller); });
 		add(u"nx/sync/connect"_q,Label(u"Подключить по коду"_q,u"Connect using a code"_q),[=] { Input(controller,Label(u"Код подключения"_q,u"Connection code"_q),[=](QString code) { SyncServer::Connect(&controller->session(),std::move(code),done); }); });
@@ -206,7 +289,7 @@ void ShowServerSync(not_null<Window::SessionController*> controller) {
 			controller->show(Ui::MakeConfirmBox({.text = Label(u"Локальные ключи синхронизации и её кэш будут удалены. Настройки приложения и серверные данные сохранятся. Если это главное устройство, для восстановления управления понадобится новый профиль."_q,u"Local sync keys and its cache will be deleted. App settings and server data are retained. If this is the main device, restoring management requires a new profile."_q),
 				.confirmed = [=] { SyncServer::Forget(&controller->session(),done); },.confirmText = Label(u"Забыть"_q,u"Forget"_q)}));
 		});
-		builder.addDividerText(rpl::single(Label(u"Поля и направления выберите в «Перенос настроек». Сеть, ресурсы и каждый API-ключ выключены по умолчанию. Уведомления сервера не содержат настроек; обмен зашифрован."_q,u"Select fields and directions in Settings transfer. Network, resources and every API key are off by default. Server notifications contain no settings; sync is encrypted."_q)));
+		builder.addDividerText(rpl::single(Label(u"Настройки для синхронизации выберите в «Перенос настроек». Сеть, ресурсы и каждый API-ключ выключены по умолчанию. Уведомления сервера не содержат настроек; обмен зашифрован."_q,u"Select settings to sync in Settings transfer. Network, resources and every API key are off by default. Server notifications contain no settings; sync is encrypted."_q)));
 		box->addButton(rpl::single(Label(u"Закрыть"_q,u"Close"_q)),[=] { box->closeBox(); });
 	}));
 }

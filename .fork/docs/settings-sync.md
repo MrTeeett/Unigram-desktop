@@ -43,6 +43,85 @@ Native compilation must use a verified OS cgroup <= 4 GiB, swap 0 and one job;
 the checker refuses to compile outside that limit. Full Desktop Debug/runtime
 acceptance remains separate.
 
+## Cloud settings entry point — 13 October 2026
+
+The NX root opens a compact **Cloud settings** dialog: a native cloud header,
+**Sync with cloud**, **Restore from cloud**, **Clear cloud data**, an
+**Automatic sync** switch, a status footer and **Detailed sync settings**.
+The detailed entry opens the existing Settings transfer page with encrypted
+file export/import, category counts and individual field switches.
+
+**Sync method** in that page offers **Telegram bot (default)** and **Own
+server**. The local choice is scoped to the Telegram account and its
+production/test environment; it is not a transferred setting. Selecting a
+method pauses the other transport's automatic sending/receiving before saving
+the choice. Its connection, stored password and remote data are retained.
+Automatic work remains opt-in. The bot switch controls automatic saving;
+automatic receiving and the check interval remain in **Bot settings**.
+Manual sync/restore use the chosen transport's existing encrypted operations.
+Restore opens the existing preview; ordinary fields are preselected and API
+keys require individual approval.
+
+**Clear cloud data** is always visible in red and requires confirmation.
+For the bot it removes only NX's cloud namespace. For a server it uses the
+existing owner-signed control update: advance `mode_epoch` while retaining the
+key epoch, E2EE mode, owner and device membership. The server atomically removes
+all preceding envelopes. Device credentials, keys and local app preferences
+are retained; no server installation or database is removed.
+
+Both clients accept a forward mode epoch only after verifying the pinned
+owner's signature, unchanged account/profile/generation/key epoch and their own
+writer membership. They discard the preceding synchronization cache, retain
+local preferences and pause automatic work. The sealed checkpoint stores its
+mode epoch so a restart cannot resurrect preceding envelopes. A pending signed
+clear operation is persisted for an idempotent retry after a lost response.
+Only the profile's main device has the owner key needed to request clearing.
+The server daemon already supports this operation; no daemon rebuild is needed.
+
+Enabling automatic server sync now performs its initial exchange itself when
+the local checkpoint needs initialization or the selection changed. It first
+publishes the selected local settings through the existing authenticated
+exchange, then persists automatic enablement after success. Failure or cancel
+leaves automatic work off. A manual sync click is not required beforehand.
+Receiving a newer cleared epoch pauses the operation without republishing the
+discarded copy; the user can explicitly sync or enable again.
+The bot footer shows the real **Last check** time and result.
+
+The source change is reviewed with static contract, resource and integration
+checks. The user owns the new Android/Desktop builds and subsequent visual
+acceptance. Check both themes and a narrow viewport: open from the root, enter
+details, change the method and reopen the cloud dialog; cancel a first-use
+password prompt; sync/restore one selected ordinary field; verify the preview,
+automatic-switch state and confirmed bot/server clearing. Also enable automatic
+server sync on a newly connected device without pressing manual Sync first.
+New client compilation and runtime checks, and the server regression test with
+compilation, are left to the user at their request.
+
+## Field selection switches — 13 October 2026
+
+Settings transfer groups fields by category and shows the selected/available
+count next to each category. Open a category to switch individual settings on
+or off. The direction chooser and category-mode control are removed. Selected
+fields participate in both sending and receiving after their switch is edited;
+unselected fields are excluded from sync and encrypted file transfer.
+
+Short labels identify the setting without showing its current value. Rows use
+the normal readable font and a toggle on the right. A long title wraps when it
+cannot fit; the row grows and the toggle stays centered beside the title.
+
+Existing local selections remain readable and are not changed by opening the
+page. A field edit materializes the category's previous effective directions
+before opening its internal gate, then saves the edited field as both/off.
+Every other field retains its previous send/receive permissions. Selecting
+one API key, network preference or resource cannot select its siblings.
+Transport enablement, encryption and manual import approval remain separate.
+
+Run `python3 -B .fork/tests/check_transfer_selection.py` inside a verified
+MemoryMax <= 4 GiB / MemorySwapMax=0 cgroup. It checks all transferable fields,
+both platform policies, legacy category/field modes, sibling preservation and
+rejection of local/unsupported fields. The companion implementation is in
+[nx-android](../../../nx-android/.fork/docs/settings-sync.md).
+
 ## Encrypted file core
 
 `nx_settings_file.h` adds the shared binary `.nxsettings` codec, authenticated
@@ -112,10 +191,11 @@ Poly1305 context 1 protects envelopes; context 2 wraps enrollment keys; context
 bind profile, generation, epochs, operation, revision/sequence and payload hash.
 Root/owner/device/token/checkpoint keys remain in the native private vault.
 
-Exchange starts off. Connect using QR or a five-minute server code, select categories
-and field directions, review/apply server values or explicitly publish selected
-local values, then enable automatic sync. Initial local defaults are a baseline,
-not an implicit cloud update. A second device generates its own request, which
+Exchange starts off. Connect using QR or a five-minute server code and select
+individual settings. Restore the server copy if desired, or enable automatic
+sync directly: it performs the initial exchange and publishes selected local
+values before enabling background work. Connecting alone does not upload local
+defaults. A second device generates its own request, which
 the main app approves; it receives a private, short-lived invitation and keeps
 its own writer key/token. Enrollment operations are persisted before network
 I/O so an exact retry preserves identity. Adding a device again renews an unused
@@ -195,7 +275,8 @@ On the new device, select **Connect this device by QR**. On the main Android
 device, select **Scan QR — on the main device**, scan the screen and approve
 the connection. The new device receives the server address, TLS pin and its
 invitation automatically, then joins using the existing signed enrollment
-protocol. Review settings before enabling automatic exchange.
+protocol. Select settings to sync; restore the server copy first if its values
+should replace the local settings before automatic exchange starts.
 
 QR requests expire after five minutes and carry a fresh request ID and a
 32-byte reply key. The invitation is encrypted with the existing AEAD using
@@ -237,9 +318,10 @@ cancel-after-issue and backup restoration were exercised on the test VPS.
 1. Use the same Telegram account/environment on Android and Desktop. Start with
    exchange disabled and all optional fields off; connect by bootstrap/invitation.
    A mismatched account, wrong code/key/pin or expired code must change no settings.
-2. Review cloud values or explicitly publish selected local values, then enable
-   exchange. Change one ordinary setting on each app. Confirm two-way convergence,
-   per-field directions and no default/unchecked API-key upload or remote echo.
+2. Select ordinary fields and enable automatic exchange without first pressing
+   manual Sync. Confirm initial publication and that cancel/failure leaves it off.
+   Also restore a server copy before enabling. Change one ordinary setting on each
+   app. Confirm two-way convergence and no unchecked API-key upload or remote echo.
 3. Disconnect one app, edit both, reconnect and verify deterministic convergence.
    Edit during an active request; it must reach the next cycle. Drop an accepted
    write/enrollment response, retry and restart; no duplicate identity/write results.

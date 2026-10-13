@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 namespace Nx::ServerSync::Wire {
+using namespace std::literals;
 namespace {
 
 const unsigned char *Data(const QByteArray &value) { return reinterpret_cast<const unsigned char*>(value.constData()); }
@@ -117,8 +118,15 @@ Object Bootstrap(const Object &config) {
 	auto result = Object{{u"ticket"_q,config[u"ticket"_q]},{u"token"_q,config[u"token"_q]},{u"control"_q,control}};
 	Put(result,"signature",Sign(config,"device_seed",Array(writer.Finish()))); return result;
 }
-std::map<std::string,QByteArray> VerifyControl(const Object &config, const Object &control, std::int64_t revision) {
-	for (const auto key : {"profile_id","generation","owner_public_key","key_epoch","mode_epoch"}) if (config[QLatin1String(key)] != control[QLatin1String(key)]) Invalid();
+std::map<std::string,QByteArray> VerifyControl(
+		const Object &config,
+		const Object &control,
+		std::int64_t revision,
+		bool allowNewModeEpoch) {
+	for (const auto key : {"profile_id","generation","owner_public_key","key_epoch"}) if (config[QLatin1String(key)] != control[QLatin1String(key)]) Invalid();
+	const auto before = Number(config,"mode_epoch");
+	const auto after = Number(control,"mode_epoch");
+	if (after < before || (!allowNewModeEpoch && after != before)) Invalid();
 	if (!Sync::Client::ValidId(control[u"operation_id"_q].toString().toStdString()) || !control[u"closed"_q].isBool()
 		|| control[u"closed"_q].toBool() || control[u"cipher_mode"_q].toString() != u"e2ee"_q || Number(control,"expected_revision") == INT64_MAX
 		|| Number(control,"expected_revision")+1 != revision || !Verify(Raw(config,"owner_public_key"),ControlBytes(control),Raw(control,"signature"))) Invalid();

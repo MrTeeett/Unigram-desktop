@@ -1,6 +1,12 @@
 # Encrypted bot settings synchronization
 
-Open **NX settings → Settings transfer → Sync through a bot**. This uses
+Open **NX settings → Cloud settings**. The bot is selected by default.
+**Detailed sync settings → Sync method** switches between the bot and your
+own server; **Bot settings** contains the password, automatic receiving and
+check interval controls. The main dialog offers sync, restore, confirmed
+clearing, automatic saving and status without opening the detailed page.
+Android also exposes the cloud dialog through the NX header icon; Desktop
+exposes it through the root row and header menu. This uses
 `@NextAloneBot`'s Telegram Mini App CloudStorage, as NagramX does. NX pins the bot
 user ID `1433866570` and uses the signed-in Telegram account; the bot is not
 available on Telegram's test backend. No VPS, bot token or message to a chat is
@@ -19,7 +25,7 @@ Argon2id derives the password key and XChaCha20-Poly1305 authenticates the heade
 and ciphertext. **Send settings to bot** replaces one account's encrypted copy.
 **Restore settings from bot** decrypts it and opens the existing import preview;
 only explicitly approved changes are applied through its recovery journal.
-Field/category directions follow Settings transfer. Network/resources and every
+Select individual fields with the switches in Settings transfer. Network/resources and every
 API key default to off. Each API key needs individual export selection and import
 approval. Login sessions, local passcodes, device keys, sync credentials and the
 bot password are excluded. Network/resource imports remain staged.

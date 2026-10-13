@@ -2,24 +2,26 @@
 
 #include "boxes/stickers_box.h"
 #include "lang/lang_keys.h"
+#include "nx/settings/chat_settings_section.h"
+#include "nx/settings/cloud_sync_box.h"
+#include "nx/settings/general_settings.h"
+#include "nx/settings/general_settings_section.h"
+#include "nx/settings/security_settings_section.h"
+#include "nx/settings/settings_row.h"
+#include "nx/settings/translation_settings_box.h"
 #include "nx/connection_ledger.h"
 #include "nx/privacy_policy.h"
-#include "nx/settings/general_settings.h"
-#include "nx/settings/translation_settings_box.h"
-#include "nx/settings/general_settings_section.h"
-#include "nx/settings/chat_settings_section.h"
-#include "nx/settings/security_settings_section.h"
-#include "nx/settings/settings_transfer_section.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
 
+#include <array>
+
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
-
-#include <array>
 
 namespace Nx::Settings {
 namespace {
@@ -58,7 +60,7 @@ void BuildPrivacyContent(SectionBuilder &builder) {
 		.keywords = { u"privacy"_q, u"telemetry"_q, u"analytics"_q },
 	});
 
-	builder.addButton({
+	AddSettingsRow(builder, {
 		.id = u"nx/privacy/default-policy"_q,
 		.title = rpl::single(u"Default policy"_q),
 		.st = &st::settingsOptionDisabled,
@@ -87,7 +89,7 @@ void BuildPrivacyContent(SectionBuilder &builder) {
 		},
 	};
 	for (const auto &row : rows) {
-		builder.addButton({
+		AddSettingsRow(builder, {
 			.id = row.id,
 			.title = rpl::single(row.title),
 			.st = &st::settingsOptionDisabled,
@@ -109,14 +111,14 @@ void BuildPrivacyContent(SectionBuilder &builder) {
 		.title = rpl::single(u"Local network decisions"_q),
 		.keywords = { u"privacy"_q, u"network"_q, u"ledger"_q },
 	});
-	builder.addButton({
+	AddSettingsRow(builder, {
 		.id = u"nx/privacy/connection-ledger/count"_q,
 		.title = rpl::single(u"Redacted entries"_q),
 		.st = &st::settingsOptionDisabled,
 		.label = rpl::single(QString::number(int(ledger.entryCount))),
 		.keywords = { u"network"_q, u"history"_q, u"count"_q },
 	});
-	builder.addButton({
+	AddSettingsRow(builder, {
 		.id = u"nx/privacy/connection-ledger/reason"_q,
 		.title = rpl::single(u"Last decision reason"_q),
 		.st = &st::settingsOptionDisabled,
@@ -137,6 +139,7 @@ public:
 		not_null<Window::SessionController*> controller);
 
 	[[nodiscard]] rpl::producer<QString> title() override;
+	void fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) override;
 
 private:
 	void setupContent();
@@ -157,7 +160,7 @@ const ::Settings::SectionBuildMethod kRootSection = [](
 	AddTranslationSectionButton(builder);
 	AddChatSectionButton(builder);
 	AddSecuritySectionButton(builder);
-	AddSettingsTransferSectionButton(builder);
+	AddCloudSettingsSectionButton(builder, controller);
 	if (General::Bool(u"ShowStickersRowToplevel"_q)) {
 		builder.addButton({
 			.id = u"nx/stickers"_q,
@@ -182,6 +185,16 @@ Root::Root(
 
 rpl::producer<QString> Root::title() {
 	return rpl::single(u"NX settings"_q);
+}
+
+void Root::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
+	addAction(
+		General::Localized({
+			{ u"ru"_q, u"Облачные настройки"_q },
+			{ u"en"_q, u"Cloud settings"_q },
+		}),
+		[=] { ShowCloudSettings(controller()); },
+		&st::nxCloudMenuIcon);
 }
 
 void Root::setupContent() {

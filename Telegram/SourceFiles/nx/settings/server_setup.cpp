@@ -709,7 +709,9 @@ void ShowServerSetup(not_null<Window::SessionController*> controller, ServerSetu
 			return field;
 		};
 		const auto check = [&](const QString &text, bool initial) {
-			return form->add(object_ptr<Ui::Checkbox>(form, text, initial, st::defaultBoxCheckbox));
+			const auto result = form->add(object_ptr<Ui::Checkbox>(form, text, initial, st::defaultBoxCheckbox));
+			result->setAllowTextLines(0);
+			return result;
 		};
 		const auto host = input(SetupLabel(u"IP или имя VPS"_q, u"VPS hostname or IP"_q), {});
 		const auto sshPort = input(u"SSH port"_q, u"22"_q);

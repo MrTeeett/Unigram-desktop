@@ -1,4 +1,5 @@
 #include "nx/settings/settings_transfer.h"
+#include "nx/settings/settings_transfer_selection.h"
 
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -34,7 +35,7 @@ namespace File = Sync::File;
 using namespace Sync::Contracts;
 constexpr auto kSelection = "nx-settings-transfer-v1";
 bool Transaction = false;
-rpl::event_stream<> Selected;
+rpl::event_stream<> SelectionEvents;
 
 QString Text(std::string_view value) {
 	return QString::fromUtf8(value.data(), int(value.size()));
@@ -397,11 +398,48 @@ bool Select(std::string id, bool category, Sync::Contracts::Direction direction)
 	data.insert(group, values);
 	Core::App().settings().writePref<QByteArray>(kSelection, QJsonDocument(data).toJson(QJsonDocument::Compact));
 	if (!Local::writeSettingsForImport() || !SyncSettings()) return false;
-	Selected.fire({});
+	SelectionEvents.fire({});
 	return true;
 }
 
-rpl::producer<> SelectionChanges() { return Selected.events(); }
+rpl::producer<> SelectionChanges() { return SelectionEvents.events(); }
+
+bool Selected(const Sync::Contracts::Field &field,
+		const Sync::Contracts::Selection &selection) {
+	return SelectionPolicy::Selected(field, Platform::Desktop, selection);
+}
+
+bool SetSelected(std::string id, bool enabled) {
+	const auto selection = Selection();
+	const auto field = Find(id);
+	if (!selection || !field || Transaction) return false;
+	const auto updated = SelectionPolicy::WithField(
+		*selection,
+		*field,
+		Platform::Desktop,
+		enabled);
+	if (!updated || !ValidSelection(*updated)) return false;
+	auto data = QJsonDocument::fromJson(
+		Core::App().settings().readPref<QByteArray>(kSelection)).object();
+	constexpr auto names = std::array<std::string_view, 5>{
+		"off", "send", "receive", "both", "inherit",
+	};
+	for (const auto category : { true, false }) {
+		const auto group = category ? u"categories"_q : u"fields"_q;
+		const auto &values = category ? updated->categories : updated->fields;
+		auto stored = data[group].toObject();
+		for (const auto &[key, direction] : values) {
+			stored.insert(Text(key), Text(names[int(direction)]));
+		}
+		data.insert(group, stored);
+	}
+	Core::App().settings().writePref<QByteArray>(
+		kSelection,
+		QJsonDocument(data).toJson(QJsonDocument::Compact));
+	const auto saved = Local::writeSettingsForImport() && SyncSettings();
+	SelectionEvents.fire({});
+	return saved;
+}
 
 bool Transferable(const Sync::Contracts::Field &field) {
 	return Evaluate(field.id, Platform::Desktop, Operation::Export, true, false, false,
@@ -418,6 +456,92 @@ QString FieldTitle(const Sync::Contracts::Field &field) {
 	if (field.source == "translator" && key == u"TransToLang"_q) return Translation::String(u"TranslateTo"_q);
 	return field.source == "general" ? General::Localized(General::Metadata(key)[u"title"_q].toObject())
 		: field.source == "chats" ? Chats::Localized(Chats::Metadata(key)[u"title"_q].toObject()) : Translation::String(key);
+}
+
+QString SelectionTitle(const Sync::Contracts::Field &field) {
+	if (field.source == "translator" && field.key.starts_with("LlmProvider")
+		&& (field.key.ends_with("Key") || field.key.ends_with("Model"))) {
+		const auto provider = Text(field.key.substr(
+			11,
+			field.key.size() - 11 - (field.secret ? 3 : 5)));
+		return provider + (field.secret
+			? u" · API"_q
+			: General::Localized({
+				{ u"ru"_q, u" · модель"_q },
+				{ u"en"_q, u" · model"_q },
+			}));
+	}
+	struct Entry {
+		std::string_view id;
+		const char16_t *ru;
+		const char16_t *en;
+	};
+	constexpr Entry titles[] = {
+		{ "general.AlwaysShowDownloadIcon", u"Значок загрузок", u"Downloads icon" },
+		{ "general.ArchiveFiles", u"Автозагрузка архивов", u"Archive auto-download" },
+		{ "general.CustomTitleUserName", u"Имя в заголовке", u"Account name in title" },
+		{ "general.DefaultHlsVideoQuality", u"Качество HLS-видео", u"HLS video quality" },
+		{ "general.DisableBotOpenButton", u"Кнопка открытия бота", u"Bot launch button" },
+		{ "general.DoNotUnarchiveBySwipe", u"Разархивирование свайпом", u"Swipe to unarchive" },
+		{ "general.FolderNameAsTitle", u"Папка в заголовке", u"Folder name in title" },
+		{ "general.HideArchive", u"Архив в списке чатов", u"Archive in chat list" },
+		{ "general.HideBottomNavigationBar", u"Нижняя панель навигации", u"Bottom navigation bar" },
+		{ "general.HidePremiumSection", u"Раздел Premium", u"Premium section" },
+		{ "general.IgnoreUnreadCount", u"Счётчик непрочитанных", u"Unread count" },
+		{ "general.MediaPreview", u"Медиа в списке чатов", u"Media in chat list" },
+		{ "general.MtProtoTimezoneOffset", u"Смещение часового пояса", u"Time zone offset" },
+		{ "general.PreferCommonGroupsTab", u"Вкладка «Группы»", u"Groups tab" },
+		{ "general.PushServiceTypeInAppDialog", u"Постоянное уведомление", u"Persistent notification" },
+		{ "general.SaveToChatSubfolder", u"Вложения по папкам чатов", u"Attachments in chat folders" },
+		{ "general.ShowStickersRowToplevel", u"Раздел стикеров и эмодзи", u"Stickers and emoji section" },
+		{ "general.Win32ExecutableFiles", u"Автозагрузка Win32-файлов", u"Win32 file auto-download" },
+		{ "general.disableNotificationBubbles", u"Всплывающие уведомления", u"Notification bubbles" },
+		{ "general.mapDriftingFixForGoogleMaps", u"Поправка координат Google", u"Google coordinate correction" },
+		{ "chats.ConfirmAVMessage", u"Подтверждение видео/голоса", u"Confirm video/voice messages" },
+		{ "chats.ConfirmAllLinks", u"Подтверждение ссылок", u"Confirm inline links" },
+		{ "chats.CustomEditedMessage", u"Подпись «изменено»", u"Edited message label" },
+		{ "chats.DateOfForwardedMsg", u"Дата пересланных сообщений", u"Forwarded message date" },
+		{ "chats.DeleteChatForBothSides", u"Удаление для обеих сторон", u"Delete for both sides" },
+		{ "chats.DisableChannelMuteButton", u"Нижняя панель канала", u"Channel bottom bar" },
+		{ "chats.DisableClickCommandToSend", u"Подтверждение команд бота", u"Confirm bot commands" },
+		{ "chats.DisableLinkPreviewByDefault", u"Предпросмотр ссылок", u"Link preview" },
+		{ "chats.DisablePreviewVideoSoundShortcut", u"Звук видео клавишами", u"Video sound via volume keys" },
+		{ "chats.DontAutoPlayNextVoice", u"Автопереход к голосовым", u"Auto-play next voice message" },
+		{ "chats.DontSendGreetingSticker", u"Приветственный стикер", u"Greeting sticker" },
+		{ "chats.EnableSaveDeletedMessages", u"Сохранение удалённых", u"Save deleted messages" },
+		{ "chats.HideBotButtonInInputField", u"Кнопка бота в поле ввода", u"Bot button in input" },
+		{ "chats.HideKeyboardOnChatScroll", u"Клавиатура при прокрутке", u"Keyboard while scrolling" },
+		{ "chats.HideShareButtonInChannel", u"Кнопка «Поделиться»", u"Share button" },
+		{ "chats.LocalTranscriptionFlashAttention", u"Экономия памяти распознавания", u"Transcription memory saving" },
+		{ "chats.SearchHashtagDefaultPageChannel", u"Поиск хэштегов в каналах", u"Hashtag search in channels" },
+		{ "chats.SearchHashtagDefaultPageChat", u"Поиск хэштегов в чатах", u"Hashtag search in chats" },
+		{ "chats.SendCommentAfterForward", u"Комментарий при пересылке", u"Comment after forwarding" },
+		{ "chats.ShowFullAbout", u"Развёрнутое описание чатов", u"Expanded chat description" },
+		{ "chats.ShowQuickReplyInBotCommands", u"Кнопка быстрого ответа", u"Quick reply button" },
+		{ "chats.ShowSendAsUnderMessageHint", u"Отправитель под подсказкой", u"Sender below input hint" },
+		{ "chats.ShowTimeHint", u"Подробности по времени", u"Tap time for details" },
+		{ "chats.SkipOpenLinkConfirm", u"Открытие ссылок без запроса", u"Open links without asking" },
+		{ "chats.TypeMessageHintUseGroupName", u"Имя группы в подсказке", u"Group name in input hint" },
+		{ "chats.UseEditedIcon", u"Значок «изменено»", u"Edited message icon" },
+		{ "chats.disableSwipeToNextChannel", u"Переход к следующему каналу", u"Swipe to next channel" },
+		{ "chats.disableSwipeToNextTopic", u"Переход к следующей теме", u"Swipe to next topic" },
+		{ "chats.hideSendAsChannel", u"Отправка от имени канала", u"Send as channel" },
+		{ "chats.rememberAllBackMessages", u"История переходов к ответам", u"Reply navigation history" },
+		{ "chats.repeatConfirm", u"Подтверждение повтора", u"Confirm resending" },
+		{ "chats.showSpoilersDirectly", u"Содержимое спойлеров", u"Reveal spoilers" },
+		{ "chats.unreadBadgeOnBackButton", u"Счётчик на кнопке «Назад»", u"Unread count on Back" },
+		{ "translator.EnableSeparateArticleTranslator", u"Переводчик статей", u"Article translation provider" },
+		{ "translator.TransInputToLang", u"Язык перевода ввода", u"Input translation language" },
+	};
+	for (const auto &entry : titles) {
+		if (field.id == entry.id) {
+			return General::Localized({
+				{ u"ru"_q, QString::fromUtf16(entry.ru) },
+				{ u"en"_q, QString::fromUtf16(entry.en) },
+			});
+		}
+	}
+	return FieldTitle(field);
 }
 
 QString Display(const Sync::Contracts::Field &field, std::string_view value) {

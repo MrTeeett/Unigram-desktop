@@ -765,4 +765,29 @@ nxGeneralSettingsButtonStyle: DetailedSettingsButtonStyle(detailedSettingsButton
 
 nxSettingsValueTopSkip: 4px;
 
+nxCloudMenuIcon: icon{{ "nx/cloud", windowFg }};
+nxCloudHeroIcon: icon{
+	{ "nx/cloud_hero", activeButtonFg }
+};
+nxCloudHeaderHeight: 132px;
+nxCloudContentSkip: 16px;
+
+nxCloudSyncButton: RoundButton(defaultActiveButton) {
+	height: 48px;
+	textTop: 15px;
+	radius: 24px;
+}
+
+nxCloudActionButton: SettingsButton(settingsButtonNoIcon) {
+	textFg: activeButtonBg;
+	textFgOver: activeButtonBgOver;
+}
+
+nxCloudStatusLabel: FlatLabel(defaultFlatLabel) {
+	style: TextStyle(defaultTextStyle) {
+		font: font(12px);
+	}
+	textFg: windowSubTextFg;
+}
+
 settingsToastStarIcon: icon {{ "toast/star", toastFg }};

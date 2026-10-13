@@ -30,7 +30,11 @@ void Bind(Object &config, Sync::File::Account account);
 	const QByteArray &aad, const QByteArray &input, bool seal);
 [[nodiscard]] QByteArray ControlBytes(const Object &control);
 [[nodiscard]] Object Bootstrap(const Object &config);
-[[nodiscard]] std::map<std::string, QByteArray> VerifyControl(const Object &config, const Object &control, std::int64_t revision);
+[[nodiscard]] std::map<std::string, QByteArray> VerifyControl(
+	const Object &config,
+	const Object &control,
+	std::int64_t revision,
+	bool allowNewModeEpoch = false);
 [[nodiscard]] Object Envelope(const Object &config, const QByteArray &plaintext, std::int64_t revision, std::int64_t sequence);
 [[nodiscard]] Sync::Client::Entries Open(const Object &config, const Object &envelope,
 	const Object &head, const std::map<std::string, QByteArray> &writers);

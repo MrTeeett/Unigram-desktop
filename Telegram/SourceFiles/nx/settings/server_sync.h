@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nx/contracts/nx_settings_file.h"
+#include "rpl/producer.h"
 #include <QtCore/QString>
 
 namespace Main { class Session; }
@@ -17,7 +18,9 @@ void Start();
 void Cancel();
 void Forget(not_null<Main::Session*> session, Callback done);
 [[nodiscard]] bool Enabled(not_null<Main::Session*> session);
+[[nodiscard]] rpl::producer<> StateChanges();
 void SetEnabled(not_null<Main::Session*> session, bool enabled, Callback done);
+void ClearData(not_null<Main::Session*> session, Callback done);
 void PauseForServer(not_null<Main::Session*> session, QString pin, Callback done);
 void Connect(not_null<Main::Session*> session, QString code, Callback done);
 void DeviceRequest(not_null<Main::Session*> session, Callback done);

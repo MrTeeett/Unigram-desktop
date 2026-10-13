@@ -16,6 +16,9 @@ owned_paths:
   - .fork/docs/settings-sync.md
   - .fork/docs/bot-sync.md
   - .fork/tests/check_settings_sync.py
+  - .fork/tests/check_cloud_icons.py
+  - .fork/tests/check_transfer_selection.py
+  - .fork/tests/native/settings_transfer_selection_tests.cpp
   - .fork/tests/check_settings_file.py
   - Telegram/SourceFiles/nx/contracts/nx_settings_sync.h
   - Telegram/SourceFiles/nx/contracts/nx_settings_file.h
@@ -30,12 +33,24 @@ owned_paths:
   - Telegram/SourceFiles/nx/settings/settings_transfer.cpp
   - Telegram/SourceFiles/nx/settings/settings_transfer.h
   - Telegram/SourceFiles/nx/settings/settings_transfer_state.h
+  - Telegram/SourceFiles/nx/settings/settings_transfer_selection.h
   - Telegram/SourceFiles/nx/settings/settings_transfer_section.cpp
   - Telegram/SourceFiles/nx/settings/settings_transfer_section.h
   - Telegram/SourceFiles/nx/settings/bot_sync.cpp
   - Telegram/SourceFiles/nx/settings/bot_sync.h
   - Telegram/SourceFiles/nx/settings/bot_sync_section.cpp
   - Telegram/SourceFiles/nx/settings/bot_sync_section.h
+  - Telegram/SourceFiles/nx/settings/cloud_sync_settings.cpp
+  - Telegram/SourceFiles/nx/settings/cloud_sync_settings.h
+  - Telegram/SourceFiles/nx/settings/cloud_sync_box.cpp
+  - Telegram/SourceFiles/nx/settings/cloud_sync_box.h
+  - Telegram/Resources/icons/nx/cloud.svg
+  - Telegram/Resources/icons/nx/cloud.png
+  - Telegram/Resources/icons/nx/cloud@2x.png
+  - Telegram/Resources/icons/nx/cloud@3x.png
+  - Telegram/Resources/icons/nx/cloud_hero.png
+  - Telegram/Resources/icons/nx/cloud_hero@2x.png
+  - Telegram/Resources/icons/nx/cloud_hero@3x.png
   - .fork/tests/check_sync_client.py
   - Telegram/SourceFiles/nx/contracts/nx_sync_client.h
   - Telegram/SourceFiles/nx/settings/server_sync.cpp
@@ -57,6 +72,7 @@ integration_paths:
   - Telegram/SourceFiles/storage/localstorage.cpp
   - Telegram/SourceFiles/storage/localstorage.h
   - Telegram/SourceFiles/nx/settings/nx_settings.cpp
+  - Telegram/SourceFiles/settings/settings.style
   - Telegram/SourceFiles/nx/settings/general_settings.cpp
   - Telegram/SourceFiles/nx/settings/general_settings.h
   - Telegram/SourceFiles/nx/settings/chat_settings.cpp
@@ -94,6 +110,12 @@ upstream_touch_budget:
   max_hunks: 40
   max_added_lines: 270
 acceptance_tests:
+  - id: cloud-icon-masks
+    kind: static
+    command: python3 -B .fork/tests/check_cloud_icons.py
+  - id: settings-field-switches
+    kind: native
+    command: python3 -B .fork/tests/check_transfer_selection.py
   - id: settings-bot-runtime
     kind: manual
     requirement: Follow .fork/docs/bot-sync.md for encrypted Android/Desktop transfer, wrong password and corrupt copy rejection, cancellation, selected-field auto-save and scoped deletion.

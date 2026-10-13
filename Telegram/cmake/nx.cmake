@@ -36,6 +36,10 @@ PRIVATE
     nx/settings/bot_sync.h
     nx/settings/bot_sync_section.cpp
     nx/settings/bot_sync_section.h
+    nx/settings/cloud_sync_settings.cpp
+    nx/settings/cloud_sync_settings.h
+    nx/settings/cloud_sync_box.cpp
+    nx/settings/cloud_sync_box.h
     nx/settings/server_sync_pairing.cpp
     nx/settings/server_sync_pairing.h
     nx/settings/server_sync_wire.cpp
@@ -47,6 +51,7 @@ PRIVATE
     nx/settings/settings_transfer.cpp
     nx/settings/settings_transfer.h
     nx/settings/settings_transfer_state.h
+    nx/settings/settings_transfer_selection.h
     nx/settings/settings_transfer_section.cpp
     nx/settings/settings_transfer_section.h
     nx/contracts/nx_nagram_general.h
