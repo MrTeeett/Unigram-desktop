@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/settings/chat_settings.h"
 #include "history/view/history_view_bottom_info.h"
+#include "nx/history/message_history.h"
 
 #include "ui/chat/message_bubble.h"
 #include "ui/chat/chat_style.h"
@@ -505,13 +506,13 @@ void BottomInfo::layoutDateText() {
 		: QString();
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto date = editedPrimary
+	const auto date = ((_data.flags & Data::Flag::DeletedLocal) ? u"🗑 "_q : QString()) + (editedPrimary
 		? FormatEditedDate(_data.date, _data.editedDate)
 		: edited + ((_data.flags & Data::Flag::ForwardedDate)
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: (Nx::Chats::Bool(u"showSeconds"_q)
 			? QLocale().toString(_data.date.time(), QLocale::LongFormat)
-			: QLocale().toString(_data.date.time(), QLocale::ShortFormat)));
+			: QLocale().toString(_data.date.time(), QLocale::ShortFormat))));
 	const auto afterAuthor = prefix
 		+ (Nx::Chats::Bool(u"ShowMessageID"_q) && _data.messageId != 0
 			? QString::number(_data.messageId) + u"  "_q : QString())
@@ -673,7 +674,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 
 	auto result = BottomInfo::Data();
 	result.date = message->dateTime();
-	result.messageId = item->isRegular() ? item->id.bare : 0;
+	result.messageId = (item->isRegular() || Nx::History::IsDeleted(item))
+		? Nx::History::OriginalMessageId(item).bare : 0;
+	if (Nx::History::DisplayDeletedBadge(item)) result.flags |= Flag::DeletedLocal;
 	result.effectId = item->effectId();
 	if (message->hasOutLayout()) {
 		result.flags |= Flag::OutLayout;

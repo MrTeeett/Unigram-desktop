@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "nx/translation/message_translation.h"
 #include "history/history_item.h"
+#include "nx/history/message_history.h"
 #include "nx/settings/chat_text.h"
 
 #include "api/api_premium.h"
@@ -3281,7 +3282,7 @@ bool HistoryItem::allowsMediaDownloadControls() const {
 }
 
 bool HistoryItem::canDelete() const {
-	if (isSponsored()) {
+	if (Nx::History::IsDeleted(this) || isSponsored()) {
 		return false;
 	} else if (isEphemeral()) {
 		return false;
@@ -4389,6 +4390,7 @@ bool HistoryItem::isService() const {
 }
 
 bool HistoryItem::unread(not_null<Data::Thread*> thread) const {
+	if (Nx::History::IsDeleted(this)) return false;
 	// Messages from myself are always read, unless scheduled.
 	if (_history->peer->isSelf() && !isFromScheduled()) {
 		return false;

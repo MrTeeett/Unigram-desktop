@@ -36,6 +36,11 @@ void Bind(Object &config, Sync::File::Account account);
 	std::int64_t revision,
 	bool allowNewModeEpoch = false);
 [[nodiscard]] Object Envelope(const Object &config, const QByteArray &plaintext, std::int64_t revision, std::int64_t sequence);
+[[nodiscard]] QString HistoryChat(const Object &config, const QString &peer);
+[[nodiscard]] QByteArray HistoryBytes(const Object &manifest);
+[[nodiscard]] QByteArray HistoryAAD(const Object &manifest, int index);
+void VerifyHistory(const Object &config, const Object &manifest, const Object &head,
+	const QString &chat, const std::map<std::string, QByteArray> &writers);
 [[nodiscard]] Sync::Client::Entries Open(const Object &config, const Object &envelope,
 	const Object &head, const std::map<std::string, QByteArray> &writers);
 class InvalidData final : public std::runtime_error {

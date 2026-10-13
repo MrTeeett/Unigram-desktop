@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "main/main_session.h"
+#include "nx/history/message_history.h"
 #include "data/data_histories.h"
 #include "data/data_session.h"
 #include "data/data_changes.h"
@@ -214,6 +215,7 @@ rpl::producer<MessagesSlice> RepliesList::source(
 }
 
 void RepliesList::appendClientSideMessages(MessagesSlice &slice) {
+	Nx::History::RestoreInline(_history);
 	const auto &messages = _history->clientSideMessages();
 	if (messages.empty()) {
 		return;
@@ -258,11 +260,15 @@ void RepliesList::appendClientSideMessages(MessagesSlice &slice) {
 			auto to = dates.size();
 			for (; to != 0; --to) {
 				const auto checkId = slice.ids[to - 1].msg;
+				const auto previous = owner.message(slice.ids[to - 1]);
+				const auto before = previous
+					&& (Nx::History::IsDeleted(previous) || Nx::History::IsDeleted(item))
+					? Nx::History::OriginalMessageId(previous) < Nx::History::OriginalMessageId(item)
+					: IsServerMsgId(checkId) || checkId < item->id;
 				if (dates[to - 1] > date) {
 					continue;
 				} else if (dates[to - 1] < date
-					|| IsServerMsgId(checkId)
-					|| checkId < item->id) {
+					|| before) {
 					break;
 				}
 			}

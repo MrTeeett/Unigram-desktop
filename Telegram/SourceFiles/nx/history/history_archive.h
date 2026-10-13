@@ -8,9 +8,14 @@
 
 namespace Nx::History {
 
-constexpr auto kMaxRecords = 4096;
-constexpr auto kMaxBytes = 16 * 1024 * 1024;
+constexpr auto kMaxRecords = 65536;
+constexpr auto kDefaultBytes = 16 * 1024 * 1024;
+constexpr auto kMaxBytes = 256 * 1024 * 1024;
 constexpr auto kMaxMessageBytes = 256 * 1024;
+
+inline bool SaveDeleted(bool enabled, int mode, bool outgoing) {
+	return enabled && (mode == 0 || (mode == 1 && !outgoing));
+}
 
 struct Record {
 	int kind = 0;
@@ -115,20 +120,40 @@ inline bool Deserialize(const QByteArray &bytes, quint64 owner, std::vector<Reco
 	return true;
 }
 
-inline bool Prune(std::vector<Record> &records, qint64 now, int days, quint64 owner) {
+inline bool Prune(
+		std::vector<Record> &records,
+		qint64 now,
+		int days,
+		quint64 owner,
+		int limitBytes = kDefaultBytes) {
+	if (limitBytes < 1024 * 1024 || limitBytes > kMaxBytes) {
+		return false;
+	}
 	std::erase_if(records, [&](const Record &record) {
 		return record.kind != 3 && record.savedAt < now - days * qint64(86400);
 	});
-	while (records.size() > kMaxRecords || Serialize(records, owner).size() > kMaxBytes) {
-		const auto oldest = std::find_if(records.begin(), records.end(), [](const Record &record) {
-			return record.kind != 3;
-		});
-		if (oldest == records.end()) {
+	auto sizes = std::vector<qsizetype>();
+	sizes.reserve(records.size());
+	const auto headerBytes = Serialize({}, owner).size();
+	auto bytes = headerBytes;
+	for (const auto &record : records) {
+		const auto size = Serialize({ record }, owner).size()
+			- headerBytes + 1;
+		sizes.push_back(size);
+		bytes += size;
+	}
+	auto remaining = records.size();
+	auto index = size_t(0);
+	std::erase_if(records, [&](const Record &record) {
+		const auto size = sizes[index++];
+		if (record.kind == 3 || (remaining <= kMaxRecords && bytes <= limitBytes - 1024)) {
 			return false;
 		}
-		records.erase(oldest);
-	}
-	return true;
+		--remaining;
+		bytes -= size;
+		return true;
+	});
+	return remaining <= kMaxRecords && bytes <= limitBytes - 1024;
 }
 
 } // namespace Nx::History

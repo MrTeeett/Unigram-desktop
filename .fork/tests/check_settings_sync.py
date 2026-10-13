@@ -9,8 +9,8 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = {
-    "Telegram/SourceFiles/nx/contracts/nx_settings_sync.h": "87c6293d7a96d4ba3dfc2194714ee5d43fd02dbf47a8c496a2a850aa8259b9d6",
-    ".fork/contracts/settings-sync-registry.v1.json": "68ed6ccf641827debc6afffea1d1c5ac14b1dfc35dbbd18a3b33750108090769",
+    "Telegram/SourceFiles/nx/contracts/nx_settings_sync.h": "0a2ada0ab8739e56eaa41d76552acf0555ab92b978e99c96504bfb2c13ed8554",
+    ".fork/contracts/settings-sync-registry.v1.json": "04de15c9757572602647a4e90a1a6418a8523e7042a8ceeb2d9369777ad531f9",
     ".fork/contracts/settings-sync-policy.v1.json": "140d961b4e2780692cb91e93eb8ce290f7c3f71952790f1ac64140570fb2f6c0",
 }
 
@@ -26,7 +26,7 @@ def main():
     if not re.search(r'(?:SOURCE_SHA256|kSourceSha256) = "' + digest + r'";', code):
         raise SystemExit("Settings-transfer registry provenance mismatch")
     identities = {field["id"] for field in registry["fields"]}
-    if len(identities) != len(registry["fields"]) or len(identities) != 240:
+    if len(identities) != len(registry["fields"]) or len(identities) != 243:
         raise SystemExit("Incomplete settings-transfer snapshot")
     print("Settings-transfer snapshot: hashes and registry provenance match")
 

@@ -4,6 +4,10 @@
 
 #include "lang/lang_keys.h"
 #include "nx/settings/chat_settings.h"
+#include "nx/settings/bot_sync.h"
+#include "nx/settings/cloud_sync_settings.h"
+#include "nx/settings/server_sync.h"
+#include "nx/settings/server_sync_section.h"
 #include "nx/settings/settings_row.h"
 #include "nx/transcription/local_transcriber.h"
 #include "nx/transcription/model_manager.h"
@@ -49,6 +53,10 @@ int ChoiceIndex(const QJsonObject &row, int value) {
 }
 
 QString Label(const QString &key) {
+	if (key == u"MessageHistoryLimitMB"_q) {
+		return Chats::Get(key).toString()
+			+ Chats::Localized({ { u"ru"_q, u" МБ"_q }, { u"en"_q, u" MB"_q } });
+	}
 	if (key == u"ResetMessageHistory"_q) return {};
 	if (key == u"LocalTranscriptionModel"_q) return QString::fromLatin1(Transcription::SelectedModel().name);
 	const auto row = Chats::Metadata(key);
@@ -145,6 +153,16 @@ void Edit(
 				Chats::Get(key).toString()));
 			box->setFocusCallback([=] { input->setFocusFast(); });
 			box->addButton(tr::lng_settings_save(), [=] {
+				if (key == u"MessageHistoryLimitMB"_q) {
+					Nx::History::SetStorageLimit(
+						&controller->session(),
+						input->getLastText(),
+						crl::guard(box, [=](bool success) {
+							if (success) box->closeBox();
+							else input->showError();
+						}));
+					return;
+				}
 				if (Chats::Set(key, input->getLastText())) {
 					box->closeBox();
 				} else {
@@ -188,7 +206,16 @@ void Content(Builder &builder) {
 			const auto controller = builder.controller();
 			builder.addControl({
 				.factory = [=](not_null<Ui::VerticalLayout*> container) {
-					auto detail = rpl::single(description);
+					const auto history = key == u"SyncDeletedMessages"_q;
+					const auto updates = [] { return rpl::merge(ServerSync::StateChanges(), CloudSync::BackendChanges(), Chats::Changes(), BotSync::StatusChanges()); };
+					const auto historyAllowed = [=] { return CloudSync::CurrentBackend(&controller->session()) == CloudSync::Backend::Server
+						&& !BotSync::Enabled(&controller->session()) && !BotSync::ReceiveEnabled(&controller->session()) && Chats::Bool(u"EnableSaveDeletedMessages"_q); };
+					const auto historyDetail = [=] {
+						return CloudSync::CurrentBackend(&controller->session()) != CloudSync::Backend::Server || BotSync::Enabled(&controller->session()) || BotSync::ReceiveEnabled(&controller->session())
+							? Chats::Localized({{u"ru"_q,u"Доступно только через сервер"_q},{u"en"_q,u"Available with server sync only"_q}})
+							: !historyAllowed() ? Chats::Localized({{u"ru"_q,u"Включите сохранение удалённых сообщений"_q},{u"en"_q,u"Enable saving deleted messages"_q}}) : description;
+					};
+					auto detail = history ? rpl::single(historyDetail()) | rpl::then(updates() | rpl::map(historyDetail)) : rpl::single(description) | rpl::type_erased;
 					auto label = !available
 						? rpl::single(Chats::Localized(QJsonObject{
 							{ u"ru"_q, row.contains(u"deferredTask"_q) ? u"Запланировано"_q : u"Пока не перенесено"_q },
@@ -198,7 +225,9 @@ void Content(Builder &builder) {
 						? rpl::single(Label(key)) | rpl::then(
 							Chats::Changes() | rpl::map([=] { return Label(key); }))
 						: rpl::producer<QString>();
-					auto toggled = (available && boolean)
+					auto toggled = history
+						? rpl::single(ServerSync::HistoryEnabled(&controller->session())) | rpl::then(updates() | rpl::map([=] { return ServerSync::HistoryEnabled(&controller->session()); }))
+						: (available && boolean)
 						? rpl::single(Chats::Bool(key)) | rpl::then(
 							Chats::Changes() | rpl::map([=] { return Chats::Bool(key); }))
 						: rpl::producer<bool>();
@@ -211,6 +240,17 @@ void Content(Builder &builder) {
 					const auto raw = result.data();
 					if (!available) {
 						raw->setDisabled(true);
+					} else if (history) {
+						raw->setDisabled(!historyAllowed());
+						updates() | rpl::on_next([=] { raw->setDisabled(!historyAllowed()); }, raw->lifetime());
+						raw->toggledChanges() | rpl::on_next([=](bool checked) {
+							if (!historyAllowed() || checked == ServerSync::HistoryEnabled(&controller->session())) return;
+							ServerSync::SetHistoryEnabled(&controller->session(), checked, crl::guard(raw, [=](ServerSync::Result result) {
+								raw->setChecked(ServerSync::HistoryEnabled(&controller->session()));
+								if (result.message == u"not_connected"_q) ShowServerSync(controller);
+								else if (result.message != u"history_enabled"_q && result.message != u"history_paused"_q) controller->showToast(Chats::Localized({{u"ru"_q,u"Не удалось изменить синхронизацию архива"_q},{u"en"_q,u"Could not change archive synchronization"_q}}));
+							}));
+						}, raw->lifetime());
 					} else if (boolean) {
 						raw->toggledChanges() | rpl::on_next([=](bool checked) {
 							if (!Chats::Set(key, checked)) {

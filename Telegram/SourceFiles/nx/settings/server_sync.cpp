@@ -5,8 +5,11 @@
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "crl/crl_on_main.h"
+#include "crl/crl_queue.h"
+#include "data/data_peer.h"
 #include "main/main_session.h"
 #include "nx/secrets/secret_store.h"
+#include "nx/history/message_history.h"
 #include "nx/settings/settings_transfer.h"
 #include "nx/settings/general_settings.h"
 #include "nx/settings/chat_settings.h"
@@ -17,6 +20,8 @@
 #include "rpl/event_stream.h"
 #include "storage/localstorage.h"
 #include "base/weak_ptr.h"
+#include "window/window_controller.h"
+#include "window/window_session_controller.h"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -50,6 +55,7 @@ rpl::event_stream<> StateChanged;
 
 qint64 Now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 QString Flag(Main::Session *session) { return u"nx-sync-enabled-"_q+Wire::Scope(Transfer::Account(session)); }
+QString HistoryFlag(Main::Session *session) { return Flag(session) + u"-history"_q; }
 Object Read(Main::Session *session) {
 	auto value = Secrets::Read(Secrets::Slot::SettingsSync,Wire::Scope(Transfer::Account(session)));
 	if (value.status == Secrets::Status::Missing) return {};
@@ -61,6 +67,7 @@ Object Read(Main::Session *session) {
 void Save(Main::Session *session,const Object &config) {
 	if (Secrets::Write(Secrets::Slot::SettingsSync,Secrets::Value(QJsonDocument(config).toJson(QJsonDocument::Compact)),Wire::Scope(Transfer::Account(session))) != Secrets::Status::Success) Wire::Invalid();
 	Core::App().settings().writePref<bool>(Flag(session).toStdString(),config[u"enabled"_q].toBool());
+	Core::App().settings().writePref<bool>(HistoryFlag(session).toStdString(),config[u"history_enabled"_q].toBool());
 	if (!Local::writeSettingsForImport()) Wire::Invalid();
 	StateChanged.fire({});
 }
@@ -93,6 +100,54 @@ bool SyncDirectory(const QString &path) {
 	if (descriptor < 0) return false;
 	const auto synced = ::fsync(descriptor) == 0; ::close(descriptor); return synced;
 #endif
+}
+
+PeerId FocusedHistory(Main::Session *session) {
+	const auto window = Core::App().activeWindow();
+	const auto controller = window ? window->sessionController() : nullptr;
+	if (!controller || &controller->session() != session) return PeerId();
+	const auto peer = controller->activeChatCurrent().peer();
+	return peer ? peer->id : PeerId();
+}
+
+struct PreparedHistory {
+	Object manifest;
+	std::vector<QByteArray> pages;
+	QString digest;
+	bool success = false;
+};
+
+void PrepareHistory(Object config, QString chat, qint64 revision, qint64 sequence,
+		QString previous, std::vector<QByteArray> pages, Fn<void(PreparedHistory)> done) {
+	static const auto queue = new crl::queue();
+	queue->async([config, chat, revision, sequence, previous, pages = std::move(pages), done = std::move(done)]() mutable {
+		auto result = PreparedHistory();
+		try {
+			if (revision == INT64_MAX || sequence == INT64_MAX || pages.empty() || pages.size() > 1024) Wire::Invalid();
+			auto writer = Client::Writer("NX-HISTORY-SNAPSHOT\0v1\0"sv).Count(pages.size());
+			for (const auto &page : pages) writer.Raw(Wire::Vector(Wire::Hash(page)));
+			result.digest = QString::fromLatin1(Wire::Hash(Wire::Array(writer.Finish())).toHex());
+			if (result.digest != previous) {
+				result.manifest = { {u"profile_id"_q,config[u"profile_id"_q]}, {u"device_id"_q,config[u"device_id"_q]},
+					{u"generation"_q,config[u"generation"_q]}, {u"operation_id"_q,Wire::RandomId()}, {u"chat_id"_q,chat},
+					{u"expected_revision"_q,QString::number(revision)}, {u"sequence"_q,QString::number(sequence+1)},
+					{u"key_epoch"_q,config[u"key_epoch"_q]}, {u"mode_epoch"_q,config[u"mode_epoch"_q]}, {u"cipher_mode"_q,u"e2ee"_q} };
+				auto parts = QJsonArray();
+				for (auto i = 0; i != pages.size(); ++i) {
+					auto encrypted = Wire::Crypt(config,"root_key",1,Wire::HistoryAAD(result.manifest,i),pages[i],true);
+					Wire::Wipe(pages[i]); pages[i] = std::move(encrypted);
+					parts.push_back(Object{ {u"size"_q,QString::number(pages[i].size())},
+						{u"sha256"_q,QString::fromLatin1(Wire::Hash(pages[i]).toHex())} });
+				}
+				result.manifest[u"parts"_q] = parts;
+				result.manifest[u"signature"_q] = QString::fromLatin1(Wire::Sign(config,"device_seed",Wire::HistoryBytes(result.manifest)).toBase64());
+				result.pages = std::move(pages);
+			}
+			result.success = true;
+		} catch (...) { }
+		for (auto &page : pages) Wire::Wipe(page);
+		crl::on_main([done, result = std::move(result)]() mutable { done(std::move(result)); });
+	});
 }
 
 class Checkpoint {
@@ -182,14 +237,24 @@ public:
 		Transfer::SelectionChanges() | rpl::on_next([=] { if (!_applying) cancel(); },_lifetime);
 		const auto changed = [=] { if (!_applying) { _requested = true; _next = std::min(_next,Now()+2000); } };
 		General::Changes() | rpl::on_next(changed,_lifetime);
-		Chats::Changes() | rpl::on_next(changed,_lifetime);
+		Chats::Changes() | rpl::on_next([=] {
+			if (_historyActive && _session.get() && !HistoryEnabled(_session.get())) cancel();
+			changed();
+		},_lifetime);
 		Translation::Changes() | rpl::on_next(changed,_lifetime);
+		History::Changes() | rpl::on_next([=](not_null<Main::Session*> session) {
+			if (HistoryEnabled(session)) changed();
+		},_lifetime);
 		CloudSync::BackendChanges() | rpl::on_next([=] { cancel(); },_lifetime);
+		BotSync::StatusChanges() | rpl::on_next([=] {
+			if (_historyActive && _session.get() && !HistoryEnabled(_session.get())) cancel();
+		},_lifetime);
 		Core::App().settings().proxy().connectionTypeChanges() | rpl::on_next([=] { cancel(); },_lifetime);
 		_timer.start();
 	}
 	void cancel() {
 		++_generation; stopWatch(); _requested = true; _next = 0;
+		if (_historyAllowed) *_historyAllowed = false;
 		if (_http) { _http->cancel(); finish({u"paused"_q}); }
 	}
 	bool begin(Main::Session *session,Callback done) {
@@ -202,6 +267,7 @@ public:
 		if (_busy) { if (done) done({u"busy"_q}); return; }
 		try {
 			Core::App().settings().writePref<bool>(Flag(session).toStdString(),false);
+			Core::App().settings().writePref<bool>(HistoryFlag(session).toStdString(),false);
 			if (!Local::writeSettingsForImport()) Wire::Invalid();
 			const auto scope = Wire::Scope(Transfer::Account(session));
 			const auto removed = Secrets::Remove(Secrets::Slot::SettingsSync,scope);
@@ -214,7 +280,14 @@ public:
 		} catch (...) { if (done) done({u"unavailable"_q}); }
 	}
 	void finish(Result result) {
+		if (_busy && !_historyActive && _config[u"history_enabled"_q].toBool()
+			&& _session.get() && HistoryEnabled(_session.get()) && (!_review || _publish)
+			&& (result.message == u"synced"_q || result.message == u"up_to_date"_q || result.message == u"review_required"_q)) {
+			startHistory(std::move(result)); return;
+		}
 		_busy = false;
+		if (_historyAllowed) *_historyAllowed = false;
+		_historyAllowed.reset(); _historyActive = false; _historyPages.clear(); _historyPeers.clear();
 		if (const auto closing = _http.release()) { closing->cancel(); closing->deleteLater(); }
 		_checkpoint.reset();
 		if (result.message == u"unavailable"_q) { _failures = std::min(_failures+1,7); _next = Now()+std::min(300000,2000 << _failures); }
@@ -230,16 +303,17 @@ public:
 			try {
 				const auto session = _session.get(); if (!session || Core::App().maybePrimarySession() != session) { finish({u"paused"_q}); return; }
 				if (!Wire::Account(_config).matches(Transfer::Account(session))) Wire::Invalid();
+				if (_historyActive && !HistoryEnabled(session)) { finish({u"paused"_q}); return; }
 				if (!reply.error.isEmpty()) {
 					if (joining && reply.status == 401) { finish({u"invitation_expired"_q}); return; }
 					if (reply.status == 401 || reply.status == 403 || reply.status == 410 || reply.error == u"stale_epoch"_q || reply.error == u"server_reset"_q) {
-						_config[u"enabled"_q] = false; Save(session,_config); stopWatch();
+						_config[u"enabled"_q] = false; _config[u"history_enabled"_q] = false; Save(session,_config); stopWatch();
 					}
 					finish({reply.error}); return;
 				}
 				next(std::move(reply));
 			} catch (const Wire::InvalidData &) {
-				try { if (const auto session = _session.get()) { _config[u"enabled"_q] = false; Save(session,_config); stopWatch(); } } catch (...) { }
+				try { if (const auto session = _session.get()) { _config[u"enabled"_q] = false; _config[u"history_enabled"_q] = false; Save(session,_config); stopWatch(); } } catch (...) { }
 				finish({u"unavailable"_q});
 			} catch (...) { finish({u"unavailable"_q}); }
 		});
@@ -285,6 +359,7 @@ public:
 	void adoptModeEpoch(std::int64_t epoch, std::int64_t revision) {
 		_config[u"mode_epoch"_q] = QString::number(epoch);
 		_config[u"enabled"_q] = false;
+		_config[u"history_enabled"_q] = false;
 		_config.remove(u"pending_clear"_q);
 		_checkpoint = std::make_unique<Checkpoint>(_config, true);
 		_checkpoint->metadata[u"control_revision"_q] = QString::number(revision);
@@ -327,7 +402,8 @@ public:
 				return;
 			}
 			_config[u"enabled"_q] = false;
-				Save(session,_config);
+			_config[u"history_enabled"_q] = false;
+			Save(session,_config);
 			if (_config.contains(u"pending_clear"_q)) {
 				if (!_config[u"pending_clear"_q].isObject()) Wire::Invalid();
 				publishClear(_config[u"pending_clear"_q].toObject());
@@ -430,7 +506,12 @@ public:
 		if (!begin(session,std::move(done))) return;
 		try {
 			if (!_config[u"connected"_q].toBool()) { finish({u"not_connected"_q}); return; }
-			if (!review && !_config[u"enabled"_q].toBool()) { finish({u"paused"_q}); return; }
+			if (!review && !_config[u"enabled"_q].toBool()) {
+				_review = _publish = false;
+				if (HistoryEnabled(session)) startHistory({u"synced"_q});
+				else finish({u"paused"_q});
+				return;
+			}
 			_requested = false; _review = review; _publish = publish;
 			_checkpoint = std::make_unique<Checkpoint>(_config);
 			if (_checkpoint->metadata[u"policy"_q].toString() != Policy() || _checkpoint->metadata.contains(u"applying"_q)) _checkpoint->metadata[u"review"_q] = true;
@@ -599,13 +680,194 @@ public:
 		});
 	}
 	void stopWatch() { _watch.reset(); _streamReady = false; _streamRetry = 0; }
+	void setHistoryEnabled(Main::Session *session, bool enabled, Callback done) {
+		if (!enabled) cancel();
+		if (!begin(session, std::move(done))) return;
+		try {
+			if (enabled && (CloudSync::CurrentBackend(session) != CloudSync::Backend::Server || BotSync::Enabled(session) || BotSync::ReceiveEnabled(session))) { finish({u"history_server_only"_q}); return; }
+			if (enabled && !_config[u"connected"_q].toBool()) { finish({u"not_connected"_q}); return; }
+			if (!_config.isEmpty()) { _config[u"history_enabled"_q] = enabled; Save(session, _config); }
+			else {
+				Core::App().settings().writePref<bool>(HistoryFlag(session).toStdString(), false);
+				if (!Local::writeSettingsForImport()) Wire::Invalid();
+			}
+			_requested = true; _review = _publish = false;
+			finish({enabled ? u"history_enabled"_q : u"history_paused"_q});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void startHistory(Result result) {
+		_historyActive = true; _historyResult = std::move(result);
+		_historyAllowed = std::make_shared<std::atomic_bool>(true);
+		_requested = false;
+		try {
+			if (!_checkpoint) _checkpoint = std::make_unique<Checkpoint>(_config);
+			request("GET", Path(_config, u"/control"_q), {}, {}, [=](Reply control) {
+				const auto expected = Wire::Number(control.body, "expected_revision");
+				if (expected == INT64_MAX) Wire::Invalid();
+				const auto revision = expected + 1;
+				if (control.etag != '"' + QByteArray::number(revision) + '"'
+					|| revision < Wire::Number(_checkpoint->metadata, "control_revision")) Wire::Invalid();
+				_writers = Wire::VerifyControl(_config, control.body, revision, true);
+				const auto epoch = Wire::Number(control.body, "mode_epoch");
+				if (epoch != Wire::Number(_config, "mode_epoch")) { adoptModeEpoch(epoch, revision); finish({u"cloud_cleared"_q}); return; }
+				_checkpoint->metadata[u"control_revision"_q] = QString::number(revision);
+				const auto allowed = _historyAllowed;
+				History::SyncChats(_session.get(), [=](std::optional<std::vector<PeerId>> peers) {
+					if (!*allowed || !_busy) return;
+					resumeHistory([&] {
+					if (!peers) { finish({u"unavailable"_q}); return; }
+					_historyFocus = FocusedHistory(_session.get());
+					_historyPeers = std::move(*peers);
+					if (_historyFocus) {
+						std::erase(_historyPeers, _historyFocus);
+						_historyPeers.insert(_historyPeers.begin(), _historyFocus);
+					}
+					_historyChatIndex = 0; nextHistoryChat();
+					});
+				});
+			});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void resumeHistory(Fn<void()> next) {
+		try {
+			const auto session = _session.get();
+			if (!session || session != Core::App().maybePrimarySession() || !HistoryEnabled(session)) { finish({u"paused"_q}); return; }
+			next();
+		} catch (const Wire::InvalidData &) {
+			try {
+				if (const auto session = _session.get()) {
+					_config[u"enabled"_q] = false; _config[u"history_enabled"_q] = false; Save(session,_config);
+				}
+			} catch (...) { }
+			finish({u"unavailable"_q});
+		} catch (...) { finish({u"unavailable"_q}); }
+	}
+	void saveHistoryCache() {
+		auto history = _checkpoint->metadata[u"history"_q].toObject();
+		if (!history.contains(_historyChat) && history.size() >= 256) history.erase(history.begin());
+		history[_historyChat] = _historyCache; _checkpoint->metadata[u"history"_q] = history;
+		_checkpoint->save();
+	}
+	bool historyReceiving() const {
+		return _historyPeer && _session.get() && _historyPeer == FocusedHistory(_session.get());
+	}
+	QString historyPath(const QString &suffix) const { return Path(_config, u"/history/"_q + _historyChat + suffix); }
+	void nextHistoryChat() {
+		if (_historyChatIndex == _historyPeers.size()) { _checkpoint->save(); finish(std::move(_historyResult)); return; }
+		_historyPeer = _historyPeers[_historyChatIndex++];
+		_historyChat = Wire::HistoryChat(_config, History::CanonicalPeer(_historyPeer));
+		_historyCache = _checkpoint->metadata[u"history"_q].toObject()[_historyChat].toObject();
+		_historyCache[u"receive_policy"_q] = QString::number(Chats::Int(u"MessageHistoryRetention"_q)) + u":"_q
+			+ Chats::Get(u"MessageHistoryLimitMB"_q).toString() + u":"_q + QString::number(Chats::Int(u"SaveDeletedMessagesMode"_q));
+		_historyRevision = _historySequence = 0;
+		request("GET", historyPath(u"/heads"_q), {}, {}, [=](Reply reply) {
+			_historyHeads = reply.body[u"heads"_q].toArray();
+			if (!reply.body[u"heads"_q].isArray() || _historyHeads.size() > 64) Wire::Invalid();
+			auto seen = std::set<QString>();
+			for (const auto &value : _historyHeads) {
+				const auto id = value.toObject()[u"device_id"_q].toString();
+				if (!_writers.contains(id.toStdString()) || !seen.insert(id).second) Wire::Invalid();
+			}
+			_historyHeadIndex = 0; nextHistoryHead();
+		});
+	}
+	void nextHistoryHead() {
+		if (_historyHeadIndex == _historyHeads.size()) { exportHistory(); return; }
+		const auto head = _historyHeads[_historyHeadIndex++].toObject();
+		const auto device = head[u"device_id"_q].toString();
+		const auto own = device == _config[u"device_id"_q].toString();
+		const auto prior = _historyCache[u"cursors"_q].toObject()[device].toObject();
+		if (!prior.isEmpty()) {
+			const auto before = Wire::Number(prior, "sequence"), after = Wire::Number(head, "sequence");
+			if (after < before || (after == before && head[u"sha256"_q] != prior[u"sha256"_q])) Wire::Invalid();
+			if (after == before && head[u"revision"_q] == prior[u"revision"_q] && prior[u"policy"_q] == _historyCache[u"receive_policy"_q]) {
+				if (own) { _historyRevision = Wire::Number(head, "revision"); _historySequence = after; }
+				nextHistoryHead(); return;
+			}
+		}
+		if (!historyReceiving() && !own) { nextHistoryHead(); return; }
+		request("GET", historyPath(u"/"_q + device + u"/manifest"_q), {}, {}, [=](Reply reply) {
+			if (reply.etag != '"' + head[u"revision"_q].toString().toLatin1() + '"') { finish({u"unavailable"_q}); return; }
+			Wire::VerifyHistory(_config, reply.body, head, _historyChat, _writers);
+			if (own) { _historyRevision = Wire::Number(head, "revision"); _historySequence = Wire::Number(head, "sequence"); }
+			if (!historyReceiving()) { nextHistoryHead(); return; }
+			_historyManifest = reply.body; _historyHead = head; _historyPartIndex = 0; nextHistoryPart();
+		});
+	}
+	void nextHistoryPart() {
+		if (!historyReceiving()) { nextHistoryHead(); return; }
+		const auto parts = _historyManifest[u"parts"_q].toArray();
+		if (_historyPartIndex == parts.size()) {
+			auto cursors = _historyCache[u"cursors"_q].toObject();
+			auto cursor = _historyHead; cursor[u"policy"_q] = _historyCache[u"receive_policy"_q];
+			cursors[_historyHead[u"device_id"_q].toString()] = cursor; _historyCache[u"cursors"_q] = cursors;
+			saveHistoryCache(); nextHistoryHead(); return;
+		}
+		const auto index = _historyPartIndex++;
+		const auto manifest = _historyManifest, head = _historyHead;
+		const auto expected = parts[index].toObject();
+		const auto suffix = u"/"_q + manifest[u"device_id"_q].toString() + u"/"_q + manifest[u"operation_id"_q].toString() + u"/"_q + QString::number(index);
+		request("GET", historyPath(suffix), {}, {}, [=](Reply reply) {
+			if (!historyReceiving()) { nextHistoryHead(); return; }
+			auto box = Wire::Raw(reply.body, "payload");
+			if (reply.etag != '"' + head[u"revision"_q].toString().toLatin1() + '"' || box.size() != Wire::Number(expected, "size")
+				|| QString::fromLatin1(Wire::Hash(box).toHex()) != expected[u"sha256"_q].toString()) Wire::Invalid();
+			auto plain = Wire::Crypt(_config, "root_key", 1, Wire::HistoryAAD(manifest, index), box, false);
+			Wire::Wipe(box);
+			const auto allowed = _historyAllowed;
+			History::ImportChat(_session.get(), _historyPeer, plain, allowed, [=](bool success) {
+				if (!*allowed || !_busy) return;
+				if (!success) { finish({u"unavailable"_q}); return; }
+				resumeHistory([&] { nextHistoryPart(); });
+			});
+			Wire::Wipe(plain);
+		});
+	}
+	void exportHistory() {
+		const auto allowed = _historyAllowed;
+		History::ExportChat(_session.get(), _historyPeer, [=](std::optional<std::vector<QByteArray>> pages) {
+			if (!*allowed || !_busy) return;
+			if (!pages) { finish({u"unavailable"_q}); return; }
+			PrepareHistory(_config, _historyChat, _historyRevision, _historySequence, _historyCache[u"sent_hash"_q].toString(), std::move(*pages), [=](PreparedHistory ready) {
+				if (!*allowed || !_busy) return;
+				resumeHistory([&] {
+				if (!ready.success) { finish({u"unavailable"_q}); return; }
+				if (ready.manifest.isEmpty()) { saveHistoryCache(); nextHistoryChat(); return; }
+				_historyManifest = std::move(ready.manifest); _historyPages = std::move(ready.pages); _historyDigest = std::move(ready.digest);
+				request("PUT", historyPath(u"/"_q + _config[u"device_id"_q].toString() + u"/manifest"_q), _historyManifest, {}, [=](Reply reply) {
+					if (reply.body[u"operation_id"_q] != _historyManifest[u"operation_id"_q]) Wire::Invalid();
+					_historyPartIndex = 0; uploadHistoryPart();
+				});
+				});
+			});
+		});
+	}
+	void uploadHistoryPart() {
+		const auto own = u"/"_q + _config[u"device_id"_q].toString();
+		if (_historyPartIndex == _historyPages.size()) {
+			request("POST", historyPath(own + u"/commit"_q), _historyManifest, {}, [=](Reply reply) {
+				if (reply.body[u"operation_id"_q] != _historyManifest[u"operation_id"_q]
+					|| Wire::Number(reply.body,"revision") != Wire::Number(_historyManifest,"expected_revision")+1) Wire::Invalid();
+				_historyCache[u"sent_hash"_q] = _historyDigest; saveHistoryCache();
+				_historyPages.clear(); nextHistoryChat();
+			}); return;
+		}
+		const auto index = _historyPartIndex++;
+		request("PUT", historyPath(own + u"/"_q + _historyManifest[u"operation_id"_q].toString() + u"/"_q + QString::number(index)),
+			Object{ {u"payload"_q,QString::fromLatin1(_historyPages[index].toBase64())} }, {}, [=](Reply reply) {
+				if (!reply.body[u"stored"_q].toBool()) Wire::Invalid();
+				uploadHistoryPart();
+			});
+	}
 	void tick() {
 		const auto session = Core::App().maybePrimarySession();
 		if (session && !_cleanupSessions[session->uniqueId()].get()) {
 			_cleanupSessions[session->uniqueId()] = base::make_weak(session);
 			Pairing::RestoreCleanup(session);
 		}
-		if (!session || !Enabled(session)) { stopWatch(); return; }
+		if (!session || (!Enabled(session) && !HistoryEnabled(session))) { stopWatch(); return; }
+		const auto focused = FocusedHistory(session);
+		if (_historyFocus != focused) { _historyFocus = focused; _requested = true; _next = 0; }
 		if (_watchSession.get() != session) stopWatch();
 		if (!_watch && Now() >= _streamRetry) {
 			try {
@@ -618,7 +880,7 @@ public:
 					_streamRetry = Now()+30000;
 					if ((status == 401 || status == 403 || status == 410) && _watchSession.get()) {
 						const auto session = _watchSession.get();
-						setEnabled(session,false,{});
+						setEnabled(session,false,{}); setHistoryEnabled(session,false,{});
 					}
 				});
 			} catch (...) { _watch.reset(); _streamRetry = Now()+30000; }
@@ -638,6 +900,17 @@ private:
 	Callback _done;
 	std::map<std::string,QByteArray> _writers;
 	QJsonArray _heads;
+	QJsonArray _historyHeads;
+	Object _historyCache, _historyManifest, _historyHead;
+	QString _historyChat, _historyDigest;
+	PeerId _historyFocus, _historyPeer;
+	std::vector<PeerId> _historyPeers;
+	std::vector<QByteArray> _historyPages;
+	std::shared_ptr<std::atomic_bool> _historyAllowed;
+	Result _historyResult;
+	qint64 _historyRevision = 0, _historySequence = 0;
+	int _historyChatIndex = 0, _historyHeadIndex = 0, _historyPartIndex = 0;
+	bool _historyActive = false;
 	Reply _stateReply;
 	int _headIndex = 0;
 	int _failures = 0;
@@ -663,6 +936,11 @@ void Forget(not_null<Main::Session*> session,Callback done) { Instance()->forget
 bool Enabled(not_null<Main::Session*> session) { return Core::App().settings().readPref<bool>(Flag(session).toStdString(),false); }
 rpl::producer<> StateChanges() { return StateChanged.events(); }
 void SetEnabled(not_null<Main::Session*> session,bool enabled,Callback done) { Instance()->setEnabled(session,enabled,std::move(done)); }
+bool HistoryEnabled(not_null<Main::Session*> session) {
+	return CloudSync::CurrentBackend(session) == CloudSync::Backend::Server && !BotSync::Enabled(session) && !BotSync::ReceiveEnabled(session) && Chats::Bool(u"EnableSaveDeletedMessages"_q)
+		&& Core::App().settings().readPref<bool>(HistoryFlag(session).toStdString(),false);
+}
+void SetHistoryEnabled(not_null<Main::Session*> session,bool enabled,Callback done) { Instance()->setHistoryEnabled(session,enabled,std::move(done)); }
 void ClearData(not_null<Main::Session*> session,Callback done) { Instance()->clearData(session,std::move(done)); }
 void PauseForServer(not_null<Main::Session*> session,QString pin,Callback done) {
 	try {

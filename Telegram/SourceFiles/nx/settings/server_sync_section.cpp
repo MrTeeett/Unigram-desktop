@@ -3,6 +3,8 @@
 #include "crl/crl_on_main.h"
 #include "nx/settings/cloud_sync_settings.h"
 #include "nx/settings/general_settings.h"
+#include "nx/settings/chat_settings.h"
+#include "nx/settings/bot_sync.h"
 #include "nx/settings/server_sync.h"
 #include "nx/settings/server_sync_pairing.h"
 #include "nx/settings/settings_row.h"
@@ -82,6 +84,9 @@ void Input(not_null<Window::SessionController*> controller,const QString &title,
 }
 
 QString Status(const QString &message) {
+	if (message == u"history_enabled"_q) return Label(u"Синхронизация архива включена"_q,u"Message archive sync enabled"_q);
+	if (message == u"history_paused"_q) return Label(u"Синхронизация архива выключена"_q,u"Message archive sync disabled"_q);
+	if (message == u"history_server_only"_q) return Label(u"Архив доступен только через сервер"_q,u"Message archive sync requires the server"_q);
 	if (message.startsWith(u"ping:"_q)) return Label(u"Сервер доступен: "_q,u"Server reachable: "_q)+message.mid(5)+u" ms"_q;
 	if (message == u"connected"_q) return Label(
 		u"Подключено. При первом включении автосинхронизация сохранит выбранные локальные настройки. Серверную копию можно сначала восстановить."_q,
@@ -90,8 +95,8 @@ QString Status(const QString &message) {
 	if (message == u"enabled"_q) return Label(u"Автоматическая синхронизация включена"_q,u"Automatic sync enabled"_q);
 	if (message == u"paused"_q) return Label(u"Синхронизация приостановлена"_q,u"Sync paused"_q);
 	if (message == u"cloud_cleared"_q) return Label(
-		u"Облачные настройки очищены. Подключения и локальные данные сохранены; автоматический обмен выключен."_q,
-		u"Cloud settings cleared. Connections and local data are retained; automatic exchange is disabled."_q);
+		u"Облачные настройки и архивы очищены. Подключения и локальные данные сохранены; автоматический обмен выключен."_q,
+		u"Cloud settings and archives cleared. Connections and local data are retained; automatic exchange is disabled."_q);
 	if (message == u"clear_owner_required"_q) return Label(
 		u"Очистить облачные настройки сервера можно только с главного устройства профиля."_q,
 		u"Clear the server's cloud settings from the profile's main device."_q);
@@ -246,8 +251,8 @@ void PerformServerCloudAction(
 		controller->show(Ui::MakeConfirmBox({
 			.text = action == ServerCloudAction::Delete
 				? Label(
-					u"Очистить настройки NX этого профиля на сервере? Подключения устройств и локальные настройки сохранятся. Автосинхронизация будет выключена."_q,
-					u"Clear NX settings for this server profile? Device connections and local settings are retained. Automatic settings sync will be disabled."_q)
+					u"Очистить настройки NX и архивы удалённых сообщений этого профиля на сервере? Подключения устройств, локальные настройки и сообщения сохранятся. Автосинхронизация и обмен архивом будут выключены."_q,
+					u"Clear NX settings and deleted-message archives for this server profile? Device connections, local settings and messages are retained. Automatic settings and archive sync will be disabled."_q)
 				: Label(
 					u"Локальные значения выбранных настроек станут новыми изменениями на сервере."_q,
 					u"Your selected local settings will become new changes on the server."_q),
@@ -285,6 +290,15 @@ void ShowServerSync(not_null<Window::SessionController*> controller) {
 		add(u"nx/sync/automatic"_q,SyncServer::Enabled(&controller->session()) ? Label(u"Приостановить автообмен"_q,u"Pause automatic sync"_q) : Label(u"Включить автообмен"_q,u"Enable automatic sync"_q),[=] {
 			box->closeBox(); SyncServer::SetEnabled(&controller->session(),!SyncServer::Enabled(&controller->session()),done);
 		});
+		const auto available = [=] { return CloudSync::CurrentBackend(&controller->session()) == CloudSync::Backend::Server && !BotSync::Enabled(&controller->session()) && !BotSync::ReceiveEnabled(&controller->session()) && Chats::Bool(u"EnableSaveDeletedMessages"_q); };
+		const auto history = AddSettingsRow(builder, {
+			.id = u"nx/sync/history"_q, .title = rpl::single(Label(u"Синхронизация архива"_q,u"Sync message archive"_q)),
+			.toggled = rpl::single(SyncServer::HistoryEnabled(&controller->session())) | rpl::then(SyncServer::StateChanges() | rpl::map([=] { return SyncServer::HistoryEnabled(&controller->session()); })),
+			.toggleLocked = true, .onClick = [=] { if (available()) SyncServer::SetHistoryEnabled(&controller->session(),!SyncServer::HistoryEnabled(&controller->session()),done); },
+		});
+		history->setDisabled(!available());
+		rpl::merge(CloudSync::BackendChanges(), Chats::Changes(), BotSync::StatusChanges()) | rpl::on_next([=] { history->setDisabled(!available()); },history->lifetime());
+		builder.addDividerText(rpl::single(Label(u"Архив доступен только через сервер; включите сохранение удалённых сообщений. Загружается только открытый чат."_q,u"Archive sync requires the server and saving deleted messages. Only the open chat is downloaded."_q)));
 		add(u"nx/sync/forget"_q,Label(u"Забыть подключение на этом устройстве"_q,u"Forget this device's connection"_q),[=] {
 			controller->show(Ui::MakeConfirmBox({.text = Label(u"Локальные ключи синхронизации и её кэш будут удалены. Настройки приложения и серверные данные сохранятся. Если это главное устройство, для восстановления управления понадобится новый профиль."_q,u"Local sync keys and its cache will be deleted. App settings and server data are retained. If this is the main device, restoring management requires a new profile."_q),
 				.confirmed = [=] { SyncServer::Forget(&controller->session(),done); },.confirmText = Label(u"Забыть"_q,u"Forget"_q)}));

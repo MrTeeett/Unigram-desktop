@@ -65,6 +65,13 @@ QJsonValue Get(const QString &key) {
 			|| value.toString().contains(QChar(0)))) {
 		return fallback;
 	}
+	if (key == u"MessageHistoryLimitMB"_q) {
+		auto valid = false;
+		const auto limit = value.toString().toInt(&valid);
+		if (!valid || limit < 1 || limit > 256) {
+			return fallback;
+		}
+	}
 	if (row[u"type"_q] == u"choice"_q) {
 		const auto choices = row[u"values"_q].toArray();
 		if (!choices.contains(value) || value.toDouble() != value.toInt()) {
@@ -102,6 +109,14 @@ bool Set(const QString &key, const QJsonValue &input, bool notify) {
 	if (value.isString() && (value.toString().size() > 1024
 		|| value.toString().contains(QChar(0)))) {
 		return false;
+	}
+	if (key == u"MessageHistoryLimitMB"_q) {
+		auto valid = false;
+		const auto limit = value.toString().trimmed().toInt(&valid);
+		if (!valid || limit < 1 || limit > 256) {
+			return false;
+		}
+		value = QString::number(limit);
 	}
 	if (key == u"showTranslate"_q) {
 		return Translation::SetOption(key, value, notify);

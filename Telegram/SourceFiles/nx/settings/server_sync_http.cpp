@@ -167,7 +167,7 @@ void Http::request(QByteArray method, QString path, QJsonObject body, QByteArray
 			|| ((result.status < 200 || result.status >= 300) && result.status != 304)) {
 			result.error = u"unavailable"_q;
 			const auto code = QJsonDocument::fromJson(*received).object()[u"code"_q].toString();
-			if (code == u"unauthorized"_q || code == u"forbidden"_q || code == u"server_reset"_q || code == u"profile_deleted"_q || code == u"stale_epoch"_q || code == u"revision_conflict"_q || code == u"operation_conflict"_q) result.error = code;
+			if (code == u"unauthorized"_q || code == u"forbidden"_q || code == u"server_reset"_q || code == u"profile_deleted"_q || code == u"stale_epoch"_q || code == u"revision_conflict"_q || code == u"operation_conflict"_q || code == u"quota_exceeded"_q || code == u"not_found"_q) result.error = code;
 		} else if (result.status != 304) {
 			const auto document = QJsonDocument::fromJson(*received);
 			if (reply->error() != QNetworkReply::NoError || !document.isObject()) result.error = u"unavailable"_q;

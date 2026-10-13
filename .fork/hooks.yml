@@ -155,15 +155,17 @@ hooks:
     features:
       - translation
       - chat-settings
+      - message-history
     owner: desktop-translation
-    purpose: Reject cached or late translation results from a different provider activation.
+    purpose: Reject cached or late translation results from a different provider activation. Treat archived deletion copies as read-only and already read.
     anchor: translation->providerTag == providerTag
     budget:
-      max_hunks: 17
-      max_added_lines: 39
+      max_hunks: 20
+      max_added_lines: 46
     acceptance:
       - translation-donor-regression
       - chat-settings-regression
+      - message-history-runtime
   - id: nx-translation-cache-source-header
     path: Telegram/SourceFiles/history/history_item.h
     features:
@@ -1030,26 +1032,30 @@ hooks:
     path: Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
     features:
       - chat-settings
+      - message-history
     owner: desktop-settings
-    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Render archived deletion status beside the time and preserve the original message ID.
     anchor: nx/settings/chat_settings.h
     budget:
-      max_hunks: 4
-      max_added_lines: 14
+      max_hunks: 7
+      max_added_lines: 26
     acceptance:
       - chat-settings-regression
+      - message-history-runtime
   - id: nx-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
     path: Telegram/SourceFiles/history/view/history_view_bottom_info.h
     features:
       - chat-settings
+      - message-history
     owner: desktop-settings
-    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Carry archived deletion status in native bottom-info flags.
     anchor: int64 messageId = 0;
     budget:
-      max_hunks: 1
-      max_added_lines: 1
+      max_hunks: 2
+      max_added_lines: 2
     acceptance:
       - chat-settings-regression
+      - message-history-runtime
   - id: nx-chats-telegram-sourcefiles-history-view-history-view-chat-section-cpp
     path: Telegram/SourceFiles/history/view/history_view_chat_section.cpp
     features:
@@ -1712,3 +1718,51 @@ hooks:
       max_added_lines: 32
     acceptance:
       - agent-skills-config
+  - id: nx-message-history-timeline
+    path: Telegram/SourceFiles/history/history.cpp
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Restore archived deletion copies through native client-side insertion without changing the server unread state.
+    anchor: Nx::History::RestoreInline
+    budget:
+      max_hunks: 4
+      max_added_lines: 20
+    acceptance:
+      - message-history-runtime
+  - id: nx-message-history-main-slice
+    path: Telegram/SourceFiles/data/data_history_messages.cpp
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Include local deletion copies in native history slices and preserve their original message ordering.
+    anchor: Nx::History::RestoreInline
+    budget:
+      max_hunks: 3
+      max_added_lines: 16
+    acceptance:
+      - message-history-runtime
+  - id: nx-message-history-topic-slice
+    path: Telegram/SourceFiles/data/data_replies_list.cpp
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Include local deletion copies in topic slices and preserve their original message ordering.
+    anchor: Nx::History::RestoreInline
+    budget:
+      max_hunks: 3
+      max_added_lines: 16
+    acceptance:
+      - message-history-runtime
+  - id: nx-message-history-timeline-header
+    path: Telegram/SourceFiles/history/history.h
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Expose native insertion of a retained local message in an already loaded chat.
+    anchor: insertLocalMessage
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - message-history-runtime

@@ -1,6 +1,6 @@
 schema_version: 1
 id: message-history
-title: Local deleted messages, revisions, bookmarks and delete-own action
+title: Deleted messages in chat, local history and encrypted server archive
 platforms:
   - desktop
 owners:
@@ -22,19 +22,36 @@ integration_paths:
   - .fork/tests/native/CMakeLists.txt
   - Telegram/cmake/nx.cmake
   - Telegram/SourceFiles/nx/settings/chat_settings_section.cpp
+  - Telegram/SourceFiles/history/history.h
+  - Telegram/SourceFiles/history/history.cpp
+  - Telegram/SourceFiles/history/history_item.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.h
+  - Telegram/SourceFiles/data/data_history_messages.cpp
+  - Telegram/SourceFiles/data/data_replies_list.cpp
+  - Telegram/SourceFiles/nx/settings/chat_settings.cpp
 hooks:
   - nx-translation-message-menu
   - nx-translation-peer-menu-consent
   - nx-translation-logout-purge
   - nx-message-history-data-session
-external_endpoints: []
+  - nx-translation-cache-source
+  - nx-chats-telegram-sourcefiles-history-view-history-view-bottom-info-cpp
+  - nx-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
+  - nx-message-history-timeline-header
+  - nx-message-history-timeline
+  - nx-message-history-main-slice
+  - nx-message-history-topic-slice
+external_endpoints:
+  - User-configured HTTPS synchronization origin (configured_sync), encrypted archive via settings-sync
 dependencies:
   - device-profile
   - chat-settings
+  - settings-sync
 upstream_touch_budget:
-  max_files: 4
-  max_hunks: 50
-  max_added_lines: 445
+  max_files: 11
+  max_hunks: 80
+  max_added_lines: 650
 acceptance_tests:
   - id: message-history-archive
     kind: native

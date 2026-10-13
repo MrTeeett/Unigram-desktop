@@ -11,7 +11,7 @@ C++17 settings-transfer policy/value adapter. Its registry and golden cases
 are copied under `.fork/contracts/settings-sync-*.v1.json`; the header is
 registered in the existing NX CMake source list.
 
-The v1 registry covers 240 canonical General/Chats/translator field IDs and
+The v1 registry covers 243 canonical General/Chats/translator field IDs and
 12 optional API-key slots. Native binding resolution joins the two
 `showTranslate` UI entries. Wire enums have stable names and explicit stored
 values; sticker size and retention choices are not UI indices. Known mappings
@@ -249,10 +249,10 @@ dev checkbox, opt-in automatic updates and an interval of 1–720 hours (default
 Saving an enabled automatic policy explicitly authorizes future unsigned packages
 from that selected channel. Automatic updating defaults off. Root management runs
 through SSH/local CLI and a separate owned timer, never through the public API.
-Updates keep port, TLS key and data. Retained compatible schema-2 executables can
+Updates keep port, TLS key and data. Retained compatible schema-3 executables can
 be restored on a failed health check or explicit rollback without restoring an old
 SQLite snapshot. Legacy manifests without release metadata cannot roll back their
-first upgrade; schema-1 executables cannot open a migrated schema-2 database.
+first upgrade; schema-1/2 executables cannot open a migrated schema-3 database.
 Current protocol version 1 remains supported. These management commands
 require compatible nx-syncctl release assets.
 Bot transport, plaintext mode transitions, owner-transfer/revocation/key-rotation
@@ -353,3 +353,9 @@ SSH wizard downloads on the VPS and requires system
 `ssh`/`ssh-keyscan`; it currently refuses an active app/system proxy. Passwords
 reach OpenSSH through a private user-only local socket/askpass helper, never
 through process arguments, environment values or credential files.
+
+The deleted-message archive uses the separate server-only, per-chat protocol
+from [message-history.md](message-history.md#server-archive-synchronization--13-october-2026).
+Its consent and local memory budget never travel as ordinary preferences; selecting
+the bot disables archive exchange. Cloud clear also removes staged/committed
+archives on the new schema-3 server.

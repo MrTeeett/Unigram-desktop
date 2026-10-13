@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
+#include "nx/history/message_history.h"
 
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_item_preview.h"
@@ -4166,11 +4167,15 @@ void History::insertMessageToBlocks(not_null<HistoryItem*> item) {
 	for (auto blockIndex = blocks.size(); blockIndex > 0;) {
 		const auto &block = blocks[--blockIndex];
 		for (auto itemIndex = block->messages.size(); itemIndex > 0;) {
-			if (block->messages[--itemIndex]->data()->date() <= itemDate) {
+			const auto previous = block->messages[--itemIndex]->data();
+			if (previous->date() < itemDate
+				|| (previous->date() == itemDate
+					&& ((!Nx::History::IsDeleted(previous) && !Nx::History::IsDeleted(item))
+						|| Nx::History::OriginalMessageId(previous) <= Nx::History::OriginalMessageId(item)))) {
 				++itemIndex;
 				addNewInTheMiddle(item, blockIndex, itemIndex);
 				const auto lastDate = chatListTimeId();
-				if (!lastDate || itemDate >= lastDate) {
+				if ((!lastDate || itemDate >= lastDate) && !Nx::History::IsDeleted(item)) {
 					setLastMessage(item);
 					owner().notifyHistoryChangeDelayed(this);
 				}
@@ -4185,6 +4190,7 @@ void History::insertMessageToBlocks(not_null<HistoryItem*> item) {
 }
 
 void History::checkLocalMessages() {
+	Nx::History::RestoreInline(this);
 	if (isEmpty() && (!loadedAtTop() || !loadedAtBottom())) {
 		return;
 	}
@@ -4210,6 +4216,11 @@ void History::checkLocalMessages() {
 	} else {
 		checkNewPeerMessages();
 	}
+}
+
+void History::insertLocalMessage(not_null<HistoryItem*> item) {
+	Expects(item->history() == this && item->isLocal());
+	if (!item->mainView()) insertMessageToBlocks(item);
 }
 
 HistoryStreamedDrafts &History::streamedDrafts() {

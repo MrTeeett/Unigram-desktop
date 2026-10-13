@@ -15,7 +15,7 @@
 namespace Nx::Sync::Contracts {
 
 inline constexpr auto kVersion = 1;
-inline constexpr auto kSourceSha256 = "380bfbde59ab8aca70bf72c24efe89aa8524261a6c20fdc89bfe8887cc7b96b5";
+inline constexpr auto kSourceSha256 = "ce36e28b94f90da974148aa8842d9409ba7d9250e1ffa7f2a957f361d178f2ef";
 inline constexpr auto kDefaultEncryption = true;
 inline constexpr auto kDefaultEnabled = false;
 inline constexpr auto kDefaultAllowPlaintext = false;
@@ -140,6 +140,7 @@ inline const std::vector<Field> &Fields() {
         Field{"chats.MediaViewerMenuItemScanQRCode", "chats", "MediaViewerMenuItemScanQRCode", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
         Field{"chats.MediaViewerMenuItemSetProfilePhoto", "chats", "MediaViewerMenuItemSetProfilePhoto", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
         Field{"chats.MessageColoredBackground", "chats", "MessageColoredBackground", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
+        Field{"chats.MessageHistoryLimitMB", "chats", "MessageHistoryLimitMB", "device", "chats", Kind::String, -1, 0, 3, false, false, 3, 0, 0, {}, {}, std::string("16")},
         Field{"chats.MessageHistoryRetention", "chats", "MessageHistoryRetention", "history", "chats", Kind::Enum, 3, 3, 3, false, false, 4096, 0, 0, {{"days-7", 7}, {"days-30", 30}, {"days-90", 90}, {"days-365", 365}}, {}, std::int64_t(30)},
         Field{"chats.MessageMenuCopyFrame", "chats", "MessageMenuCopyFrame", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.NoQuoteForward", "chats", "NoQuoteForward", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
@@ -155,6 +156,7 @@ inline const std::vector<Field> &Fields() {
         Field{"chats.RepeatAsCopy", "chats", "RepeatAsCopy", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.ReplyInPrivate", "chats", "ReplyInPrivate", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.ResetMessageHistory", "chats", "ResetMessageHistory", "actions", "chats", Kind::String, -1, 0, 3, false, false, 4096, 0, 0, {}, {}, std::string("")},
+        Field{"chats.SaveDeletedMessagesMode", "chats", "SaveDeletedMessagesMode", "history", "chats", Kind::Enum, 3, 3, 3, false, false, 4096, 0, 0, {{"all", 0}, {"incoming", 1}}, {}, std::int64_t(0)},
         Field{"chats.SearchHashtagDefaultPageChannel", "chats", "SearchHashtagDefaultPageChannel", "device", "chats", Kind::Enum, -1, 0, 1, false, false, 4096, 0, 0, {{"chat", 0}, {"mine", 1}, {"public", 2}}, {}, std::int64_t(0)},
         Field{"chats.SearchHashtagDefaultPageChat", "chats", "SearchHashtagDefaultPageChat", "device", "chats", Kind::Enum, -1, 0, 1, false, false, 4096, 0, 0, {{"chat", 0}, {"mine", 1}, {"public", 2}}, {}, std::int64_t(0)},
         Field{"chats.SendCommentAfterForward", "chats", "SendCommentAfterForward", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
@@ -169,6 +171,7 @@ inline const std::vector<Field> &Fields() {
         Field{"chats.ShowTimeHint", "chats", "ShowTimeHint", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.SkipOpenLinkConfirm", "chats", "SkipOpenLinkConfirm", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.Statistics", "chats", "Statistics", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
+        Field{"chats.SyncDeletedMessages", "chats", "SyncDeletedMessages", "device", "chats", Kind::Boolean, -1, 0, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.TakeGIFasVideo", "chats", "TakeGIFasVideo", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.TextBold", "chats", "TextBold", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
         Field{"chats.TextCreateDate", "chats", "TextCreateDate", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},

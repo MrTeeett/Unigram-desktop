@@ -2,7 +2,7 @@
   "version": 1,
   "sourceHashes": {
     "nagram-general.v1.json": "966aaeb1198863f7e1bf7dcbd0f337f2de9365f39146d6b540bc2bc75e41fc84",
-    "nagram-chats.v1.json": "d36dc47f79997711677c0ebb4ce17ab19cec01d295996b4004f8a9d50faa3ecd",
+    "nagram-chats.v1.json": "27cd9a61d113f77e25c82b8913c216b056123d6b19e337bbb97d8de86f55afda",
     "nagram-translation.v1.json": "bf784db23a1e3220ac7853d7c289ad89c0806d0ee9d1cfe83b5dde5fa9408b06"
   },
   "defaults": {
@@ -1977,6 +1977,31 @@
       "nativeDefault": true
     },
     {
+      "id": "chats.MessageHistoryLimitMB",
+      "source": "chats",
+      "key": "MessageHistoryLimitMB",
+      "category": "device",
+      "scope": "deviceLocal",
+      "syncPolicy": "never",
+      "exportPolicy": "never",
+      "requiresE2EE": false,
+      "requiresEncryptedExport": false,
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "implemented": [
+        "android",
+        "desktop"
+      ],
+      "type": "string",
+      "adapter": "chats",
+      "apply": "preference",
+      "maxUtf8Bytes": 3,
+      "aliases": [],
+      "nativeDefault": "16"
+    },
+    {
       "id": "chats.MessageHistoryRetention",
       "source": "chats",
       "key": "MessageHistoryRetention",
@@ -2370,6 +2395,41 @@
       "nativeDefault": ""
     },
     {
+      "id": "chats.SaveDeletedMessagesMode",
+      "source": "chats",
+      "key": "SaveDeletedMessagesMode",
+      "category": "history",
+      "scope": "sharedProfile",
+      "syncPolicy": "defaultShared",
+      "exportPolicy": "defaultShared",
+      "requiresE2EE": false,
+      "requiresEncryptedExport": false,
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "implemented": [
+        "android",
+        "desktop"
+      ],
+      "type": "enum",
+      "adapter": "chats",
+      "apply": "preference",
+      "maxUtf8Bytes": 4096,
+      "aliases": [],
+      "enum": [
+        {
+          "id": "all",
+          "nativeValue": 0
+        },
+        {
+          "id": "incoming",
+          "nativeValue": 1
+        }
+      ],
+      "nativeDefault": 0
+    },
+    {
       "id": "chats.SearchHashtagDefaultPageChannel",
       "source": "chats",
       "key": "SearchHashtagDefaultPageChannel",
@@ -2722,6 +2782,31 @@
       "scope": "sharedProfile",
       "syncPolicy": "defaultShared",
       "exportPolicy": "defaultShared",
+      "requiresE2EE": false,
+      "requiresEncryptedExport": false,
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "implemented": [
+        "android",
+        "desktop"
+      ],
+      "type": "boolean",
+      "adapter": "chats",
+      "apply": "preference",
+      "maxUtf8Bytes": 4096,
+      "aliases": [],
+      "nativeDefault": false
+    },
+    {
+      "id": "chats.SyncDeletedMessages",
+      "source": "chats",
+      "key": "SyncDeletedMessages",
+      "category": "device",
+      "scope": "deviceLocal",
+      "syncPolicy": "never",
+      "exportPolicy": "never",
       "requiresE2EE": false,
       "requiresEncryptedExport": false,
       "platforms": [

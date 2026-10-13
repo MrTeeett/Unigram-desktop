@@ -56,10 +56,16 @@ void SelectBackend(
 		done(true);
 	});
 	if (backend == Backend::Bot) {
-		if (!ServerSync::Enabled(session)) { save(); return; }
-		ServerSync::SetEnabled(session, false, crl::guard(session, [=](ServerSync::Result paused) {
-			if (paused.message == u"paused"_q) save(); else done(false);
-		}));
+		ServerSync::SetHistoryEnabled(
+			session,
+			false,
+			crl::guard(session, [=](ServerSync::Result result) {
+				if (result.message != u"history_paused"_q) { done(false); return; }
+				if (!ServerSync::Enabled(session)) { save(); return; }
+				ServerSync::SetEnabled(session, false, crl::guard(session, [=](ServerSync::Result paused) {
+					if (paused.message == u"paused"_q) save(); else done(false);
+				}));
+			}));
 	} else {
 		if (!BotSync::Enabled(session) && !BotSync::ReceiveEnabled(session)) {
 			save();

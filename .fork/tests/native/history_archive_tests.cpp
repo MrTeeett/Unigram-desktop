@@ -15,6 +15,11 @@ void Check(bool value, const char *message) {
 
 int main() {
 	using namespace Nx::History;
+	Check(!SaveDeleted(false, 0, false), "capture must require opt-in");
+	Check(SaveDeleted(true, 0, true), "all mode includes own messages");
+	Check(SaveDeleted(true, 1, false), "incoming mode includes other people's messages");
+	Check(!SaveDeleted(true, 1, true), "incoming mode excludes own messages");
+	Check(!SaveDeleted(true, 2, false), "unknown mode does not enable capture");
 	constexpr auto now = qint64(1800000000);
 	auto records = std::vector<Record>();
 	auto deleted = Record{ .kind = 1, .peer = 100, .message = 7, .topic = 42,
@@ -45,7 +50,7 @@ int main() {
 	Check(restored.size() == 1 && restored[0].kind == 3, "bookmarks outlive history retention");
 	for (auto i = 1; i <= kMaxRecords + 5; ++i) {
 		deleted.message = i;
-		Add(restored, deleted);
+		restored.push_back(deleted);
 	}
 	Check(Prune(restored, now, 30, 123), "record quota succeeds");
 	Check(restored.size() == kMaxRecords && restored[0].kind == 3, "quota preserves bookmarks");
@@ -58,7 +63,19 @@ int main() {
 		Add(large, deleted);
 	}
 	Check(Prune(large, now, 30, 123), "byte quota succeeds");
-	Check(Serialize(large, 123).size() <= kMaxBytes && large.size() < 70, "byte quota drops oldest history");
+	Check(Serialize(large, 123).size() <= kDefaultBytes && large.size() < 70, "default byte quota drops oldest history");
+	auto custom = std::vector<Record>();
+	for (auto i = 1; i <= 20; ++i) {
+		deleted.message = i;
+		Add(custom, deleted);
+	}
+	Check(Prune(custom, now, 30, 123, 8 * 1024 * 1024), "custom budget succeeds");
+	Check(custom.size() == 20, "larger custom budget retains messages");
+	Check(Deserialize(Serialize(custom, 123), 123, records), "custom budget restart");
+	Check(Prune(records, now, 30, 123, 1024 * 1024), "budget shrinks after restart");
+	Check(records.size() == 2 && records.front().message == 19, "shrinking budget drops oldest messages");
+	Check(Serialize(records, 123).size() < 1024 * 1024, "custom byte quota");
+	Check(!Prune(records, now, 30, 123, 0), "invalid budget rejected");
 	auto bookmarks = std::vector<Record>(kMaxRecords + 1, bookmark);
 	Check(!Prune(bookmarks, now, 30, 123), "full bookmark quota rejects writes");
 	std::puts("NX history: restart, owner isolation, malformed records, deduplication, retention and quotas passed");

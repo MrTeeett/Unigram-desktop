@@ -165,4 +165,64 @@ Sync::Client::Entries Open(const Object &config, const Object &envelope, const O
 	return *entries;
 }
 
+QString HistoryChat(const Object &config, const QString &peer) {
+	if (!QRegularExpression(u"^(user|chat|channel):[1-9][0-9]{0,14}$"_q).match(peer).hasMatch()) Invalid();
+	auto root = Raw(config, "root_key");
+	if (root.size() != 32) { Wipe(root); Invalid(); }
+	// HMAC-SHA256 with an account-bound domain, truncated to a 128-bit name.
+	auto inner = QByteArray(64, char(0x36)), outer = QByteArray(64, char(0x5c));
+	for (auto i = 0; i < root.size(); ++i) { inner[i] = char(uchar(inner[i]) ^ uchar(root[i])); outer[i] = char(uchar(outer[i]) ^ uchar(root[i])); }
+	Wipe(root);
+	inner += Array(Sync::Client::Writer("NX-HISTORY-CHAT\0v1\0"sv).Field(config[u"user_id"_q].toString().toStdString())
+		.Flag(config[u"test"_q].toBool()).Field(peer.toStdString()).Finish());
+	outer += Hash(inner); Wipe(inner);
+	const auto result = QString::fromLatin1(Hash(outer).toHex().left(32)); Wipe(outer);
+	return result;
+}
+
+QByteArray HistoryBytes(const Object &manifest) {
+	auto writer = Sync::Client::Writer("NX-SYNC-HISTORY\0v1\0"sv);
+	for (const auto key : { "profile_id", "device_id", "generation", "operation_id", "chat_id" }) {
+		const auto id = manifest[QLatin1String(key)].toString();
+		if (!Sync::Client::ValidId(id.toStdString())) Invalid();
+		writer.Field(id.toStdString());
+	}
+	for (const auto key : { "expected_revision", "sequence", "key_epoch", "mode_epoch" }) writer.Counter(Number(manifest, key));
+	if (manifest[u"cipher_mode"_q].toString() != u"e2ee"_q || !manifest[u"parts"_q].isArray()) Invalid();
+	writer.Field("e2ee");
+	const auto parts = manifest[u"parts"_q].toArray();
+	if (parts.isEmpty() || parts.size() > 1024) Invalid();
+	writer.Count(parts.size());
+	auto total = qint64(0);
+	for (const auto &value : parts) {
+		const auto part = value.toObject();
+		const auto size = Number(part, "size");
+		const auto hash = part[u"sha256"_q].toString();
+		if (size < 40 || size > 1048576 || !QRegularExpression(u"^[0-9a-f]{64}$"_q).match(hash).hasMatch()) Invalid();
+		total += size; if (total > 512 * 1048576LL) Invalid();
+		writer.Counter(size).Raw(Vector(QByteArray::fromHex(hash.toLatin1())));
+	}
+	return Array(writer.Finish());
+}
+
+QByteArray HistoryAAD(const Object &manifest, int index) {
+	auto writer = Sync::Client::Writer("NX-SYNC-HISTORY-DATA\0v1\0"sv);
+	for (const auto key : { "profile_id", "device_id", "generation", "operation_id", "chat_id" }) writer.Field(manifest[QLatin1String(key)].toString().toStdString());
+	for (const auto key : { "sequence", "key_epoch", "mode_epoch" }) writer.Counter(Number(manifest, key));
+	return Array(writer.Counter(index).Finish());
+}
+
+void VerifyHistory(const Object &config, const Object &manifest, const Object &head,
+		const QString &chat, const std::map<std::string, QByteArray> &writers) {
+	const auto device = head[u"device_id"_q].toString().toStdString();
+	const auto revision = Number(head, "revision"), sequence = Number(head, "sequence");
+	const auto bytes = HistoryBytes(manifest);
+	if (revision < 1 || sequence < 1 || !writers.contains(device) || manifest[u"device_id"_q].toString().toStdString() != device
+		|| manifest[u"chat_id"_q].toString() != chat || manifest[u"profile_id"_q] != config[u"profile_id"_q]
+		|| manifest[u"generation"_q] != config[u"generation"_q] || Number(manifest, "expected_revision") != revision - 1
+		|| Number(manifest, "sequence") != sequence || Number(manifest, "key_epoch") != Number(config, "key_epoch")
+		|| Number(manifest, "mode_epoch") != Number(config, "mode_epoch") || QString::fromLatin1(Hash(bytes).toHex()) != head[u"sha256"_q].toString()
+		|| !Verify(writers.at(device), bytes, Raw(manifest, "signature"))) Invalid();
+}
+
 } // namespace Nx::ServerSync::Wire
