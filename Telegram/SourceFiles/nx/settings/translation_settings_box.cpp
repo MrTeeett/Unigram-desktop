@@ -1,4 +1,5 @@
 #include "nx/settings/translation_settings_box.h"
+#include "nx/settings/settings_row.h"
 #include "nx/translation/translation_settings.h"
 #include "nx/settings/translation_model_box.h"
 #include "nx/translation/donor_protocol.h"
@@ -77,7 +78,7 @@ void EditOption(not_null<Window::SessionController*> controller, const QString &
 void Input(Builder &builder, const QString &key, const QString &label = QString(), Fn<bool()> visible = nullptr) {
 	const auto controller = builder.controller();
 	const auto title = label.isEmpty() ? key : label;
-	builder.addButton({
+	AddSettingsRow(builder, {
 		.id = u"nx/translation/"_q + key,
 		.title = rpl::single(String(title)),
 		.st = &st::settingsButtonNoIcon,
@@ -98,14 +99,17 @@ void Toggle(Builder &builder, const QString &key, Fn<bool()> visible = nullptr) 
 		.checked = Option(key).toBool(),
 		.shown = visible ? Value(visible) : rpl::single(true),
 	});
-	if (toggle) toggle->checkedChanges() | rpl::on_next([=](bool checked) {
-		if (checked != Option(key).toBool()) SetOption(key, checked);
-	}, toggle->lifetime());
+	if (toggle) {
+		toggle->setAllowTextLines(0);
+		toggle->checkedChanges() | rpl::on_next([=](bool checked) {
+			if (checked != Option(key).toBool()) SetOption(key, checked);
+		}, toggle->lifetime());
+	}
 }
 void Choice(Builder &builder, const QString &key, const QString &label,
 		std::vector<QString> labels, std::vector<int> ids, Fn<bool()> visible = nullptr) {
 	const auto controller = builder.controller();
-	builder.addButton({
+	AddSettingsRow(builder, {
 		.id = u"nx/translation/"_q + key,
 		.title = rpl::single(String(label)),
 		.st = &st::settingsButtonNoIcon,
@@ -117,7 +121,7 @@ void Choice(Builder &builder, const QString &key, const QString &label,
 		.onClick = [=] {
 			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 				const auto i = ranges::find(ids, Option(key).toInt());
-				SingleChoiceBox(box, { .title = rpl::single(String(label)), .options = labels,
+				SettingsChoiceBox(box, { .title = rpl::single(String(label)), .options = labels,
 					.initialSelection = i == ids.end() ? 0 : int(i - ids.begin()),
 					.callback = [=](int index) { if (index >= 0 && index < ids.size()) SetOption(key, ids[index]); } });
 			}));
@@ -133,7 +137,7 @@ void Languages(Builder &builder, const QString &key, const QString &label, bool 
 		for (const auto &code : Option(key).toString().split(',', Qt::SkipEmptyParts)) result.push_back(LanguageId::FromName(code.trimmed()));
 		return result;
 	};
-	builder.addButton({ .id = u"nx/translation/"_q + key, .title = rpl::single(String(label)),
+	AddSettingsRow(builder, { .id = u"nx/translation/"_q + key, .title = rpl::single(String(label)),
 		.st = &st::settingsButtonNoIcon,
 		.label = Value([=] {
 			auto names = QStringList();
@@ -257,7 +261,7 @@ void AddTranslationContent(Builder &builder) {
 		{ String(u"LlmProviderCustom"_q), u"OpenAI"_q, u"Google AI Studio"_q, u"Groq"_q, u"DeepSeek"_q,
 			u"xAI"_q, u"Cerebras"_q, u"Ollama"_q, u"OpenRouter"_q, u"Vercel AI Gateway"_q }, { 0,1,2,3,4,5,6,7,8,9 });
 	const auto controller = builder.controller();
-	builder.addButton({ .id = u"nx/translation/model"_q, .title = rpl::single(String(u"LlmModelName"_q)),
+	AddSettingsRow(builder, { .id = u"nx/translation/model"_q, .title = rpl::single(String(u"LlmModelName"_q)),
 		.st = &st::settingsButtonNoIcon, .label = Value([] { return AiModel(); }),
 		.onClick = [=] { ShowTranslationModels(controller); } });
 	for (const auto &value : Donor::Catalog()[u"presets"_q].toArray()) {

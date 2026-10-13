@@ -2,16 +2,13 @@
 
 #include "lang/lang_keys.h"
 #include "nx/settings/general_settings.h"
+#include "nx/settings/settings_row.h"
 #include "core/file_utilities.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/boxes/single_choice_box.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
-#include "ui/text/text.h"
 #include "ui/ui_utility.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
@@ -27,188 +24,6 @@ namespace Nx::Settings {
 namespace {
 
 using Builder = ::Settings::Builder::SectionBuilder;
-
-class GeneralSettingsButton final : public Ui::RippleButton {
-public:
-	GeneralSettingsButton(
-		QWidget *parent,
-		rpl::producer<QString> title,
-		rpl::producer<QString> description,
-		rpl::producer<QString> label,
-		rpl::producer<bool> toggled)
-	: Ui::RippleButton(parent, st::nxGeneralSettingsButtonStyle.button.ripple)
-	, _style(st::nxGeneralSettingsButtonStyle)
-	, _title(0)
-	, _description(0)
-	, _label(0) {
-		std::move(title) | rpl::on_next([=](const QString &text) {
-			_title.setText(_style.button.style, text, kDefaultTextOptions);
-			accessibilityNameChanged();
-			refreshLayout();
-		}, lifetime());
-		std::move(description) | rpl::on_next([=](const QString &text) {
-			_description.setText(_style.description.style, text, kDefaultTextOptions);
-			refreshLayout();
-		}, lifetime());
-		if (label) {
-			std::move(label) | rpl::on_next([=](const QString &text) {
-				_label.setText(_style.button.rightLabel.style, text, kDefaultTextOptions);
-				refreshLayout();
-			}, lifetime());
-		}
-		if (toggled) {
-			_toggle = std::make_unique<Ui::ToggleView>(
-				_style.button.toggle,
-				false,
-				[this] { rtlupdate(toggleRect()); });
-			addClickHandler([=] {
-				_toggle->setChecked(!_toggle->checked(), anim::type::normal);
-			});
-			std::move(toggled) | rpl::on_next([=](bool checked) {
-				_toggle->setChecked(checked, anim::type::normal);
-			}, lifetime());
-			_toggle->checkedChanges() | rpl::on_next([=] {
-				accessibilityStateChanged({ .checked = true });
-			}, lifetime());
-			_toggle->finishAnimating();
-		}
-		widthValue() | rpl::on_next([=](int width) {
-			if (width > 0) refreshLayout();
-		}, lifetime());
-	}
-
-	QString accessibilityName() override {
-		return _title.toString();
-	}
-
-	Ui::AccessibilityState accessibilityState() const override {
-		return _toggle
-			? Ui::AccessibilityState{ .checkable = true, .checked = _toggle->checked() }
-			: Ui::AccessibilityState();
-	}
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
-	QAccessible::Role accessibilityRole() override {
-		return _toggle ? QAccessible::Role::Switch : QAccessible::Role::Button;
-	}
-#endif
-
-	rpl::producer<bool> toggledChanges() const {
-		return _toggle ? _toggle->checkedChanges() : nullptr;
-	}
-	void setChecked(bool checked) {
-		if (_toggle) _toggle->setChecked(checked, anim::type::normal);
-	}
-
-protected:
-	void onStateChanged(State was, StateChangeSource source) override {
-		const auto wasDisabled = !!(was & StateFlag::Disabled);
-		const auto nowDisabled = isDisabled();
-		if (!nowDisabled || !isDown()) {
-			RippleButton::onStateChanged(was, source);
-		}
-		if (_toggle) {
-			_toggle->setStyle(isOver()
-				? _style.button.toggleOver
-				: _style.button.toggle);
-		}
-		if (nowDisabled != wasDisabled) setPointerCursor(!nowDisabled);
-		update();
-	}
-
-	void paintEvent(QPaintEvent *event) override {
-		auto p = Painter(this);
-		const auto over = (isOver() || isDown()) && !isDisabled();
-		p.fillRect(event->rect(), over
-			? _style.button.textBgOver
-			: _style.button.textBg);
-		paintRipple(p, 0, 0);
-		p.setPen(over ? _style.button.textFgOver : _style.button.textFg);
-		_title.drawLeft(
-			p,
-			_style.button.padding.left(),
-			_style.button.padding.top(),
-			_titleWidth,
-			width());
-		if (_labelWidth > 0) {
-			p.setPen(_style.button.rightLabel.textFg);
-			_label.drawRight(
-				p,
-				_style.button.padding.right(),
-				_style.button.padding.top(),
-				_labelWidth,
-				width());
-		}
-		if (_descriptionHeight > 0) {
-			p.setPen(_style.description.textFg);
-			_description.drawLeft(
-				p,
-				_style.button.padding.left(),
-				_descriptionTop,
-				_descriptionWidth,
-				width());
-		}
-		if (_toggle) {
-			const auto rect = toggleRect();
-			_toggle->paint(p, rect.left(), rect.top(), width());
-		}
-	}
-
-	int resizeGetHeight(int newWidth) override {
-		const auto padding = _style.button.padding;
-		const auto available = std::max(1, newWidth - padding.left() - padding.right());
-		_labelWidth = _toggle ? 0 : std::min(_label.maxWidth(), available);
-		const auto controlWidth = _toggle
-			? _toggle->getSize().width()
-			: _labelWidth;
-		_titleWidth = std::max(1, available - (controlWidth > 0
-			? controlWidth + _style.button.toggleSkip
-			: 0));
-		_titleHeight = _title.countHeight(_titleWidth);
-		_descriptionWidth = _titleWidth;
-		_descriptionHeight = _description.countHeight(_descriptionWidth);
-		_descriptionTop = padding.top() + _titleHeight
-			+ (_descriptionHeight > 0 ? _style.descriptionTopSkip : 0);
-		const auto contentHeight = _titleHeight
-			+ (_descriptionHeight > 0
-				? _style.descriptionTopSkip + _descriptionHeight
-				: 0);
-		return std::max(
-			padding.top() + _style.button.height + padding.bottom(),
-			padding.top() + contentHeight + padding.bottom());
-	}
-
-private:
-	void refreshLayout() {
-		Ui::PostponeCall(crl::guard(this, [=] {
-			const auto current = widthNoMargins();
-			if (current > 0) resizeToWidth(current);
-			update();
-		}));
-	}
-
-	QRect toggleRect() const {
-		const auto size = _toggle->getSize();
-		return {
-			width() - _style.button.toggleSkip - size.width(),
-			(height() - size.height()) / 2,
-			size.width(),
-			size.height(),
-		};
-	}
-
-	const style::DetailedSettingsButtonStyle &_style;
-	Ui::Text::String _title;
-	Ui::Text::String _description;
-	Ui::Text::String _label;
-	std::unique_ptr<Ui::ToggleView> _toggle;
-	int _titleWidth = 0;
-	int _titleHeight = 0;
-	int _descriptionWidth = 0;
-	int _descriptionTop = 0;
-	int _descriptionHeight = 0;
-	int _labelWidth = 0;
-};
 
 class GeneralSection final : public ::Settings::Section<GeneralSection> {
 public:
@@ -263,7 +78,7 @@ void Edit(
 					{ u"ru"_q, choices[u"ru"_q].toArray()[i] },
 				}));
 			}
-			SingleChoiceBox(box, {
+			SettingsChoiceBox(box, {
 				.title = rpl::single(title),
 				.options = std::move(options),
 				.initialSelection = General::Int(key),
@@ -346,7 +161,7 @@ void Content(Builder &builder) {
 						? rpl::single(General::Bool(key)) | rpl::then(
 							General::Changes() | rpl::map([=] { return General::Bool(key); }))
 						: rpl::producer<bool>();
-					auto result = object_ptr<GeneralSettingsButton>(
+					auto result = object_ptr<SettingsRow>(
 						container,
 						rpl::single(title),
 						std::move(detail),

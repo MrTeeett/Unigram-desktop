@@ -1,4 +1,5 @@
 #include "nx/settings/translation_model_box.h"
+#include "nx/settings/settings_row.h"
 #include "nx/translation/donor_protocol.h"
 #include "nx/translation/translation_http.h"
 #include "nx/translation/translation_settings.h"
@@ -40,7 +41,14 @@ void ShowTranslationModels(not_null<Window::SessionController*> controller) {
 			for (const auto &name : *models) {
 				if (!IsTextGenerationModel(name) || !name.contains(filter, Qt::CaseInsensitive)) continue;
 				if (++count > *limit) continue;
-				const auto row = list->add(object_ptr<Ui::SettingsButton>(list, rpl::single(name), st::settingsButtonNoIcon));
+				const auto row = list->add(object_ptr<SettingsRow>(
+					list,
+					rpl::single(name),
+					nullptr,
+					nullptr,
+					nullptr,
+					false,
+					&st::settingsButtonNoIcon));
 				row->setClickedCallback([=] { model->setText(name); });
 			}
 			if (count > *limit) {

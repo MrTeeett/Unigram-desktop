@@ -1,4 +1,5 @@
 #include "nx/settings/security_settings_section.h"
+#include "nx/settings/settings_row.h"
 
 #include "core/application.h"
 #include "core/file_utilities.h"
@@ -54,11 +55,13 @@ SecuritySection::SecuritySection(
 			});
 		const auto enabled = Profile::EncryptionEnabled();
 		builder.addSkip();
-		const auto encryption = builder.addButton({
+		AddSettingsRow(builder, {
 			.id = u"nx/security/encryption"_q,
 			.title = rpl::single(Label(
 				u"Шифрование данных"_q,
 				u"Data encryption"_q)),
+			.toggled = rpl::single(enabled),
+			.toggleLocked = true,
 			.onClick = [=] {
 				controller->show(Ui::MakeConfirmBox({
 					.text = enabled
@@ -95,9 +98,6 @@ SecuritySection::SecuritySection(
 			},
 			.keywords = { u"encryption"_q, u"шифрование"_q, u"security"_q },
 		});
-		if (encryption) {
-			encryption->toggleOn(rpl::single(enabled), true);
-		}
 		builder.addDividerText(rpl::single(Label(
 			u"Защищает локальный профиль, настройки, темы и фон. "
 			"При включении данные доступны только с системным ключом "

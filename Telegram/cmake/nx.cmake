@@ -78,6 +78,8 @@ PRIVATE
     nx/settings/general_settings.h
     nx/settings/general_settings_section.cpp
     nx/settings/general_settings_section.h
+    nx/settings/settings_row.cpp
+    nx/settings/settings_row.h
     nx/settings/translation_settings_box.cpp
     nx/settings/translation_settings_box.h
     nx/settings/translation_model_box.cpp

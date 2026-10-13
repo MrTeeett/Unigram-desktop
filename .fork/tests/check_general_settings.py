@@ -19,6 +19,7 @@ rows = [row for group in catalog["groups"] for row in group["settings"]]
 require(len([r for r in rows if not r.get("dependent")]) == 53, "Missing general screenshot settings")
 settings = (SOURCES / "nx/settings/general_settings.cpp").read_text()
 section = (SOURCES / "nx/settings/general_settings_section.cpp").read_text()
+row_widget = (SOURCES / "nx/settings/settings_row.cpp").read_text()
 dialogs_widget = (SOURCES / "dialogs/dialogs_widget.cpp").read_text()
 require('#include "nx/settings/general_settings.h"' in dialogs_widget,
         "Dialogs widget must include the NX settings declarations it uses")
@@ -39,10 +40,10 @@ require(settings.count("value.toDouble() != value.toInt()") == 2,
 require("PlatformDefault(row)" in settings
         and 'u"Android"_q' not in settings.split("ClientMetadata ReadClientMetadata()", 1)[1],
         "Desktop MTProto metadata must use desktop-specific private defaults")
-require("class GeneralSettingsButton" in section
-        and "_title.countHeight(_titleWidth)" in section
-        and "std::min(_label.maxWidth(), available)" in section
-        and "available * 2 / 5" not in section
+require("object_ptr<SettingsRow>" in section
+        and "_title.countHeight(_titleWidth)" in row_widget
+        and "std::min(_label.maxWidth(), available)" in row_widget
+        and "available * 2 / 5" not in row_widget
         and 'row[u"description"_q]' in section
         and "DownloadPathLabel" in section,
         "NX setting rows must wrap titles and render donor descriptions")

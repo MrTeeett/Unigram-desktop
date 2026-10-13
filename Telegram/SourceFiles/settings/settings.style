@@ -763,4 +763,6 @@ nxGeneralSettingsButtonStyle: DetailedSettingsButtonStyle(detailedSettingsButton
 	}
 }
 
+nxSettingsValueTopSkip: 4px;
+
 settingsToastStarIcon: icon {{ "toast/star", toastFg }};

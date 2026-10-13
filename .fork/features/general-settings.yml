@@ -22,6 +22,8 @@ owned_paths:
   - Telegram/SourceFiles/nx/settings/general_settings.h
   - Telegram/SourceFiles/nx/settings/general_settings_section.cpp
   - Telegram/SourceFiles/nx/settings/general_settings_section.h
+  - Telegram/SourceFiles/nx/settings/settings_row.cpp
+  - Telegram/SourceFiles/nx/settings/settings_row.h
   - Telegram/SourceFiles/nx/settings/map_preview.h
   - Telegram/SourceFiles/nx/settings/mtproto_metadata.h
 integration_paths:
