@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/translate_box.h"
+#include "unigram/translation/translation_settings.h"
+#include "unigram/translation/cloud_translate_provider.h"
+#include "unigram/translation/rich_translation.h"
 #include "boxes/translate_box_content.h"
 #include "lang/translate_provider.h"
 
@@ -238,6 +241,7 @@ bool ShowRichArticlePage(
 		}
 
 		MTP::Sender api;
+		std::unique_ptr<TranslateProvider> cloud;
 		rpl::variable<LanguageId> to;
 		mtpRequestId requestId = 0;
 		std::shared_ptr<Iv::Markdown::MarkdownArticle> original;
@@ -392,6 +396,13 @@ bool ShowRichArticlePage(
 		translated->hide(anim::type::instant);
 		error->hide(anim::type::instant);
 		setCopyText({});
+		if (Unigram::Translation::SelectedProvider() != Unigram::Translation::Provider::kTelegram) {
+			state->cloud = Unigram::Translation::CreateCloudTranslateProvider(session, Unigram::Translation::Provider::kGoogle);
+			Unigram::Translation::TranslateRichPage(state->cloud.get(), {}, id, page,
+				crl::guard(box, [=](std::shared_ptr<const Iv::RichPage> translated) { showResult(translated); }));
+			return;
+		}
+
 		using Flag = MTPmessages_TranslateRichMessage::Flag;
 		state->requestId = state->api.request(
 			MTPmessages_TranslateRichMessage(
@@ -461,7 +472,7 @@ void TranslateBox(
 		rpl::variable<LanguageId> to;
 	};
 	const auto state = box->lifetime().make_state<State>(&peer->session());
-	if (IsServerMsgId(msgId) && state->provider->supportsMessageId()) {
+	if (IsServerMsgId(msgId)) {
 		if (const auto item = peer->owner().message(peer->id, msgId)) {
 			if (const auto page = item->richPage()) {
 				if (TranslateRichBox(
@@ -522,7 +533,7 @@ bool SkipTranslate(TextWithEntities textWithEntities) {
 	if (text.isEmpty()) {
 		return true;
 	}
-	if (!Core::App().settings().translateButtonEnabled()) {
+	if (!Unigram::Translation::Option(u"showTranslate"_q).toBool(true)) {
 		return true;
 	}
 	constexpr auto kFirstChunk = size_t(100);
@@ -591,6 +602,10 @@ object_ptr<BoxContent> ChooseTranslateToBox(
 		if (id != selected.front()) {
 			selected.push_back(id);
 		}
+	}
+	for (const auto &code : Unigram::Translation::Option(u"PreferredTranslateTargetLang"_q).toString().split(',', Qt::SkipEmptyParts)) {
+		const auto id = LanguageId::FromName(code.trimmed());
+		if (id && !ranges::contains(selected, id)) selected.push_back(id);
 	}
 	if (bringUp && ranges::contains(selected, bringUp)) {
 		selected.push_back(bringUp);

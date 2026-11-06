@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/translation/message_translation.h"
 #include "history/view/media/history_view_poll.h"
 
 #include "core/click_handler_types.h"
@@ -2503,6 +2504,8 @@ QSize Poll::countCurrentSize(int newWidth) {
 }
 
 void Poll::updateTexts() {
+	const auto version = Unigram::Translation::PollTranslationVersion(_parent->data());
+	if (_unigramTranslationVersion != version) { _unigramTranslationVersion = version; _pollVersion = 0; }
 	const auto current = _poll->owner().poll(_poll->id);
 	if (_poll != current) {
 		_poll = current;
@@ -2522,12 +2525,13 @@ void Poll::updateTexts() {
 	const auto voted = _voted;
 
 	_headerPart->updateDescription();
-	if (_headerPart->_question.toTextWithEntities() != _poll->question) {
+	const auto question = Unigram::Translation::PollText(_parent->data(), {}, _poll->question);
+	if (_headerPart->_question.toTextWithEntities() != question) {
 		auto options = Ui::WebpageTextTitleOptions();
 		options.maxw = options.maxh = 0;
 		_headerPart->_question.setMarkedText(
 			st::historyPollQuestionStyle,
-			_poll->question,
+			question,
 			options,
 			Core::TextContext({
 				.session = &_poll->session(),
@@ -3107,7 +3111,9 @@ void Poll::Options::updateAnswers() {
 				answer.option,
 				&PollAnswer::option);
 			Assert(i != end(_owner->_poll->answers));
-			answer.fillData(_owner->_poll, *i, context);
+			auto translated = *i;
+			translated.text = Unigram::Translation::PollText(_owner->_parent->data(), i->option, i->text);
+			answer.fillData(_owner->_poll, translated, context);
 			answer.fillMedia(
 				_owner->_poll,
 				*i,
@@ -3130,7 +3136,9 @@ void Poll::Options::updateAnswers() {
 			option,
 			&PollAnswer::option);
 		Assert(i != end(_owner->_poll->answers));
-		result.fillData(_owner->_poll, *i, context);
+		auto translated = *i;
+		translated.text = Unigram::Translation::PollText(_owner->_parent->data(), i->option, i->text);
+		result.fillData(_owner->_poll, translated, context);
 		result.fillMedia(
 			_owner->_poll,
 			*i,

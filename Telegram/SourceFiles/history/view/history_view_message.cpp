@@ -5,6 +5,9 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "unigram/settings/chat_text.h"
+#include "unigram/translation/translation_loading.h"
 #include "history/view/history_view_message.h"
 
 #include "api/api_suggest_post.h"
@@ -1181,7 +1184,7 @@ void Message::refreshRightBadge() {
 			? delegate()->elementAuthorRank(this)
 			: TextUtilities::RemoveEmoji(TextUtilities::SingleLine(text)))
 	};
-	const auto boosts = item->boostsApplied();
+	const auto boosts = Unigram::Chats::Bool(u"PremiumItemBoosts"_q) ? item->boostsApplied() : 0;
 	const auto needBadge = !tagText.empty() || boosts;
 	if (!needBadge) {
 		if (Has<RightBadge>()) {
@@ -2605,7 +2608,7 @@ void Message::paintFromName(
 		const auto y = trect.top();
 		auto color = nameFg;
 		color.setAlpha(115);
-		const auto id = from ? fromNameStatusId(from) : EmojiStatusId();
+		const auto id = (from && Unigram::Chats::Bool(u"PremiumItemEmojiStatus"_q)) ? fromNameStatusId(from) : EmojiStatusId();
 		if (_fromNameStatus->id != id) {
 			const auto that = const_cast<Message*>(this);
 			_fromNameStatus->custom = id
@@ -3170,6 +3173,9 @@ void Message::paintText(
 	}
 
 	auto highlightRequest = context.computeHighlightCache();
+	auto translationLoading = Unigram::Translation::LoadingHighlight(
+		this,
+		text().length());
 	text().draw(p, {
 		.position = trect.topLeft(),
 		.availableWidth = std::max(textRealWidth(), trect.width()),
@@ -3186,10 +3192,11 @@ void Message::paintText(
 		.selection = context.selection,
 		.highlight = needRippleMask
 			? &rippleRequest
-			: (highlightRequest ? &*highlightRequest : nullptr),
+			: (highlightRequest ? &*highlightRequest : translationLoading.request()),
 		.useFullWidth = true,
 		.linePostprocess = linePostprocess ? &*linePostprocess : nullptr,
 	});
+	translationLoading.paint(p, context);
 	if (needRippleMask && !ripplePath.isEmpty()) {
 		createLinkRippleMask(
 			ripplePath,
@@ -5554,7 +5561,7 @@ void Message::validateFromNameText(PeerData *from) const {
 		_fromNameVersion = version;
 		_fromName.setText(
 			st::msgNameStyle,
-			from->name(),
+			Unigram::Chats::FilterZalgo(from->name()),
 			Ui::NameTextOptions());
 	}
 	if (from->isPremium()
@@ -6048,7 +6055,8 @@ std::optional<QSize> Message::rightActionSize() const {
 bool Message::displayFastShare() const {
 	const auto item = data();
 	const auto peer = item->history()->peer;
-	if (!item->allowsForward() || IsAnchoredEphemeral(item)) {
+	if (Unigram::Chats::Bool(u"HideShareButtonInChannel"_q)
+		|| !item->allowsForward() || IsAnchoredEphemeral(item)) {
 		return false;
 	} else if (peer->isChannel()) {
 		return !peer->isMegagroup();

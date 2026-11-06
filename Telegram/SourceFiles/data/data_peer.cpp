@@ -5,7 +5,10 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "data/data_peer.h"
+
+#include "unigram/settings/local_premium.h"
 
 #include "api/api_sensitive_content.h"
 #include "data/data_user.h"
@@ -1423,8 +1426,22 @@ bool PeerData::clearColorIndex() {
 	return true;
 }
 
+uint8 PeerData::colorIndex() const {
+	const auto local = Unigram::Premium::ForPeer(this);
+	return local.has(Unigram::Premium::Contract::kColors) && local.nameColor >= 0
+		? uint8(local.nameColor) : _colorIndex;
+}
+
+std::optional<uint8> PeerData::colorProfileIndex() const {
+	const auto local = Unigram::Premium::ForPeer(this);
+	return local.has(Unigram::Premium::Contract::kColors) && local.profileColor >= 0
+		? std::make_optional(uint8(local.profileColor)) : _colorProfileIndex;
+}
+
 DocumentId PeerData::backgroundEmojiId() const {
-	return _backgroundEmojiId;
+	const auto local = Unigram::Premium::ForPeer(this);
+	return local.has(Unigram::Premium::Contract::kColors) && local.replyEmojiId
+		? DocumentId(local.replyEmojiId) : _backgroundEmojiId;
 }
 
 bool PeerData::changeBackgroundEmojiId(DocumentId id) {
@@ -1484,7 +1501,9 @@ bool PeerData::clearColorProfileIndex() {
 }
 
 DocumentId PeerData::profileBackgroundEmojiId() const {
-	return _profileBackgroundEmojiId;
+	const auto local = Unigram::Premium::ForPeer(this);
+	return local.has(Unigram::Premium::Contract::kColors) && local.profileEmojiId
+		? DocumentId(local.profileEmojiId) : _profileBackgroundEmojiId;
 }
 
 bool PeerData::changeProfileBackgroundEmojiId(DocumentId id) {
@@ -1509,7 +1528,8 @@ void PeerData::setEmojiStatus(EmojiStatusId emojiStatusId, TimeId until) {
 }
 
 EmojiStatusId PeerData::emojiStatusId() const {
-	return _emojiStatusId;
+	const auto document = Unigram::Premium::ForPeer(this).status(base::unixtime::now());
+	return document ? EmojiStatusId{ DocumentId(document) } : _emojiStatusId;
 }
 
 bool PeerData::isBot() const {
@@ -2015,7 +2035,7 @@ bool PeerData::wallPaperOverriden() const {
 }
 
 const Data::WallPaper *PeerData::wallPaper() const {
-	return _wallPaper.get();
+	return Unigram::Chats::Bool(u"PremiumItemCustomWallpaper"_q) ? _wallPaper.get() : nullptr;
 }
 
 bool PeerData::hasActiveStories() const {

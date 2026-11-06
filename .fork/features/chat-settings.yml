@@ -1,0 +1,183 @@
+schema_version: 1
+id: chat-settings
+title: NagramX Chats settings — native port
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/features/chat-settings.yml
+  - .fork/docs/chat-settings.md
+  - .fork/donor-chats.json
+  - .fork/tests/native/chat_qr_tests.cpp
+  - .fork/tests/native/chat_text_tests.cpp
+  - .fork/tests/native/stubs/unigram/settings/chat_settings.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_nagram_chats.h
+  - Telegram/SourceFiles/unigram/settings/chat_formatting.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_formatting.h
+  - Telegram/SourceFiles/unigram/settings/chat_forward.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_forward.h
+  - Telegram/SourceFiles/unigram/settings/chat_media.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_media.h
+  - Telegram/SourceFiles/unigram/settings/chat_qr.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_qr.h
+  - Telegram/SourceFiles/unigram/settings/chat_settings.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_settings.h
+  - Telegram/SourceFiles/unigram/settings/chat_settings_section.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_settings_section.h
+  - Telegram/SourceFiles/unigram/settings/chat_text.h
+  - Telegram/ThirdParty/unigram_quirc/LICENSE
+  - Telegram/ThirdParty/unigram_quirc/UPSTREAM.json
+  - Telegram/ThirdParty/unigram_quirc/lib/decode.c
+  - Telegram/ThirdParty/unigram_quirc/lib/identify.c
+  - Telegram/ThirdParty/unigram_quirc/lib/quirc.c
+  - Telegram/ThirdParty/unigram_quirc/lib/quirc.h
+  - Telegram/ThirdParty/unigram_quirc/lib/quirc_internal.h
+  - Telegram/ThirdParty/unigram_quirc/lib/version_db.c
+  - Telegram/SourceFiles/unigram/settings/chat_presence.h
+  - Telegram/SourceFiles/unigram/settings/chat_presence.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_presence_color.h
+  - .fork/tests/native/chat_presence_tests.cpp
+integration_paths:
+  - .fork/tests/native/CMakeLists.txt
+  - Telegram/SourceFiles/apiwrap.cpp
+  - Telegram/SourceFiles/boxes/delete_messages_box.cpp
+  - Telegram/SourceFiles/boxes/moderate_messages_box.cpp
+  - Telegram/SourceFiles/boxes/send_files_box.cpp
+  - Telegram/SourceFiles/boxes/share_box.cpp
+  - Telegram/SourceFiles/calls/calls_instance.cpp
+  - Telegram/SourceFiles/calls/calls_instance.h
+  - Telegram/SourceFiles/chat_helpers/chat_helpers.style
+  - Telegram/SourceFiles/chat_helpers/message_field.cpp
+  - Telegram/SourceFiles/chat_helpers/stickers_list_widget.cpp
+  - Telegram/SourceFiles/core/click_handler_types.cpp
+  - Telegram/SourceFiles/core/click_handler_types.h
+  - Telegram/SourceFiles/core/mime_type.cpp
+  - Telegram/SourceFiles/core/mime_type.h
+  - Telegram/SourceFiles/core/ui_integration.cpp
+  - Telegram/SourceFiles/data/data_message_reactions.cpp
+  - Telegram/SourceFiles/data/data_peer.cpp
+  - Telegram/SourceFiles/data/data_photo_media.cpp
+  - Telegram/SourceFiles/data/data_photo_media.h
+  - Telegram/SourceFiles/history/history_item.cpp
+  - Telegram/SourceFiles/history/history_item_components.cpp
+  - Telegram/SourceFiles/history/history_inner_widget.cpp
+  - Telegram/SourceFiles/history/history_widget.cpp
+  - Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+  - Telegram/SourceFiles/history/view/controls/history_view_webpage_processor.cpp
+  - Telegram/SourceFiles/history/view/history_view_about_view.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.h
+  - Telegram/SourceFiles/history/view/history_view_chat_section.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.h
+  - Telegram/SourceFiles/history/view/history_view_corner_buttons.cpp
+  - Telegram/SourceFiles/history/view/history_view_element.cpp
+  - Telegram/SourceFiles/history/view/history_view_list_widget.cpp
+  - Telegram/SourceFiles/history/view/history_view_list_widget.h
+  - Telegram/SourceFiles/history/view/history_view_message.cpp
+  - Telegram/SourceFiles/history/view/history_view_reply.cpp
+  - Telegram/SourceFiles/history/view/history_view_scheduled_section.cpp
+  - Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+  - Telegram/SourceFiles/history/view/history_view_top_bar_widget.h
+  - Telegram/SourceFiles/history/view/media/history_view_gif.cpp
+  - Telegram/SourceFiles/history/view/media/history_view_gif.h
+  - Telegram/SourceFiles/history/view/media/history_view_photo.cpp
+  - Telegram/SourceFiles/history/view/media/history_view_sticker.cpp
+  - Telegram/SourceFiles/info/profile/info_profile_actions.cpp
+  - Telegram/SourceFiles/info/profile/info_profile_actions.style
+  - Telegram/SourceFiles/media/player/media_player_instance.cpp
+  - Telegram/SourceFiles/media/stories/media_stories_reply.cpp
+  - Telegram/SourceFiles/media/streaming/media_streaming_reader.cpp
+  - Telegram/SourceFiles/media/streaming/media_streaming_reader.h
+  - Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp
+  - Telegram/SourceFiles/media/view/media_view_overlay_widget.h
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/unigram/translation/input_translation.cpp
+  - Telegram/SourceFiles/unigram/translation/input_translation.h
+  - Telegram/SourceFiles/settings/business/settings_shortcut_messages.cpp
+  - Telegram/SourceFiles/settings/settings.style
+  - Telegram/SourceFiles/ui/peer/video_userpic_player.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/dialogs/dialogs_row.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_row.h
+  - Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+hooks:
+  - unigram-chats-main-history-forward
+  - unigram-chats-telegram-sourcefiles-apiwrap-cpp
+  - unigram-chats-telegram-sourcefiles-boxes-delete-messages-box-cpp
+  - unigram-chats-telegram-sourcefiles-boxes-moderate-messages-box-cpp
+  - unigram-chats-telegram-sourcefiles-boxes-send-files-box-cpp
+  - unigram-chats-telegram-sourcefiles-boxes-share-box-cpp
+  - unigram-chats-telegram-sourcefiles-calls-calls-instance-cpp
+  - unigram-chats-telegram-sourcefiles-calls-calls-instance-h
+  - unigram-chats-telegram-sourcefiles-chat-helpers-chat-helpers-style
+  - unigram-chats-telegram-sourcefiles-chat-helpers-message-field-cpp
+  - unigram-chats-telegram-sourcefiles-chat-helpers-stickers-list-widget-cpp
+  - unigram-chats-telegram-sourcefiles-core-click-handler-types-cpp
+  - unigram-chats-telegram-sourcefiles-core-click-handler-types-h
+  - unigram-chats-telegram-sourcefiles-core-mime-type-cpp
+  - unigram-chats-telegram-sourcefiles-core-mime-type-h
+  - unigram-general-telegram-sourcefiles-core-ui-integration-cpp
+  - unigram-chats-telegram-sourcefiles-data-data-message-reactions-cpp
+  - unigram-chats-telegram-sourcefiles-data-data-peer-cpp
+  - unigram-chats-telegram-sourcefiles-data-data-photo-media-cpp
+  - unigram-chats-telegram-sourcefiles-data-data-photo-media-h
+  - unigram-translation-cache-source
+  - unigram-chats-telegram-sourcefiles-history-history-item-components-cpp
+  - unigram-chats-telegram-sourcefiles-history-history-widget-cpp
+  - unigram-translation-input
+  - unigram-chats-telegram-sourcefiles-history-view-controls-history-view-webpage-processor-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-about-view-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-chat-section-cpp
+  - unigram-translation-message-menu
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-context-menu-h
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-corner-buttons-cpp
+  - unigram-translation-summary
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-list-widget-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-list-widget-h
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-message-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-reply-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-scheduled-section-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-h
+  - unigram-chats-telegram-sourcefiles-history-view-media-history-view-gif-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-media-history-view-gif-h
+  - unigram-chats-telegram-sourcefiles-history-view-media-history-view-photo-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-media-history-view-sticker-cpp
+  - unigram-general-info-profile-info-profile-actions
+  - unigram-chats-telegram-sourcefiles-info-profile-info-profile-actions-style
+  - unigram-chats-telegram-sourcefiles-media-player-media-player-instance-cpp
+  - unigram-chats-telegram-sourcefiles-media-stories-media-stories-reply-cpp
+  - unigram-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-cpp
+  - unigram-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-h
+  - unigram-general-telegram-sourcefiles-media-view-media-view-overlay-widget-cpp
+  - unigram-chats-telegram-sourcefiles-media-view-media-view-overlay-widget-h
+  - unigram-chats-telegram-sourcefiles-settings-business-settings-shortcut-messages-cpp
+  - unigram-chats-telegram-sourcefiles-settings-settings-style
+  - unigram-chats-telegram-sourcefiles-ui-peer-video-userpic-player-cpp
+  - unigram-translation-peer-menu-consent
+  - unigram-chats-dialog-presence-source
+  - unigram-chats-dialog-presence-cache
+  - unigram-general-dialogs-dialogs-inner-widget
+external_endpoints: []
+dependencies:
+  - unigram-settings
+  - translation
+upstream_touch_budget:
+  max_files: 59
+  max_hunks: 284
+  max_added_lines: 1311
+acceptance_tests:
+  - id: chat-settings-regression
+    kind: static
+    command: python3 -B -m unittest discover -s ../nx-shared/tests -p test_chats_catalog.py -v
+  - id: chat-settings-build
+    kind: build
+    requirement: Compile Debug under a verified process-tree memory.max <= 4294967296 with one worker/job; runtime heaps alone are insufficient.
+  - id: chat-settings-runtime
+    kind: manual
+    requirement: Follow .fork/docs/chat-settings.md; check persistence, on/off behavior, restricted media, forwarding order, cache, moderation and account/window lifetime.

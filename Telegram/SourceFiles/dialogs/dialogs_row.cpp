@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_row.h"
+#include "unigram/settings/chat_presence.h"
 
 #include "ui/chat/chat_theme.h" // CountAverageColor.
 #include "ui/color_contrast.h"
@@ -472,7 +473,7 @@ void Row::updateCornerBadgeShown(
 		if (hasUnreadBadgesAbove) {
 			return kNoneLayer;
 		} else if (user
-			&& (Data::IsUserOnline(user, now)
+			&& (Unigram::Chats::DialogPresenceShown(user, now)
 				|| (!insideCommunity && user->linkedCommunityId()))) {
 			return kTopLayer;
 		} else if (channel
@@ -685,9 +686,7 @@ void Row::PaintCornerBadgeFrame(
 	auto pen = QPen(Qt::transparent);
 	pen.setWidthF(stroke * topLayerProgress);
 	q.setPen(pen);
-	q.setBrush(data->active
-		? st::dialogsOnlineBadgeFgActive
-		: st::dialogsOnlineBadgeFg);
+	q.setBrush(Unigram::Chats::DialogPresenceColor(peer, data->active));
 	q.drawEllipse(QRectF(
 		photoSize - skip.x() - size,
 		photoSize - skip.y() - size,
@@ -810,14 +809,16 @@ void Row::paintUserpic(
 	const auto communityMember = peer
 		&& Data::PeerLinkedCommunityId(peer)
 		&& !(badgeChannel && Data::ChannelHasActiveCall(badgeChannel))
-		&& !(badgeUser && Data::IsUserOnline(badgeUser))
+		&& !(badgeUser && Unigram::Chats::DialogPresenceShown(badgeUser, base::unixtime::now()))
 		&& !subscribed
 		&& !insideCommunity;
 	_cornerBadgeUserpic->communityMember = communityMember ? 1 : 0;
 	// Only stories outline and online badge differ for active row.
 	const auto activeMatters = storiesCount
 		|| !(subscribed || communityMember);
+	const auto presenceColor = Unigram::Chats::DialogPresenceColor(peer, active);
 	if (keyChanged
+		|| _cornerBadgeUserpic->unigramPresenceColor != presenceColor
 		|| !_cornerBadgeUserpic->layersManager.isFinished()
 		|| (activeMatters && _cornerBadgeUserpic->active != active)
 		|| _cornerBadgeUserpic->hidden != (hidden ? 1 : 0)
@@ -827,6 +828,7 @@ void Row::paintUserpic(
 		|| _cornerBadgeUserpic->storiesHasVideoStream != storiesHasVideoStream
 		|| videoUserpic) {
 		_cornerBadgeUserpic->key = key;
+		_cornerBadgeUserpic->unigramPresenceColor = presenceColor;
 		_cornerBadgeUserpic->paletteVersion = paletteVersion;
 		_cornerBadgeUserpic->active = active;
 		_cornerBadgeUserpic->hidden = hidden ? 1 : 0;

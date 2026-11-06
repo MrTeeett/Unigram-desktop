@@ -1,0 +1,30 @@
+schema_version: 1
+id: network-policy
+title: Unigram desktop network policy gateway
+catalog_ids:
+  - F-PRIV-002
+platforms:
+  - desktop
+owners:
+  - desktop-network
+owned_paths:
+  - .fork/features/network-policy.yml
+  - .fork/tests/check_network_gateway.py
+  - Telegram/SourceFiles/unigram/network_gateway.cpp
+  - Telegram/SourceFiles/unigram/network_gateway.h
+integration_paths:
+  - Telegram/SourceFiles/unigram/privacy_policy.cpp
+  - Telegram/SourceFiles/unigram/privacy_policy.h
+  - Telegram/cmake/unigram.cmake
+hooks: []
+external_endpoints: []
+dependencies:
+  - unigram-foundation
+  - connection-ledger
+acceptance_tests:
+  - id: network-gateway-static-regression
+    kind: static
+    command: python3 .fork/tests/check_network_gateway.py
+  - id: mandatory-telegram-transport-untouched
+    kind: static
+    requirement: The gateway composes optional egress policy without modifying the Telegram MTProto transport.

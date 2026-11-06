@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/compose_ai_button_factory.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "base/options.h"
 #include "boxes/compose_ai_box.h"
 #include "core/mime_type.h"
@@ -37,7 +39,7 @@ bool HasEnoughLinesForAi(
 		not_null<Main::Session*> session,
 		not_null<Ui::InputField*> field) {
 	if (HideAiButtonOption.value()
-		|| session->data().aiComposeTones().list().empty()) {
+		|| (!Unigram::Premium::AiEditor(session) && session->data().aiComposeTones().list().empty())) {
 		return false;
 	}
 	const auto &style = field->st().style;
@@ -202,7 +204,8 @@ auto SetupCaptionAiButton(SetupCaptionAiButtonArgs &&args)
 	rpl::merge(
 		field->heightChanges() | rpl::to_empty,
 		field->changes() | rpl::to_empty,
-		field->shownValue() | rpl::to_empty
+		field->shownValue() | rpl::to_empty,
+		Unigram::Premium::Changes() | rpl::to_empty
 	) | rpl::on_next([=] {
 		updateVisibility();
 	}, button->lifetime());

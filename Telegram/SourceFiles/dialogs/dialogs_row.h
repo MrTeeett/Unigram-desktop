@@ -189,6 +189,7 @@ private:
 		QImage frame;
 		QImage cacheTTL;
 		QImage cacheHidden;
+		QColor unigramPresenceColor;
 		int frameIndex = -1;
 		uint32 paletteVersion : 16 = 0;
 		uint32 storiesCount : 6 = 0;

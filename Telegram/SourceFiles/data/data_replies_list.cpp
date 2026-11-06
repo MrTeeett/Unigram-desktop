@@ -6,11 +6,13 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_replies_list.h"
+#include "unigram/settings/ghost_mode.h"
 
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "main/main_session.h"
+#include "unigram/history/message_history.h"
 #include "data/data_histories.h"
 #include "data/data_session.h"
 #include "data/data_changes.h"
@@ -229,6 +231,7 @@ rpl::producer<MessagesSlice> RepliesList::source(
 }
 
 void RepliesList::appendClientSideMessages(MessagesSlice &slice) {
+	Unigram::History::RestoreInline(_history);
 	const auto &messages = _history->clientSideMessages();
 	if (messages.empty()) {
 		return;
@@ -273,11 +276,15 @@ void RepliesList::appendClientSideMessages(MessagesSlice &slice) {
 			auto to = dates.size();
 			for (; to != 0; --to) {
 				const auto checkId = slice.ids[to - 1].msg;
+				const auto previous = owner.message(slice.ids[to - 1]);
+				const auto before = previous
+					&& (Unigram::History::IsDeleted(previous) || Unigram::History::IsDeleted(item))
+					? Unigram::History::OriginalMessageId(previous) < Unigram::History::OriginalMessageId(item)
+					: IsServerMsgId(checkId) || checkId < item->id;
 				if (dates[to - 1] > date) {
 					continue;
 				} else if (dates[to - 1] < date
-					|| IsServerMsgId(checkId)
-					|| checkId < item->id) {
+					|| before) {
 					break;
 				}
 			}
@@ -927,6 +934,7 @@ void RepliesList::readTill(MsgId tillId) {
 void RepliesList::readTill(
 		MsgId tillId,
 		HistoryItem *tillIdItem) {
+	if (Unigram::Ghost::KeepUnread(_history->peer)) return;
 	if (!IsServerMsgId(tillId)) {
 		return;
 	}

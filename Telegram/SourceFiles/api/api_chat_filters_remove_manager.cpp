@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_chat_filters_remove_manager.h"
+#include "unigram/settings/local_folders.h"
 
 #include "api/api_chat_filters.h"
 #include "apiwrap.h"
@@ -27,6 +28,10 @@ void RemoveChatFilter(
 		not_null<Main::Session*> session,
 		FilterId filterId,
 		std::vector<not_null<PeerData*>> leave) {
+	if (Unigram::LocalFolders::Enabled(session)) {
+		if (!Unigram::LocalFolders::Remove(session, filterId)) LOG(("Unigram: Could not remove local folder."));
+		return;
+	}
 	const auto api = &session->api();
 	session->data().chatsFilters().apply(MTP_updateDialogFilter(
 		MTP_flags(MTPDupdateDialogFilter::Flag(0)),

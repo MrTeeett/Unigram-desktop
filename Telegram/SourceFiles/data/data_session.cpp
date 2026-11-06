@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_session.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/local_premium.h"
+#include "unigram/history/message_history.h"
 
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -2798,6 +2801,9 @@ void Session::setChatPinned(
 
 void Session::setPinnedFromEntryList(Dialogs::Key key, bool pinned) {
 	Expects(key.entry()->folderKnown());
+	if (Unigram::LocalFolders::Enabled(_session) && (key.history() || key.folder())) {
+		pinned = Unigram::LocalFolders::Pinned(_session, key);
+	}
 
 	const auto list = chatsListFor(key.entry())->pinned();
 	if (pinned) {
@@ -2805,6 +2811,7 @@ void Session::setPinnedFromEntryList(Dialogs::Key key, bool pinned) {
 	} else {
 		list->setPinned(key, false);
 	}
+	Unigram::LocalFolders::RestorePins(_session);
 }
 
 void Session::applyPinnedChats(
@@ -2829,7 +2836,8 @@ void Session::applyPinnedChats(
 			}
 		});
 	}
-	chatsList(folder)->pinned()->applyList(this, list);
+	if (Unigram::LocalFolders::Enabled(_session)) Unigram::LocalFolders::RestorePins(_session);
+	else chatsList(folder)->pinned()->applyList(this, list);
 	notifyPinnedDialogsOrderUpdated();
 }
 
@@ -2946,6 +2954,7 @@ bool Session::pinnedCanPin(
 }
 
 int Session::pinnedChatsLimit(Data::Folder *folder) const {
+	if (Unigram::LocalFolders::Enabled(_session)) return Unigram::LocalFolders::Contract::kPeers;
 	const auto limits = Data::PremiumLimits(_session);
 	return folder
 		? limits.dialogsFolderPinnedCurrent()
@@ -2953,6 +2962,7 @@ int Session::pinnedChatsLimit(Data::Folder *folder) const {
 }
 
 int Session::pinnedChatsLimit(FilterId filterId) const {
+	if (Unigram::LocalFolders::Enabled(_session)) return Unigram::LocalFolders::Contract::kPeers;
 	const auto limits = Data::PremiumLimits(_session);
 	return limits.dialogFiltersChatsCurrent();
 }
@@ -2976,8 +2986,9 @@ rpl::producer<int> Session::maxPinnedChatsLimitValue(
 	// We always use premium limit in the MainList limit producer,
 	// because it slices the list to that limit. We don't want to slice
 	// premium-ly added chats from the pinned list because of sync issues.
-	return _session->appConfig().value(
-	) | rpl::map([folder, limits = Data::PremiumLimits(_session)] {
+	return rpl::merge(_session->appConfig().value(), Unigram::Premium::Changes() | rpl::to_empty
+	) | rpl::map([folder, session = _session, limits = Data::PremiumLimits(_session)] {
+		if (Unigram::LocalFolders::Enabled(session)) return Unigram::LocalFolders::Contract::kPeers;
 		return folder
 			? limits.dialogsFolderPinnedPremium()
 			: limits.dialogsPinnedPremium();
@@ -2990,8 +3001,9 @@ rpl::producer<int> Session::maxPinnedChatsLimitValue(
 	// We always use premium limit in the MainList limit producer,
 	// because it slices the list to that limit. We don't want to slice
 	// premium-ly added chats from the pinned list because of sync issues.
-	return _session->appConfig().value(
-	) | rpl::map([limits = Data::PremiumLimits(_session)] {
+	return rpl::merge(_session->appConfig().value(), Unigram::Premium::Changes() | rpl::to_empty
+	) | rpl::map([session = _session, limits = Data::PremiumLimits(_session)] {
+		if (Unigram::LocalFolders::Enabled(session)) return Unigram::LocalFolders::Contract::kPeers;
 		return limits.dialogFiltersChatsPremium();
 	});
 }
@@ -3095,6 +3107,7 @@ void Session::updateEditedMessage(const MTPMessage &data) {
 		Reactions::CheckUnknownForUnread(this, data);
 		return;
 	}
+	Unigram::History::Edited(existing, data);
 	if (existing->isLocalUpdateMedia() && data.type() == mtpc_message) {
 		updateExistingMessage(data.c_message());
 	}
@@ -3104,6 +3117,7 @@ void Session::updateEditedMessage(const MTPMessage &data) {
 	}, [&](const auto &data) {
 		existing->applyEdition(HistoryMessageEdition(_session, data));
 	});
+	Unigram::History::Observe(_session, data, existing);
 }
 
 void Session::processMessages(
@@ -3369,6 +3383,7 @@ void Session::processMessagesDeleted(
 		PeerId peerId,
 		const QVector<MTPint> &data) {
 	Tgw::ClearMessagesStorage(_session, peerId, data);
+	Unigram::History::Deleted(_session, peerId, data);
 	const auto list = messagesList(peerId);
 	const auto affected = historyLoaded(peerId);
 	if (!list && !affected) {
@@ -3402,6 +3417,7 @@ void Session::processMessagesDeleted(
 
 void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 	Tgw::ClearNonChannelStorage(_session, data);
+	Unigram::History::Deleted(_session, PeerId(), data);
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
 	for (const auto &messageId : data) {
@@ -3656,6 +3672,7 @@ HistoryItem *Session::addNewMessage(
 		data,
 		localFlags,
 		type);
+	Unigram::History::Observe(_session, data, result);
 	if (type == NewMessageType::Unread) {
 		CheckForSwitchInlineButton(result);
 	}

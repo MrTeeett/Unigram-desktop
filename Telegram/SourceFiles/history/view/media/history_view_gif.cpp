@@ -5,6 +5,8 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "styles/style_chat_helpers.h"
 #include "history/view/media/history_view_gif.h"
 
 #include "apiwrap.h"
@@ -193,7 +195,7 @@ Gif::Gif(
 , _storyId(realParent->media()
 	? realParent->media()->storyId()
 	: FullStoryId())
-, _spoiler((spoiler
+, _spoiler(((spoiler && !Unigram::Chats::Bool(u"showSpoilersDirectly"_q) )
 	|| IsHiddenRoundMessage(_parent)
 	|| realParent->isMediaSensitive())
 	? std::make_unique<MediaSpoiler>()
@@ -363,6 +365,8 @@ QSize Gif::countThumbSize(int &inOutWidthMax) const {
 			return st::maxMediaSize;
 		} else if (_data->isVideoMessage()) {
 			return st::maxVideoMessageSize;
+		} else if (Unigram::Chats::Bool(u"ShowSmallGIF"_q)) {
+			return st::unigramSmallGifSize;
 		}
 		return st::maxGifSize;
 	}();
@@ -1701,6 +1705,13 @@ void Gif::captureRoundSeekFrame() const {
 	_seekLastFrame = streamed->frame(request);
 }
 
+QImage Gif::clipboardFrame() const {
+	const auto streamed = activeCurrentStreamed();
+	if (!streamed || !streamed->player().ready()) return {};
+	const auto size = videoSize().scaled(1280, 1280, Qt::KeepAspectRatio);
+	return streamed->frame(::Media::Streaming::FrameRequest{ .outer = size }).copy();
+}
+
 void Gif::startRoundSeeking() {
 	captureRoundSeekFrame();
 	_seeking = true;
@@ -2727,7 +2738,8 @@ void Gif::ensureTranscribeButton() const {
 		&& !_parent->data()->isScheduled()
 		&& !_parent->data()->isAdminLogEntry()
 		&& (_parent->context() != Context::MediaEditor)
-		&& (_data->session().premium()
+		&& (_data->session().api().transcribes().localFor(_realParent)
+			|| _data->session().premium()
 			|| _data->session().api().transcribes().trialsSupport())) {
 		if (!_transcribe) {
 			_transcribe = std::make_unique<TranscribeButton>(

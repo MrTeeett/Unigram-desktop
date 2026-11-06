@@ -20,7 +20,7 @@ cd $HomePath
 
 ProjectPath="$HomePath/../out"
 ReleasePath="$ProjectPath/Release"
-BinaryName="Telegram"
+BinaryName="Unigram"
 
 if ! command -v cmake >/dev/null 2>&1; then
   ln -s cmake3 /usr/bin/cmake
@@ -53,3 +53,9 @@ mkdir "$ReleasePath/root"
 mv "$ReleasePath/$BinaryName" "$ReleasePath/root/"
 mv "$ReleasePath/Updater" "$ReleasePath/root/"
 mv "$ReleasePath/Packer" "$ReleasePath/root/"
+mv "$ReleasePath/unigram-xray" "$ReleasePath/root/"
+
+# Preserve Unigram runtime modules in the Docker release payload.
+for runtime in libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so; do
+  if [ -f "$ReleasePath/$runtime" ]; then mv "$ReleasePath/$runtime" "$ReleasePath/root/"; fi
+done

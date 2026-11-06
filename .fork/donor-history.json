@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "source": "local unpacked NagramX-Privacy-dev snapshot",
+  "revision": null,
+  "revisionNote": "This directory has no Git metadata; hashes pin the inspected files. The earlier donor-chats revision is not asserted for this snapshot.",
+  "license": "NagramX-Privacy and AyuGram: GPL-3.0; Ayu modules attributed to Radolyn, Nagram helpers retain their authorship. License text: .fork/translation/COPYING.",
+  "portStrategy": "Unigram rewrite of behavior using encrypted bounded version-1 archives and native platform queues/UI/API, without copying the donor Room DAO implementation.",
+  "referenceFiles": [
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/database/AyuDatabase.java",
+      "sha256": "6963a8501e48a3792436b57f0697a27adff87d585d14347ca02800da4846bdc4"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/database/entities/DeletedMessage.java",
+      "sha256": "f9f3650bbbf4b6adfea62ee560d89b9cc47b0c7a6933aee537169cb0d86be88a"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/database/entities/AyuMessageBase.java",
+      "sha256": "0445617d4e400d7c83b60fb204fea6aae1c7cb510ea552374a765aa15715abc1"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/database/dao/DeletedMessageDao.java",
+      "sha256": "1e13c7e0b5a2078f8ae1bd96b1bba4f03929359b80e39fafe7275ca43bed4009"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuMessagesController.java",
+      "sha256": "7af302a82d8c2234157372920bfbc60b19a3673a1b2b449395a05b973c32f2bf"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/messages/AyuSavePreferences.java",
+      "sha256": "b35a57bed5920588baf93a1409917c309d61ee34a72073a7b2d4b4e8ad30176c"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/ui/AyuViewDeleted.java",
+      "sha256": "219626a9a234c91b553c4ba2112d57e223ab55f6dbcb5aff4d2f9eabf047aaea"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/ui/AyuMessageHistory.java",
+      "sha256": "369b0873cd5e8c76e26560d48eb609e8f31e0f574fcbf646ad142464dd25b0d5"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary/AyuHistoryHook.java",
+      "sha256": "98d68a945136a32239157b509b9099afd5b74f8a6addf752f1ded6d1f1029bdc"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/MessageHelper.java",
+      "sha256": "d7e733ba1f623d99cdeed4e753dfd2628a309f4798adecf1827629d68de8147d"
+    },
+    {
+      "source": "TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/helper/BookmarksHelper.kt",
+      "sha256": "ff53f7439d87e0505b5c5f4ccfa74134d2af0f1638bc40a59781477222c24201"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/ui/BookmarksActivity.java",
+      "sha256": "047be6f67da6b1c22b6345f17d7e4e6ab4d1b6bab1b2c83f52b668206aa9f241"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java",
+      "sha256": "ba43fed7797bf85c8b514fc033df2e01653d102388c6d3d596bc391f9ce49e1b"
+    },
+    {
+      "source": "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
+      "sha256": "ecf3c18f1e389ad6ed6b1e07e78cf91a7e082303c0483c386cb63dc788e0001e"
+    }
+  ],
+  "scope": {
+    "implemented": [
+      "deleted message snapshots and viewer",
+      "clear local deletion/edit history",
+      "confirmed cancelable delete-own group messages",
+      "previous edit snapshots and viewer",
+      "local bookmarks with removal and original-message navigation"
+    ],
+    "captureDefault": false,
+    "historyRetentionDays": [
+      7,
+      30,
+      90,
+      365
+    ],
+    "defaultRetentionDays": 30,
+    "maxRecords": 4096,
+    "maxSerializedBytes": 16777216,
+    "deferred": [
+      "message hiding (P6-CHAT-001)",
+      "donor database import",
+      "automatic preservation of media files"
+    ]
+  }
+}

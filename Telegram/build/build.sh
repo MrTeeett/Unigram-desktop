@@ -133,7 +133,7 @@ if [ "$BuildTarget" == "linux" ]; then
   SetupFile="td-setup-linux-x64-$AppVersionStr$ArtifactSuffix.tar.xz"
   ProjectPath="$HomePath/../out"
   ReleasePath="$ProjectPath/Release"
-  BinaryName="Telegram"
+  BinaryName="Unigram"
 elif [ "$BuildTarget" == "mac" ] ; then
   if [ "$arg1" == "x86_64" ] || [ "$arg1" == "arm64" ]; then
     echo "Building version $AppVersionStrFull for macOS 10.13+ ($arg1).."
@@ -166,7 +166,7 @@ elif [ "$BuildTarget" == "mac" ] ; then
   fi
   ProjectPath="$HomePath/../out"
   ReleasePath="$ProjectPath/Release"
-  BinaryName="Telegram"
+  BinaryName="Unigram"
   if [ "$MacArch" != "" ]; then
     BundleName="$BinaryName.$MacArch.app"
     if [ "$MacArch" == "arm64" ]; then
@@ -186,7 +186,7 @@ elif [ "$BuildTarget" == "macstore" ]; then
   echo "Building version $AppVersionStrFull for Mac App Store.."
   ProjectPath="$HomePath/../out"
   ReleasePath="$ProjectPath/Release"
-  BinaryName="Telegram Lite"
+  BinaryName="Unigram Lite"
   BundleName="$BinaryName.app"
 else
   Error "Invalid target!"
@@ -248,6 +248,15 @@ if [ "$BuildTarget" == "linux" ]; then
   cp "$ReleasePath/root/$BinaryName" "$ReleasePath/$BinaryName"
   cp "$ReleasePath/root/Updater" "$ReleasePath/Updater"
   cp "$ReleasePath/root/Packer" "$ReleasePath/Packer"
+  UnigramRuntimePack=()
+  cp -R "$ReleasePath/root/unigram-xray" "$ReleasePath/unigram-xray"
+  UnigramRuntimePack+=(-path unigram-xray)
+  for runtime in libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so; do
+    if [ -f "$ReleasePath/root/$runtime" ]; then
+      cp "$ReleasePath/root/$runtime" "$ReleasePath/$runtime"
+      UnigramRuntimePack+=(-path "$runtime")
+    fi
+  done
 
   echo "Dumping debug symbols.."
   "$ReleasePath/dump_syms" "$ReleasePath/$BinaryName" > "$ReleasePath/$BinaryName.sym"
@@ -259,7 +268,7 @@ if [ "$BuildTarget" == "linux" ]; then
 
   echo "Preparing version $AppVersionStrFull, executing Packer.."
   cd "$ReleasePath"
-  PackUpdate -path "$BinaryName" -path Updater
+  PackUpdate -path "$BinaryName" -path Updater "${UnigramRuntimePack[@]}"
   echo "Packer done!"
 
   if [ "$AlphaVersion" != "0" ]; then
@@ -294,6 +303,10 @@ if [ "$BuildTarget" == "linux" ]; then
   mkdir "$DeployPath/$BinaryName"
   mv "$ReleasePath/$BinaryName" "$DeployPath/$BinaryName/"
   mv "$ReleasePath/Updater" "$DeployPath/$BinaryName/"
+  mv "$ReleasePath/unigram-xray" "$DeployPath/$BinaryName/"
+  for runtime in libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so; do
+    if [ -f "$ReleasePath/$runtime" ]; then mv "$ReleasePath/$runtime" "$DeployPath/$BinaryName/"; fi
+  done
   mv "$ReleasePath/$UpdateFile" "$DeployPath/"
   if [ "$AlphaVersion" != "0" ]; then
     mv "$ReleasePath/$AlphaKeyFile" "$DeployPath/"

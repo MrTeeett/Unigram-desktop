@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "core/click_handler_types.h"
 
 #include "base/unixtime.h"
@@ -20,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/text_utilities.h"
+#include "boxes/abstract_box.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/popup_menu.h"
 #include "base/qthelp_regex.h"
@@ -546,7 +548,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 		auto openContext = context;
 		const auto forceConfirmation = my.forceExternalUrlConfirmation
 			&& my.ignoreIv;
-		const auto skipConfirmation = base::IsCtrlPressed();
+		const auto skipConfirmation = base::IsCtrlPressed() || Unigram::Chats::Bool(u"SkipOpenLinkConfirm"_q);
 		if (forceConfirmation) {
 			my.forceExternalUrlConfirmation = false;
 			openContext = QVariant::fromValue(my);
@@ -560,8 +562,10 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 			my.forceExternalUrlConfirmation = true;
 			openContext = QVariant::fromValue(my);
 		}
-		const auto open = [=] {
-			UrlClickHandler::Open(url, openContext);
+		const auto open = [=](bool confirmed) {
+			auto approved = openContext.value<ClickHandlerContext>();
+			approved.userConfirmedUrl = confirmed;
+			UrlClickHandler::Open(url, QVariant::fromValue(approved));
 		};
 		if (forceConfirmation
 			|| (confirmAfterIvFallback && !canTryIv)
@@ -593,7 +597,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 			auto box = Box([=](not_null<Ui::GenericBox*> box) {
 				Ui::ConfirmBox(box, {
 					.text = (tr::lng_open_this_link(tr::now)),
-					.confirmed = [=](Fn<void()> hide) { hide(); open(); },
+					.confirmed = [=](Fn<void()> hide) { hide(); open(true); },
 					.confirmText = tr::lng_open_link(),
 					.labelStyle = my.dark ? &st::groupCallBoxLabel : nullptr,
 				});
@@ -663,7 +667,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 				use->activate();
 			}
 		} else {
-			open();
+			open(false);
 		}
 	}
 }
@@ -832,6 +836,24 @@ void BotCommandClickHandler::onClick(ClickContext context) const {
 		return;
 	}
 	const auto my = context.other.value<ClickHandlerContext>();
+	if (Unigram::Chats::Bool(u"DisableClickCommandToSend"_q) && !my.userConfirmedCommand) {
+		const auto command = _cmd;
+		auto box = Ui::MakeConfirmBox({
+			.text = tr::lng_send_button(tr::now) + u": "_q + command + '?',
+			.confirmed = [=](Fn<void()> close) {
+				close();
+				auto approved = context;
+				auto data = my;
+				data.userConfirmedCommand = true;
+				approved.other = QVariant::fromValue(data);
+				BotCommandClickHandler(command).onClick(approved);
+			},
+			.confirmText = tr::lng_send_button(),
+		});
+		if (my.show) my.show->showBox(std::move(box));
+		else Ui::show(std::move(box));
+		return;
+	}
 	if (const auto delegate = my.elementDelegate
 		? my.elementDelegate()
 		: nullptr) {

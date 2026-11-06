@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/unread_badge.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "data/data_emoji_statuses.h"
 #include "data/data_peer.h"
 #include "data/data_user.h"
@@ -263,11 +265,11 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 		&& peer->session().premiumBadgesShown();
 	const auto emojiStatus = premiumMark
 		&& peer->emojiStatusId()
-		&& (peer->isPremium() || peer->isChannel())
+		&& (peer->isPremium() || peer->isChannel() || Unigram::Premium::ForPeer(peer).has(Unigram::Premium::Contract::kStatus))
 		&& !peer->hideEmojiStatus();
 	const auto premiumStar = premiumMark
 		&& !emojiStatus
-		&& peer->isPremium();
+		&& (peer->isPremium() || Unigram::Premium::Badge(peer));
 
 	const auto paintVerify = verifyCheck
 		&& (descriptor.prioritizeVerification

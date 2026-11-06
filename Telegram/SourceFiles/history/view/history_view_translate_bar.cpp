@@ -19,6 +19,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "unigram/translation/automatic_translation_consent.h"
+#include "unigram/translation/translation_settings.h"
 #include "settings/settings_credits_graphics.h" // CreditsEntryBoxStyleOverrides
 #include "ui/widgets/labels.h"
 #include "ui/widgets/shadow.h"
@@ -296,7 +298,26 @@ void TranslateBar::setup(not_null<History*> history) {
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
-		translateTo(history->translatedTo() ? LanguageId() : _to.current());
+		const auto automaticProvider
+			= Unigram::Translation::SelectedProvider();
+		const auto cloudGranted = Unigram::Translation::IsAutomaticTranslationAvailable(
+			&history->session(), history->peer->id, automaticProvider);
+		if (history->translatedTo() && cloudGranted) {
+			Unigram::Translation::CancelDialogTranslation(
+				&history->session(),
+				history->peer->id);
+			translateTo({});
+			return;
+		}
+		const auto weak = base::make_weak(history);
+		Unigram::Translation::EnableChatTranslation(
+			_controller,
+			history->peer,
+			[=] {
+				if (weak) {
+					translateTo(_to.current());
+				}
+			});
 	});
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
@@ -460,6 +481,9 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 		const auto addToIgnoreList = [=] {
 			showSettingsToast(history->peer, translateOfferedFrom);
 
+			Unigram::Translation::CancelDialogTranslation(
+				&history->session(),
+				history->peer->id);
 			history->peer->saveTranslationDisabled(true);
 
 			auto &settings = Core::App().settings();
@@ -478,6 +502,9 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 	const auto hideBar = [=] {
 		showHiddenToast(history->peer);
 
+		Unigram::Translation::CancelDialogTranslation(
+			&history->session(),
+			history->peer->id);
 		history->peer->saveTranslationDisabled(true);
 	};
 	_menu->addAction(
@@ -536,8 +563,13 @@ void TranslateBar::showSettingsToast(
 					const auto in = ranges::contains(
 						Core::App().settings().skipTranslationLanguages(),
 						ignored);
-					if (!in && weak) {
-						peer->saveTranslationDisabled(false);
+					if (!in) {
+						if (const auto strong = weak.get()) {
+							Unigram::Translation::EnableChatTranslation(
+								strong,
+								peer,
+								[=] { peer->saveTranslationDisabled(false); });
+						}
 					}
 				}, box->lifetime());
 			}
@@ -553,7 +585,10 @@ void TranslateBar::showHiddenToast(not_null<PeerData*> peer) {
 		: tr::lng_translate_hidden_group;
 	const auto proj = tr::marked;
 	showToast(phrase(tr::now, proj), tr::lng_translate_undo(tr::now), [=] {
-		peer->saveTranslationDisabled(false);
+		Unigram::Translation::EnableChatTranslation(
+			_controller,
+			peer,
+			[=] { peer->saveTranslationDisabled(false); });
 	});
 }
 

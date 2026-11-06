@@ -69,6 +69,8 @@ struct ClickHandlerContext {
 	bool botStartAutoSubmit = false;
 	bool ignoreIv = false;
 	bool forceExternalUrlConfirmation = false;
+	bool userConfirmedUrl = false;
+	bool userConfirmedCommand = false;
 	bool dark = false;
 	// Is filled from peer info.
 	PeerData *peer = nullptr;

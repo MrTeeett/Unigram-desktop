@@ -27,7 +27,8 @@ mtpFileLoader::mtpFileLoader(
 	LoadToCacheSetting toCache,
 	LoadFromCloudSetting fromCloud,
 	bool autoLoading,
-	uint8 cacheTag)
+	uint8 cacheTag,
+	int64 memoryLimit)
 : FileLoader(
 	session,
 	to,
@@ -37,7 +38,8 @@ mtpFileLoader::mtpFileLoader(
 	toCache,
 	fromCloud,
 	autoLoading,
-	cacheTag)
+	cacheTag,
+	memoryLimit)
 , DownloadMtprotoTask(&session->downloader(), location, origin) {
 }
 

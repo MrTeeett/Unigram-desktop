@@ -20,13 +20,66 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "unigram/transcription/local_transcriber.h"
+#include "unigram/transcription/model_manager.h"
 #include "spellcheck/spellcheck_types.h"
 
 namespace Api {
 
 Transcribes::Transcribes(not_null<ApiWrap*> api)
 : _session(&api->session())
-, _api(&api->instance()) {
+, _api(&api->instance())
+, _local(std::make_unique<Unigram::Transcription::LocalTranscriber>()) {
+}
+
+Transcribes::~Transcribes() = default;
+
+bool Transcribes::localFor(not_null<HistoryItem*> item) const {
+	return entry(item).local
+		|| (Unigram::Transcription::Enabled() && Unigram::Transcription::Eligible(item));
+}
+
+void Transcribes::loadLocal(not_null<HistoryItem*> item) {
+	const auto id = item->fullId();
+	if (_localId != FullMsgId() && _localId != id) {
+		auto &entry = _map[id];
+		entry = Entry();
+		entry.local = entry.shown = entry.localFailed = true;
+		entry.result = Unigram::Transcription::Text("LocalTranscriptionBusy");
+		entry.roundview = item->media() && item->media()->document()
+			&& item->media()->document()->isVideoMessage();
+		if (entry.roundview) _session->data().requestItemViewRefresh(item);
+		return;
+	}
+	_localId = id;
+	auto &entry = _map[id];
+	entry = Entry();
+	entry.local = entry.shown = entry.pending = true;
+	const auto generation = entry.localGeneration = ++_localGeneration;
+	entry.roundview = item->media() && item->media()->document()
+		&& item->media()->document()->isVideoMessage();
+	_local->start(item, [=](Unigram::Transcription::Result result) {
+		auto &entry = _map[id];
+		if (entry.localGeneration != generation) return;
+		entry.pending = false;
+		entry.localFailed = !result.error.isEmpty();
+		entry.result = entry.localFailed ? result.error : result.text;
+		if (_localId == id) _localId = FullMsgId();
+		if (const auto current = _session->data().message(id)) {
+			if (entry.roundview) _session->data().requestItemViewRefresh(current);
+			_session->data().requestItemResize(current);
+		}
+	}, [=](QString progress) {
+		auto &entry = _map[id];
+		if (entry.localGeneration != generation
+			|| !entry.pending || entry.localCancelling) {
+			return;
+		}
+		entry.result = std::move(progress);
+		if (const auto current = _session->data().message(id)) {
+			_session->data().requestItemResize(current);
+		}
+	});
 }
 
 bool Transcribes::isRated(not_null<HistoryItem*> item) const {
@@ -104,7 +157,30 @@ crl::time Transcribes::trialsMaxLengthMs() const {
 void Transcribes::toggle(not_null<HistoryItem*> item) {
 	const auto id = item->fullId();
 	auto i = _map.find(id);
-	if (i == _map.end()) {
+	if (i != _map.end() && i->second.local && i->second.pending
+		&& !i->second.localCancelling) {
+		i->second.localCancelling = i->second.shown = true;
+		i->second.result = Unigram::Transcription::Text("LocalTranscriptionCancelling");
+		const auto generation = i->second.localGeneration;
+		_localId = FullMsgId();
+		_local->cancel([=] {
+			const auto i = _map.find(id);
+			if (i == _map.end() || i->second.localGeneration != generation
+				|| !i->second.localCancelling) return;
+			i->second.pending = i->second.localCancelling = false;
+			i->second.localFailed = true;
+			i->second.result = Unigram::Transcription::Text("LocalTranscriptionCancelled");
+			if (const auto current = _session->data().message(id)) {
+				if (i->second.roundview) _session->data().requestItemViewRefresh(current);
+				_session->data().requestItemResize(current);
+			}
+		});
+		if (i->second.roundview) _session->data().requestItemViewRefresh(item);
+		_session->data().requestItemResize(item);
+		return;
+	}
+	if (i == _map.end() || (i->second.local
+		&& (i->second.localFailed || i->second.localCancelling || i->second.result.isEmpty()))) {
 		load(item);
 		_session->data().requestItemResize(item);
 	} else if (!i->second.requestId) {
@@ -171,6 +247,10 @@ void Transcribes::apply(const MTPDupdateTranscribedAudio &update) {
 }
 
 void Transcribes::load(not_null<HistoryItem*> item) {
+	if (Unigram::Transcription::Enabled() || entry(item).local) {
+		loadLocal(item);
+		return;
+	}
 	if (!item->isHistoryEntry() || item->isLocal()) {
 		return;
 	}

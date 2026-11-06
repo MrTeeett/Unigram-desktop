@@ -1,0 +1,4 @@
+{
+    global: unigram_gguf_create; unigram_gguf_free; unigram_gguf_run; unigram_gguf_cpu_profile;
+    local: *;
+};

@@ -1,0 +1,37 @@
+schema_version: 1
+id: unigram-settings
+title: Unigram settings entry
+catalog_ids:
+  - F-UI-001
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/tests/check_unigram_settings.py
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.h
+integration_paths:
+  - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/settings/settings_builder.h
+  - Telegram/SourceFiles/settings/settings_builder.cpp
+  - Telegram/SourceFiles/settings/settings_search.cpp
+hooks:
+  - unigram-settings-main-entry
+  - unigram-settings-search-metadata
+  - unigram-settings-search-registry
+  - unigram-settings-search-actions
+external_endpoints: []
+dependencies:
+  - unigram-foundation
+  - translation
+acceptance_tests:
+  - id: unigram-settings-static-regression
+    kind: static
+    command: python3 .fork/tests/check_unigram_settings.py
+  - id: single-upstream-settings-entry
+    kind: static
+    requirement: The Unigram settings UI uses one registered upstream file with an include and one entry call.
+  - id: unigram-settings-search-runtime
+    kind: manual
+    requirement: Search Unigram catalog names and descriptions, open and highlight the existing control, and open cloud or server dialogs directly from a result without indexing saved values.

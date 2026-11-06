@@ -306,7 +306,7 @@ private:
 	void downloadMedia();
 	void saveCancel();
 	void showInFolder();
-	void forwardMedia();
+	void forwardMedia(bool hideAuthor = false);
 	void deleteMedia();
 	void showMediaOverview();
 	void copyMedia();

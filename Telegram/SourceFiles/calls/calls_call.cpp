@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio_track.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dh_utils.h"
+#include "unigram/privacy_policy.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/rate_call_box.h"
 #include "webrtc/webrtc_create_adm.h"
@@ -886,7 +887,9 @@ bool Call::handleUpdate(const MTPPhoneCall &call) {
 			const auto debugLog = _instance
 				? _instance->getDebugInfo()
 				: std::string();
-			if (!debugLog.empty()) {
+			if (!debugLog.empty()
+				&& Unigram::IsOptionalTelemetryAttemptAllowed(
+					Unigram::OptionalTelemetry::kCallDebugUpload)) {
 				user()->session().api().request(MTPphone_SaveCallDebug(
 					MTP_inputPhoneCall(
 						MTP_long(_id),

@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/peers/edit_peer_color_box.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/general_settings.h"
+
 #include "apiwrap.h"
 #include "api/api_peer_colors.h"
 #include "api/api_peer_photo.h"
@@ -499,6 +502,23 @@ void Set(
 		not_null<PeerData*> peer,
 		SetValues values,
 		bool showToast = true) {
+	if (peer->isSelf() && Unigram::Premium::Get(&peer->session()).enabled) {
+		auto config = Unigram::Premium::Get(&peer->session());
+		const auto index = values.colorIndex == kUnsetColorIndex ? -1 : int(values.colorIndex);
+		if (values.forProfile) {
+			config.profileColor = index;
+			config.profileEmojiId = values.backgroundEmojiId;
+		} else {
+			config.nameColor = index;
+			config.replyEmojiId = values.backgroundEmojiId;
+		}
+		if (values.statusChanged) {
+			config.emojiId = values.statusId.collectible ? values.statusId.collectible->documentId : values.statusId.documentId;
+			config.until = config.emojiId ? values.statusUntil : 0;
+		}
+		if (!Unigram::Premium::Set(&peer->session(), config)) show->showToast(Unigram::General::Localized({ { u"ru"_q, u"Не удалось сохранить оформление"_q }, { u"en"_q, u"Could not save appearance"_q } }));
+		return;
+	}
 	const auto wasIndex = values.forProfile
 		? peer->colorProfileIndex().value_or(kUnsetColorIndex)
 		: peer->colorIndex();
@@ -624,7 +644,7 @@ void Set(
 bool ShowPremiumPreview(
 		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<PeerData*> peer) {
-	if (!peer->isSelf() || show->session().premium()) {
+	if (!peer->isSelf() || show->session().premium() || Unigram::Premium::Get(&peer->session()).enabled) {
 		return false;
 	}
 	if (const auto controller = show->resolveWindow()) {

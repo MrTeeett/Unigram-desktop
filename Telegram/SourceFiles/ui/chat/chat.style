@@ -441,6 +441,7 @@ msgVoicePlaybackMajorBlobMaxRadius: 29px;
 historyTranscribeSkip: 10px;
 historyTranscribeSize: size(28px, 22px);
 historyTranscribeRadius: 4px;
+historyTranscribeLoadingStroke: 1.5;
 historyTranscribeLoadingSize: 24px;
 historyTranscribeLockPos: point(17px, 9px);
 historyTranscribeLockOverlayPos: point(19px, 11px);

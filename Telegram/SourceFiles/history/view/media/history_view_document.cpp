@@ -40,6 +40,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_resolver.h"
 #include "data/data_file_click_handler.h"
 #include "api/api_transcribes.h"
+#include "unigram/translation/message_translation.h"
+#include "unigram/transcription/loading_animation.h"
 #include "apiwrap.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
@@ -238,7 +240,9 @@ void PaintWaveform(
 		float64 progress,
 		bool ttl,
 		float64 hoverProgress = -1,
-		Ui::WaveformParticles *ttlParticles = nullptr) {
+		Ui::WaveformParticles *ttlParticles = nullptr,
+		float64 loading = 0.,
+		crl::time loadingElapsed = 0) {
 	const auto wf = [&]() -> const VoiceWaveform* {
 		if (!voiceData) {
 			return nullptr;
@@ -258,6 +262,16 @@ void PaintWaveform(
 	// Rescale waveform by going in waveform.size * bar_count 1D grid.
 	const auto active = stm->msgWaveformActive;
 	const auto inactive = ttl ? stm->msgBg : stm->msgWaveformInactive;
+	loading = ttl ? 0. : loading;
+	auto loadingBrush = QBrush();
+	if (loading > 0.) {
+		const auto shift = anim::Disabled() ? 0. : Unigram::Transcription::LoadingWaveformShift(loadingElapsed);
+		auto gradient = QLinearGradient(shift * availableWidth, 0., (shift + 1.) * availableWidth, 0.);
+		gradient.setColorAt(0., inactive->c);
+		gradient.setColorAt(.2, active->c);
+		gradient.setColorAt(.4, inactive->c);
+		loadingBrush = QBrush(gradient);
+	}
 	const auto wfSize = wf
 		? int(wf->size())
 		: ::Media::Player::kWaveformSamplesCount;
@@ -313,6 +327,12 @@ void PaintWaveform(
 		} else if (!ttl || barLeft < activeWidth) {
 			const auto &color = (barLeft >= activeWidth) ? inactive : active;
 			p.fillRect(QRectF(barLeft, barTop, barWidth, barHeight), color);
+		}
+		if (loading > 0.) {
+			const auto opacity = p.opacity();
+			p.setOpacity(opacity * loading);
+			p.fillRect(QRectF(barLeft, barTop, barWidth, barHeight), loadingBrush);
+			p.setOpacity(opacity);
 		}
 		if (hoverWidth >= 0) {
 			const auto hoverFrom = std::min(activeWidth, hoverWidth);
@@ -503,10 +523,12 @@ QSize Document::countOptimalSize() {
 			|| IsHostedInstantViewMedia(_parent)
 			|| _realParent->isScheduled()
 			|| _realParent->isAdminLogEntry()
-			|| (!session->premium()
+			|| (!transcribes->localFor(_realParent)
+				&& !session->premium()
 				&& !transcribes->freeFor(_realParent)
 				&& !transcribes->trialsSupport())
-			|| (!session->premium()
+			|| (!transcribes->localFor(_realParent)
+				&& !session->premium()
 				&& _data->duration() > transcribes->trialsMaxLengthMs())) {
 			voice->transcribe = nullptr;
 			voice->transcribeText = {};
@@ -522,6 +544,7 @@ QSize Document::countOptimalSize() {
 			voice->transcribe->setLoading(
 				entry.shown && (entry.requestId || entry.pending));
 			const auto pending = entry.pending;
+			const auto waitingForLocalText = pending && transcribes->localFor(_realParent) && entry.result.isEmpty();
 			auto descriptor = pending
 				? Lottie::IconDescriptor{
 					.name = u"transcribe_loading"_q,
@@ -530,13 +553,13 @@ QSize Document::countOptimalSize() {
 					.colorizeUsingAlpha = true,
 				}
 				: Lottie::IconDescriptor();
-			auto text = (entry.requestId || !entry.shown)
+			auto text = (entry.requestId || !entry.shown || waitingForLocalText)
 				? TextWithEntities()
 				: entry.toolong
 				? tr::italic(tr::lng_audio_transcribe_long(tr::now))
 				: entry.failed
 				? tr::italic(tr::lng_attach_failed(tr::now))
-				: TextWithEntities{ entry.result }.append(
+				: Unigram::Translation::AuxiliaryText(_realParent, { entry.result }).append(
 					pending
 						? Ui::Text::LottieEmoji(descriptor)
 						: TextWithEntities());
@@ -1050,7 +1073,9 @@ void Document::draw(
 			progress,
 			inTTLViewer,
 			_voiceHoverProgress,
-			inTTLViewer ? &voice->once->waveform : nullptr);
+			inTTLViewer ? &voice->once->waveform : nullptr,
+			(voice->transcribe && !voice->playback) ? voice->transcribe->loadingOpacity() : 0.,
+			voice->transcribe ? voice->transcribe->loadingElapsed() : 0);
 		p.restore();
 	} else if (const auto named = Get<HistoryDocumentNamed>()) {
 		p.setPen(stm->historyFileNameFg);

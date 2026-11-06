@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "data/data_peer.h"
+#include "unigram/privacy_policy.h"
 
 namespace Api {
 namespace {
@@ -25,6 +26,10 @@ ReadMetrics::ReadMetrics(not_null<ApiWrap*> api)
 void ReadMetrics::add(
 		not_null<PeerData*> peer,
 		FinalizedReadMetric metric) {
+	if (!Unigram::IsOptionalTelemetryAllowed(
+			Unigram::OptionalTelemetry::kReadMetrics)) {
+		return;
+	}
 	_pending[peer].push_back(metric);
 	if (!_timer.isActive()) {
 		_timer.callOnce(kSendTimeout);
@@ -36,6 +41,11 @@ void ReadMetrics::send() {
 		if (_requests.contains(i->first)) {
 			++i;
 			continue;
+		}
+		if (!Unigram::IsOptionalTelemetryAttemptAllowed(
+				Unigram::OptionalTelemetry::kReadMetrics)) {
+			_pending.clear();
+			return;
 		}
 
 		auto metrics = QVector<MTPInputMessageReadMetric>();

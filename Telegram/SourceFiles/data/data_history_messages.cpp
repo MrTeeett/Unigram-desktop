@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
+#include "unigram/history/message_history.h"
 
 namespace Data {
 namespace {
@@ -57,6 +58,7 @@ struct HistoryMessagesAround {
 [[nodiscard]] std::vector<not_null<HistoryItem*>> HistoryClientSideMessages(
 		not_null<History*> history) {
 	auto result = std::vector<not_null<HistoryItem*>>();
+	Unigram::History::RestoreInline(history);
 	for (const auto &item : history->clientSideMessages()) {
 		if (item->history() != history) {
 			continue;
@@ -228,11 +230,15 @@ void AppendHistoryClientSideMessages(
 			auto to = dates.size();
 			for (; to != 0; --to) {
 				const auto checkId = slice->ids[to - 1].msg;
+				const auto previous = owner.message(slice->ids[to - 1]);
+				const auto before = previous
+					&& (Unigram::History::IsDeleted(previous) || Unigram::History::IsDeleted(item))
+					? Unigram::History::OriginalMessageId(previous) < Unigram::History::OriginalMessageId(item)
+					: IsServerMsgId(checkId) || checkId < item->id;
 				if (dates[to - 1] > date) {
 					continue;
 				} else if (dates[to - 1] < date
-					|| IsServerMsgId(checkId)
-					|| checkId < item->id) {
+					|| before) {
 					break;
 				}
 			}

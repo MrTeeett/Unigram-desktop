@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_values.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
 #include "info/profile/info_profile_phone_menu.h"
@@ -738,7 +740,14 @@ rpl::producer<BadgeType> BadgeValueFromFlags(Peer peer) {
 
 rpl::producer<BadgeType> BadgeValue(not_null<PeerData*> peer) {
 	if (const auto user = peer->asUser()) {
-		return BadgeValueFromFlags<UserDataFlag>(user);
+		return rpl::combine(
+			BadgeValueFromFlags<UserDataFlag>(user),
+			rpl::single(false) | rpl::then(Unigram::Premium::Changes() | rpl::map([] { return true; })),
+			[=](BadgeType badge, bool) {
+				const auto local = Unigram::Premium::ForPeer(user);
+				return badge == BadgeType::None && (local.has(Unigram::Premium::Contract::kBadge)
+					|| local.status(base::unixtime::now())) ? BadgeType::Premium : badge;
+			});
 	} else if (const auto channel = peer->asChannel()) {
 		return BadgeValueFromFlags<ChannelDataFlag>(channel);
 	}

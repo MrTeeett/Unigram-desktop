@@ -769,4 +769,45 @@ detailedSettingsButtonStyle: DetailedSettingsButtonStyle {
 	descriptionRightSkip: 4px;
 }
 
+unigramGeneralSettingsButtonStyle: DetailedSettingsButtonStyle(detailedSettingsButtonStyle) {
+	button: SettingsButton(settingsButtonNoIconLocked) {
+		style: defaultTextStyle;
+		textBg: transparent;
+		textBgOver: transparent;
+		padding: margins(22px, 8px, 22px, 8px);
+	}
+}
+
+unigramSettingsValueTopSkip: 4px;
+
+unigramCloudMenuIcon: icon{{ "unigram/cloud", windowFg }};
+unigramGhostMenuIcon: icon{{ "unigram/ghost", windowFg }};
+unigramGhostBadgeSize: 18px;
+unigramGhostBadgeSkip: 4px;
+unigramCloudHeroIcon: icon{
+	{ "unigram/cloud_hero", activeButtonFg }
+};
+unigramCloudHeaderHeight: 132px;
+unigramCloudContentSkip: 16px;
+
+unigramCloudSyncButton: RoundButton(defaultActiveButton) {
+	height: 48px;
+	textTop: 15px;
+	radius: 24px;
+}
+
+unigramCloudActionButton: SettingsButton(settingsButtonNoIcon) {
+	textFg: activeButtonBg;
+	textFgOver: activeButtonBgOver;
+}
+
+unigramCloudStatusLabel: FlatLabel(defaultFlatLabel) {
+	style: TextStyle(defaultTextStyle) {
+		font: font(12px);
+	}
+	textFg: windowSubTextFg;
+}
+
 settingsToastStarIcon: icon {{ "toast/star", toastFg }};
+
+unigramSettingsMenuIcon: icon{{ "unigram/unigram", windowFg }};

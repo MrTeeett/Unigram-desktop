@@ -105,6 +105,7 @@ public:
 
 	[[nodiscard]] HistoryItem *joinedMessageInstance() const;
 	void checkLocalMessages();
+	void insertLocalMessage(not_null<HistoryItem*> item);
 	void removeJoinedMessage();
 
 	void reactionsEnabledChanged(bool enabled);

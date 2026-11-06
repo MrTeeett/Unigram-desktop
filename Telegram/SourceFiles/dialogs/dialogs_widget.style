@@ -64,3 +64,9 @@ dialogsCommunityRequestsBubbleIconMargin: 9px;
 dialogsCommunityRequestsBubbleTextSkip: 48px;
 dialogsCommunityRequestsBubbleRightInset: 9px;
 dialogsCommunityRequestsBubbleRadius: 11px;
+
+dialogsUnigramDownloads: IconButton(dialogsMenuToggle) {
+	icon: icon {{ "menu/download", menuIconFg }};
+	iconOver: icon {{ "menu/download", menuIconFgOver }};
+	iconPosition: point(-1px, -1px);
+}

@@ -157,6 +157,7 @@ public:
 
 	void load();
 	void reload();
+	void reloadLocal();
 	void apply(const MTPUpdate &update);
 	void set(ChatFilter filter);
 	void remove(FilterId id);
@@ -237,6 +238,8 @@ private:
 	const not_null<Session*> _owner;
 
 	std::vector<ChatFilter> _list;
+	QVector<MTPDialogFilter> _unigramServerFilters;
+	bool _unigramServerTags = false;
 	base::flat_map<FilterId, std::unique_ptr<Dialogs::MainList>> _chatsLists;
 	rpl::event_stream<> _listChanged;
 	rpl::event_stream<FilterId> _isChatlistChanged;

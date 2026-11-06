@@ -1,0 +1,88 @@
+#!/bin/sh
+set -eu
+
+# This script is shipped with the clients, then executed through verified SSH.
+# It downloads data only; the client separately confirms running the installer.
+unigram_boot_channel=${1:-stable}
+unigram_boot_directory=${2:-}
+case "$unigram_boot_channel" in stable|dev) ;; *) echo 'channel must be stable or dev' >&2; exit 64;; esac
+case "$unigram_boot_directory" in /tmp/unigram-sync-setup-*) ;; *) echo 'invalid download directory' >&2; exit 64;; esac
+unigram_boot_suffix=${unigram_boot_directory#/tmp/unigram-sync-setup-}
+test "${#unigram_boot_suffix}" -eq 32 || exit 64
+case "$unigram_boot_suffix" in *[!0-9a-f]*) exit 64;; esac
+test -d "$unigram_boot_directory" && test ! -L "$unigram_boot_directory" || exit 64
+test "$(stat -c '%u:%a' "$unigram_boot_directory")" = "$(id -u):700" || exit 77
+command -v tar >/dev/null && command -v gzip >/dev/null && command -v sha256sum >/dev/null || { echo 'VPS needs tar, gzip and sha256sum' >&2; exit 78; }
+umask 077
+
+unigram_boot_machine=$(uname -m)
+case "$unigram_boot_machine" in
+  x86_64|amd64) unigram_boot_target=linux-amd64;;
+  i386|i486|i586|i686) unigram_boot_target=linux-386;;
+  aarch64|arm64) unigram_boot_target=linux-arm64;;
+  armv7l|armv8l) unigram_boot_target=linux-armv7;;
+  armv6l) unigram_boot_target=linux-armv6;;
+  armv5tel|armv5l) unigram_boot_target=linux-armv5;;
+  mips*)
+    unigram_boot_class=$(od -An -tu1 -j4 -N1 /bin/sh | tr -d ' ')
+    unigram_boot_endian=$(od -An -tu1 -j5 -N1 /bin/sh | tr -d ' ')
+    case "$unigram_boot_class:$unigram_boot_endian" in
+      1:1) unigram_boot_target=linux-mipsle;; 1:2) unigram_boot_target=linux-mips;;
+      2:1) unigram_boot_target=linux-mips64le;; 2:2) unigram_boot_target=linux-mips64;;
+      *) echo 'unsupported MIPS ABI' >&2; exit 78;;
+    esac;;
+  ppc64|ppc64le|riscv64|s390x|loong64) unigram_boot_target=linux-$unigram_boot_machine;;
+  loongarch64) unigram_boot_target=linux-loong64;;
+  *) echo "unsupported VPS architecture: $unigram_boot_machine" >&2; exit 78;;
+esac
+
+unigram_boot_base=https://github.com/MrTeeett/nx-sync-server/releases/latest/download
+if test "$unigram_boot_channel" = dev; then unigram_boot_base=https://github.com/MrTeeett/nx-sync-server/releases/download/dev; fi
+unigram_boot_archive=nx-sync-server-$unigram_boot_target.tar.gz
+unigram_boot_fetch() (
+  # Bound disk use too, including servers returning no Content-Length.
+  ulimit -f 524288
+  if command -v curl >/dev/null; then
+    curl --fail --silent --show-error --location --max-redirs 5 \
+      --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 240 \
+      --max-filesize 268435456 --output "$2" "$1"
+  elif command -v wget >/dev/null; then
+    wget --quiet --https-only --max-redirect=5 --timeout=30 --tries=1 --output-document="$2" "$1"
+  else
+    echo 'VPS needs curl or wget for HTTPS downloads' >&2; exit 78
+  fi
+)
+
+cd -- "$unigram_boot_directory"
+trap 'rm -f -- archive.download checksums.download members.download unpacked.download tar-error.download' EXIT
+unigram_boot_fetch "$unigram_boot_base/SHA256SUMS" checksums.download
+test "$(wc -c < checksums.download)" -le 65536 || exit 65
+unigram_boot_checksum=$(awk -v name="$unigram_boot_archive" '$2 == name || $2 == "*" name { print $1 }' checksums.download)
+test "${#unigram_boot_checksum}" -eq 64 || { echo 'release has no unique architecture checksum; stable is never replaced by dev automatically' >&2; exit 65; }
+case "$unigram_boot_checksum" in *[!0-9a-f]*) exit 65;; esac
+unigram_boot_fetch "$unigram_boot_base/$unigram_boot_archive" archive.download
+test "$(wc -c < archive.download)" -le 268435456 || exit 65
+printf '%s  archive.download\n' "$unigram_boot_checksum" | sha256sum --check --status
+
+# Bound decompression before tar sees the stream. A small compressed archive
+# must not be able to fill the VPS disk with a huge unselected member.
+(gzip -dc archive.download || : > tar-error.download) | head -c 335544321 > unpacked.download
+test ! -e tar-error.download && test "$(wc -c < unpacked.download)" -le 335544320 || exit 65
+(tar -tf unpacked.download || : > tar-error.download) | head -c 65537 > members.download
+test ! -e tar-error.download && test "$(wc -c < members.download)" -le 65536 || exit 65
+test "$(wc -l < members.download)" -le 512 || exit 65
+for unigram_boot_name in nx-syncd nx-syncctl release.json; do
+  unigram_boot_member=$unigram_boot_target/$unigram_boot_name
+  test "$(awk -v name="$unigram_boot_member" '$0 == name { count++ } END { print count+0 }' members.download)" -eq 1 || exit 65
+  test ! -e "$unigram_boot_name" && test ! -L "$unigram_boot_name" || exit 65
+  # Extract to stdout and a fixed local filename. Archive paths, links and
+  # permission bits are never passed to a filesystem extraction operation.
+  unigram_boot_limit=134217728
+  if test "$unigram_boot_name" = release.json; then unigram_boot_limit=65536; fi
+  (tar -xOf unpacked.download -- "$unigram_boot_member" || : > tar-error.download) | head -c "$((unigram_boot_limit+1))" > "$unigram_boot_name"
+  test ! -e tar-error.download || exit 65
+  unigram_boot_size=$(wc -c < "$unigram_boot_name")
+  test "$unigram_boot_size" -gt 0 && test "$unigram_boot_size" -le "$unigram_boot_limit" || exit 65
+done
+chmod 700 nx-syncctl nx-syncd
+printf '{"target":"%s","channel":"%s"}\n' "$unigram_boot_target" "$unigram_boot_channel"

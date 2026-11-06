@@ -18,6 +18,10 @@ class Account;
 class Domain;
 } // namespace Main
 
+namespace Unigram::Profile {
+class DeviceKey;
+} // namespace Unigram::Profile
+
 namespace Storage {
 
 struct PasscodeWrap;
@@ -86,6 +90,7 @@ enum class StartResult : uchar {
 	Success,
 	IncorrectPasscode,
 	IncorrectPasscodeLegacy,
+	DeviceKeyUnavailable,
 };
 
 enum class SetPasscodeResult : uchar {
@@ -132,7 +137,8 @@ public:
 		not_null<Main::Account*> account,
 		std::unique_ptr<MTP::Config> config);
 	void writeAccounts();
-	void startFromScratch();
+	[[nodiscard]] bool startFromScratch();
+	[[nodiscard]] bool deviceProtectionFailed() const;
 
 	[[nodiscard]] WalletEngineValue readWalletKeyring() const;
 	[[nodiscard]] bool writeWalletKeyring(const QByteArray &bytes) const;
@@ -188,7 +194,7 @@ private:
 	};
 
 	[[nodiscard]] StartModernResult startModern(PasscodeDerivation &derived);
-	void startWithSingleAccount(
+	[[nodiscard]] bool startWithSingleAccount(
 		const QByteArray &passcode,
 		std::unique_ptr<Main::Account> account);
 	void generateLocalKey();
@@ -220,6 +226,8 @@ private:
 
 	MTP::AuthKeyPtr _localKey;
 	std::unique_ptr<KeyData> _keyData;
+	std::unique_ptr<Unigram::Profile::DeviceKey> _deviceKey;
+	bool _deviceProtectionFailed = false;
 	quint64 _verificationNonce = 0;
 	int _oldVersion = 0;
 	bool _keyDataDirty = false;

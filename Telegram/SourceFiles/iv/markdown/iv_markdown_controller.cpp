@@ -361,6 +361,9 @@ void Controller::setContent(
 		QString title,
 		OpenOptions options,
 		bool preserveScroll) {
+	if (_options.leavePage && !sameCurrentPage(options.currentPageId, options.sourceUrl)) {
+		_options.leavePage();
+	}
 	const auto scrollTop = (preserveScroll && _preview)
 		? MarkdownPreviewScrollTop(_preview.get())
 		: 0;
@@ -597,6 +600,7 @@ void Controller::minimize() {
 }
 
 void Controller::close() {
+	if (_options.leavePage) _options.leavePage();
 	_events.fire({ Event::Type::Close });
 }
 
@@ -945,6 +949,8 @@ void Controller::showMenu() {
 		}
 	}));
 	_menuToggle->setForceRippled(true);
+
+	if (_options.extendMenu) _options.extendMenu(_menu.get());
 
 	const auto hasOpenSource = canOpenSource();
 	if (hasOpenSource) {

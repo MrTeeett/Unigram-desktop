@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "history/view/media/history_view_photo.h"
 
 #include "boxes/send_credits_box.h"
@@ -212,7 +213,7 @@ Photo::Photo(
 , _storyId(realParent->media()
 	? realParent->media()->storyId()
 	: FullStoryId())
-, _spoiler((spoiler || realParent->isMediaSensitive())
+, _spoiler(((spoiler && !Unigram::Chats::Bool(u"showSpoilersDirectly"_q)) || realParent->isMediaSensitive())
 	? std::make_unique<MediaSpoiler>()
 	: nullptr)
 , _sensitiveSpoiler(realParent->isMediaSensitive() ? 1 : 0)

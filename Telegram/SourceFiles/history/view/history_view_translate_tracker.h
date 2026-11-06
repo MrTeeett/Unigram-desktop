@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/sender.h"
 #include "spellcheck/spellcheck_types.h"
 
+#include <QtCore/QByteArray>
+
 class History;
 class HistoryItem;
 namespace Ui {
@@ -56,12 +58,14 @@ private:
 	void requestSome();
 	void requestSomeRich(LanguageId to, PeerId peerId);
 	void cancelToRequest();
-	void cancelSentRequest();
+	void cancelSentRequest(bool recreateProvider = true);
+	void refreshAutomaticProvider();
 	void stopAndRevert();
 	void switchTranslation(not_null<HistoryItem*> item, LanguageId id);
 
 	const not_null<History*> _history;
-	const std::unique_ptr<Ui::TranslateProvider> _provider;
+	std::unique_ptr<Ui::TranslateProvider> _provider;
+	QByteArray _providerCacheTag;
 	MTP::Sender _api;
 	rpl::variable<bool> _trackingLanguage = false;
 	base::flat_map<FullMsgId, ItemForRecognize> _itemsForRecognize;
@@ -74,6 +78,7 @@ private:
 	base::flat_map<not_null<HistoryItem*>, LanguageId> _switchTranslations;
 	base::flat_map<FullMsgId, ItemToRequest> _itemsToRequest;
 	std::vector<FullMsgId> _requested;
+	mtpRequestId _richRequestId = 0;
 	uint64 _requestToken = 0;
 	bool _requestInProcess = false;
 
@@ -83,4 +88,3 @@ private:
 };
 
 } // namespace HistoryView
-

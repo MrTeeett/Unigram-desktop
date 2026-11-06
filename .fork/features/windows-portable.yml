@@ -1,0 +1,41 @@
+schema_version: 1
+id: windows-portable
+title: Self-contained Windows runtime package
+platforms:
+  - desktop
+owners:
+  - desktop-foundation
+owned_paths:
+  - .fork/features/windows-portable.yml
+  - .fork/docs/windows-portable.md
+  - .fork/tools/windows_portable.py
+  - .fork/tools/windows_installer.py
+  - .fork/tools/build_windows_portable.cmd
+  - .fork/tests/test_windows_portable.py
+  - .fork/tests/test_windows_installer.py
+  - Telegram/cmake/unigram_windows_portable.cmake
+integration_paths:
+  - Telegram/cmake/unigram.cmake
+  - Telegram/build/setup.iss
+  - Telegram/build/build.bat
+hooks:
+  - unigram-windows-portable-target
+  - unigram-gguf-windows-installer
+  - unigram-gguf-windows-build-bundle
+external_endpoints: []
+dependencies:
+  - local-transcription
+  - embedded-xray
+acceptance_tests:
+  - id: windows-portable-unit
+    kind: unit
+    command: python -B -m unittest discover -s .fork/tests -p test_windows_portable.py -v
+  - id: windows-portable-artifact
+    kind: binary
+    requirement: Build unigram_windows_portable, verify normal and delay PE imports recursively, matching module architecture, explicit dynamic modules, no MSVC DLL imports or private profile data; test startup on a designated clean supported Windows separately.
+  - id: windows-installer-unit
+    kind: unit
+    command: python -B -m unittest discover -s .fork/tests -p test_windows_installer.py -v
+  - id: windows-offline-installer
+    kind: binary
+    requirement: Compile the audited native payload and matching signed Microsoft WebView2 Evergreen Standalone Installer; verify prerequisite failure stops installation and test installation on a designated clean supported Windows separately.

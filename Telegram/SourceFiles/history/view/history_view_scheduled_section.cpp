@@ -619,7 +619,7 @@ bool ScheduledWidget::confirmSendingFiles(
 		confirmSendingFiles(
 			std::move(read.image),
 			std::move(read.content),
-			overrideSendImagesAsPhotos,
+			read.asSticker ? false : overrideSendImagesAsPhotos,
 			insertTextOnCancel);
 		return true;
 	}

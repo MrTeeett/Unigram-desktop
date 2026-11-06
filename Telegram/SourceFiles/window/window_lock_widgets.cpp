@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/system_unlock.h"
 #include "lang/lang_keys.h"
 #include "storage/storage_domain.h"
+#include "unigram/profile/device_profile.h"
 #include "mainwindow.h"
 #include "core/application.h"
 #include "api/api_text_entities.h"
@@ -21,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/labels.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/toast/toast.h"
 #include "ui/ui_utility.h"
@@ -42,9 +44,12 @@ constexpr auto kSystemUnlockDelay = crl::time(1000);
 PasscodeAttempt TryPasscode(
 		const QString &passcode,
 		Fn<void(bool correct)> done) {
-	if (passcode.isEmpty()) {
+	const auto &domain = Core::App().domain();
+	const auto retryDeviceKey = !domain.started()
+		&& domain.local().deviceProtectionFailed();
+	if (passcode.isEmpty() && !retryDeviceKey) {
 		return PasscodeAttempt::Empty;
-	} else if (!passcodeCanTry()) {
+	} else if (!retryDeviceKey && !passcodeCanTry()) {
 		return PasscodeAttempt::Flood;
 	}
 	auto utf8 = passcode.toUtf8();
@@ -52,7 +57,8 @@ PasscodeAttempt TryPasscode(
 		OPENSSL_cleanse(utf8.data(), utf8.size());
 	});
 	auto counted = [done = std::move(done)](bool correct) {
-		if (!correct && Core::App().passcodeLocked()) {
+		if (!correct && Core::App().passcodeLocked()
+			&& !Core::App().domain().local().deviceProtectionFailed()) {
 			cSetPasscodeBadTries(cPasscodeBadTries() + 1);
 			cSetPasscodeLastTry(crl::now());
 		}
@@ -126,6 +132,9 @@ PasscodeLockWidget::PasscodeLockWidget(
 , _passcode(this, st::passcodeInput, tr::lng_passcode_ph())
 , _submit(this, tr::lng_passcode_submit(), st::passcodeSubmit)
 , _logout(this, tr::lng_passcode_logout(tr::now)) {
+	if (Core::App().domain().local().deviceProtectionFailed()) {
+		_submit->setText(rpl::single(u"Повторить"_q));
+	}
 	connect(_passcode, &Ui::MaskedInputField::changed, [=] { changed(); });
 	connect(_passcode, &Ui::MaskedInputField::submitted, [=] { submit(); });
 	_submit->setClickedCallback([=] { submit(); });
@@ -287,6 +296,8 @@ void PasscodeLockWidget::submit() {
 		setDeriving(false);
 		if (correct) {
 			Core::App().unlockPasscode(); // Destroys this widget.
+		} else if (Core::App().domain().local().deviceProtectionFailed()) {
+			window()->show(Ui::MakeInformBox(Unigram::Profile::DeviceKey::ErrorText()));
 		} else {
 			error();
 		}

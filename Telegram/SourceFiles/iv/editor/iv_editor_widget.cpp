@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "iv/editor/iv_editor_widget.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/message_formatting.h"
+
 #include "base/event_filter.h"
 #include "base/qthelp_url.h"
 #include "base/qt/qt_common_adapters.h"
@@ -2052,6 +2055,12 @@ std::optional<TableImportResult> Widget::importTableFromMimeData(
 }
 
 void Widget::pasteImportedTable(TableImportResult &&imported) {
+	if (Unigram::Premium::Editor(_session) && !imported.truncated) {
+		auto blocks = BlocksImportResult();
+		blocks.blocks.push_back(std::move(imported.block));
+		pasteImportedBlocks(std::move(blocks));
+		return;
+	}
 	auto tableData = ClipboardBlockData();
 	tableData.blocks.push_back(std::move(imported.block));
 	pasteStructuredClipboardData(ClipboardData(std::move(tableData)));
@@ -2173,6 +2182,18 @@ void Widget::pasteImportedBlocks(BlocksImportResult &&imported) {
 			confirmImportedLocalMedia(std::move(imported));
 		}
 		return;
+	}
+	if (Unigram::Premium::Editor(_session) && !imported.truncated) {
+		auto page = RichPage();
+		page.blocks = imported.blocks;
+		if (auto ordinary = Unigram::MessageFormatting::ToOrdinary(page)) {
+			const auto count = CountRichPageBlocks(_state->richPage())
+				+ CountRichPageBlocks(*ordinary);
+			if (count <= _state->limits().maxBlocks
+				&& !ValidateRichMessage(*ordinary, _state->limits())) {
+				imported.blocks = std::move(ordinary->blocks);
+			}
+		}
 	}
 	if (!imported.blocks.empty()) {
 		auto blocksData = ClipboardBlockData();
@@ -7578,6 +7599,7 @@ bool Widget::handleIvClipboardMime(
 				data->text(),
 				_state->limits(),
 				CountRichPageBlocks(_state->richPage()))) {
+			if (Unigram::Premium::Editor(_session) && imported->truncated) return false;
 			if (action == Ui::InputField::MimeAction::Check) {
 				return true;
 			}

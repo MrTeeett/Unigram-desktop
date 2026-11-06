@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nx.invalid/contracts/v1/translation-provider-catalog.schema.json",
+  "title": "NX translation provider catalog v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion", "defaultProvider", "unknownProviderPolicy",
+    "implicitFallbackPolicy", "automaticModePolicy", "providers"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "contractVersion": { "const": 1 },
+    "defaultProvider": { "const": "telegram" },
+    "unknownProviderPolicy": { "const": "unavailable" },
+    "implicitFallbackPolicy": { "const": "forbidden" },
+    "automaticModePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "defaultProvider", "cloudAuthorization", "grantBinding",
+        "consentVersion", "serverFlagsAuthorizeCloud",
+        "providerChangeRevokesConsent", "unsupportedContentPolicy"
+      ],
+      "properties": {
+        "defaultProvider": { "const": "telegram" },
+        "cloudAuthorization": { "const": "per_dialog_standing_opt_in" },
+        "grantBinding": {
+          "const": [
+            "account", "dialog", "provider_id", "fixed_endpoint",
+            "consent_version"
+          ]
+        },
+        "consentVersion": { "const": 1 },
+        "serverFlagsAuthorizeCloud": { "const": false },
+        "providerChangeRevokesConsent": { "const": true },
+        "unsupportedContentPolicy": { "const": "leave_untranslated" }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id", "symbol", "displayName", "kind", "transport",
+          "availability", "credentialSlot", "credentialLocation",
+          "endpointClass", "fixedEndpoint", "requestMethod", "textLocation",
+          "requiresExplicitConsent", "requiresPreview", "redirectPolicy",
+          "maxTextCharacters"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "symbol": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+          "displayName": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["telegram", "cloud", "local"] },
+          "transport": { "enum": ["telegram_mtproto", "https_post", "offline"] },
+          "availability": { "enum": ["built_in", "adapter", "feasibility_gate"] },
+          "credentialSlot": {
+            "type": ["string", "null"],
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "credentialLocation": {
+            "enum": [
+              "none", "authorization_header", "api_key_header",
+              "subscription_key_header"
+            ]
+          },
+          "endpointClass": { "enum": ["none", "telegram", "configured_provider"] },
+          "fixedEndpoint": {
+            "type": ["string", "null"],
+            "pattern": "^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~/-]+$"
+          },
+          "requestMethod": { "enum": [null, "POST"] },
+          "textLocation": {
+            "enum": ["mtproto_payload", "json_body", "form_body", "local_memory"]
+          },
+          "requiresExplicitConsent": { "type": "boolean" },
+          "requiresPreview": { "type": "boolean" },
+          "redirectPolicy": { "enum": ["forbidden", "not_applicable"] },
+          "maxTextCharacters": { "type": "integer", "minimum": 1, "maximum": 30000 }
+        }
+      }
+    }
+  }
+}

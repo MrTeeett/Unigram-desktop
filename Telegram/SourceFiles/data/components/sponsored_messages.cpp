@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/components/sponsored_messages.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/settings_transfer.h"
+
 #include "api/api_text_entities.h"
 #include "api/api_peer_search.h" // SponsoredSearchResult
 #include "apiwrap.h"
@@ -56,6 +59,18 @@ template <typename Fields>
 SponsoredMessages::SponsoredMessages(not_null<Main::Session*> session)
 : _session(session)
 , _clearTimer([=] { clearOldRequests(); }) {
+	Unigram::Premium::Changes() | rpl::on_next([=](const Unigram::Premium::Account &account) {
+		if (account.matches(Unigram::SettingsTransfer::Account(_session))
+			&& Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)) {
+			for (const auto &[history, list] : _data) clearItems(history);
+			for (auto &[peer, request] : base::take(_requestsForVideo)) {
+				if (request.requestId) _session->api().request(request.requestId).cancel();
+				for (const auto &callback : request.callbacks) callback({});
+			}
+			base::take(_dataForVideo);
+			clear();
+		}
+	}, _premiumLifetime);
 	Data::AmPremiumValue(
 		_session
 	) | rpl::on_next([=](bool premium) {
@@ -103,7 +118,7 @@ void SponsoredMessages::clearOldRequests() {
 
 SponsoredMessages::AppendResult SponsoredMessages::append(
 		not_null<History*> history) {
-	if (isTopBarFor(history)) {
+	if (!canHaveFor(history) || isTopBarFor(history)) {
 		return SponsoredMessages::AppendResult::None;
 	}
 	const auto it = _data.find(history);
@@ -302,6 +317,7 @@ HistoryItem *SponsoredMessages::injectItem(
 }
 
 bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
+	if (Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)) return false;
 	if (history->peer->isChannel()) {
 		return true;
 	} else if (const auto user = history->peer->asUser()) {
@@ -311,6 +327,7 @@ bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
 }
 
 bool SponsoredMessages::canHaveFor(not_null<HistoryItem*> item) const {
+	if (Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)) return false;
 	return item->history()->peer->isBroadcast()
 		&& item->isRegular();
 }
@@ -499,6 +516,7 @@ void SponsoredMessages::parseForVideo(
 
 SponsoredForVideo SponsoredMessages::prepareForVideo(
 		not_null<PeerData*> peer) {
+	if (Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)) return {};
 	const auto i = _dataForVideo.find(peer);
 	if (i == end(_dataForVideo) || i->second.entries.empty()) {
 		return {};

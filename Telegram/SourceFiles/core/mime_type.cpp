@@ -199,6 +199,11 @@ std::shared_ptr<QMimeData> ShareMimeMediaData(
 		result->setData(u"application/x-td-use-jpeg"_q, "1");
 		result->setData(u"image/jpeg"_q, original->data(u"image/jpeg"_q));
 	}
+	if (original->hasFormat(u"application/x-nx-use-sticker"_q)
+		&& original->hasFormat(u"image/webp"_q)) {
+		result->setData(u"application/x-nx-use-sticker"_q, "1");
+		result->setData(u"image/webp"_q, original->data(u"image/webp"_q));
+	}
 	if (auto list = ReadMimeUrls(original); !list.isEmpty()) {
 		result->setUrls(std::move(list));
 	}
@@ -207,6 +212,20 @@ std::shared_ptr<QMimeData> ShareMimeMediaData(
 }
 
 MimeImageData ReadMimeImage(not_null<const QMimeData*> data) {
+	if (data->hasFormat(u"application/x-nx-use-sticker"_q)) {
+		auto bytes = data->data(u"image/webp"_q);
+		if (bytes.size() > 512 * 1024) return {};
+		auto read = Images::Read({ .content = bytes });
+		if (read.format == "webp" && !read.image.isNull()
+			&& read.image.width() <= 512 && read.image.height() <= 512) {
+			return {
+				.image = std::move(read.image),
+				.content = std::move(bytes),
+				.asSticker = true,
+			};
+		}
+		return {};
+	}
 	if (data->hasFormat(u"application/x-td-use-jpeg"_q)) {
 		auto bytes = data->data(u"image/jpeg"_q);
 		auto read = Images::Read({ .content = bytes });

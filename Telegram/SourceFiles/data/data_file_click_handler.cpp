@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_file_click_handler.h"
+#include "unigram/settings/general_settings.h"
 
 #include "core/click_handler_types.h"
 #include "core/file_utilities.h"
@@ -93,7 +94,8 @@ void DocumentSaveClickHandler::Save(
 		// If we call file dialog synchronously, it will stop
 		// background thread timers from working which would
 		// stop audio playback in voice chats / live streams.
-		if (mode != Mode::ToNewFile && data->saveFromData()) {
+		if (mode != Mode::ToNewFile
+			&& !Unigram::General::Bool(u"SaveToChatSubfolder"_q) && data->saveFromData()) {
 			if (started) {
 				started();
 			}
@@ -111,7 +113,8 @@ void DocumentSaveClickHandler::Save(
 			data,
 			(mode == Mode::ToNewFile),
 			filename,
-			filedir);
+			filedir,
+			origin);
 		if (!savename.isEmpty()) {
 			data->save(origin, savename);
 			if (started) {

@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_document.h"
+#include "unigram/settings/download_folders.h"
+#include "unigram/settings/general_settings.h"
 
 #include "data/data_document_resolver.h"
 #include "data/data_session.h"
@@ -189,6 +191,7 @@ QString FileNameUnsafe(
 	}
 	if (path.isEmpty()) return QString();
 	if (name.isEmpty()) name = u".unknown"_q;
+	if (dir.path() != u"."_q) path = dir.absolutePath() + '/';
 	if (name.at(0) == QChar::fromLatin1('.')) {
 		if (!QDir().exists(path)) QDir().mkpath(path);
 		return filedialogDefaultName(prefix, name, path);
@@ -244,7 +247,8 @@ QString DocumentFileNameForSave(
 		not_null<const DocumentData*> data,
 		bool forceSavingAs,
 		const QString &already,
-		const QDir &dir) {
+		const QDir &dir,
+		Data::FileOrigin origin) {
 	const auto toDirectory = !forceSavingAs && (dir.path() != u"."_q);
 	const auto alreadySavingFilename = data->loadingFilePath();
 	if (!alreadySavingFilename.isEmpty()
@@ -292,6 +296,10 @@ QString DocumentFileNameForSave(
 		prefix = u"doc"_q;
 	}
 
+	const auto folder = Unigram::General::DownloadDirectory(&data->session(), origin);
+	const auto inChatFolder = Unigram::General::Bool(u"SaveToChatSubfolder"_q)
+		&& v::is<Data::FileOriginMessage>(origin.data);
+	if (inChatFolder && folder.isEmpty()) return {};
 	return FileNameForSave(
 		&data->session(),
 		caption,
@@ -299,7 +307,7 @@ QString DocumentFileNameForSave(
 		prefix,
 		name,
 		forceSavingAs,
-		dir);
+		inChatFolder ? QDir(folder) : dir);
 }
 
 Data::FileOrigin StickerData::setOrigin() const {
@@ -1223,6 +1231,33 @@ void DocumentData::setWaitingForAlbum() {
 
 bool DocumentData::waitingForAlbum() const {
 	return uploading() && uploadingData->waitingForAlbum;
+}
+
+std::unique_ptr<FileLoader> DocumentData::createMemoryLoader(
+		Data::FileOrigin origin) const {
+	if (!hasRemoteLocation() || size <= 0 || size > 128 * 1024 * 1024) {
+		return nullptr;
+	}
+	return std::make_unique<mtpFileLoader>(
+		&session(),
+		StorageFileLocation(
+			_dc,
+			session().userId(),
+			MTP_inputDocumentFileLocation(
+				MTP_long(id),
+				MTP_long(_access),
+				MTP_bytes(_fileReference),
+				MTP_string())),
+		origin,
+		locationType(),
+		QString(),
+		size,
+		size,
+		LoadToCacheAsWell,
+		LoadFromCloudOrLocal,
+		false,
+		cacheTag(),
+		128 * 1024 * 1024);
 }
 
 void DocumentData::save(

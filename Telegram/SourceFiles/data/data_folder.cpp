@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_folder.h"
+#include "unigram/settings/local_folders.h"
 
 #include "data/data_session.h"
 #include "data/data_channel.h"
@@ -374,7 +375,8 @@ void Folder::applyPinnedUpdate(const MTPDupdateDialogPinned &data) {
 	if (folderId != 0) {
 		LOG(("API Error: Nested folders detected."));
 	}
-	owner().setChatPinned(this, FilterId(), data.is_pinned());
+	owner().setChatPinned(this, FilterId(), Unigram::LocalFolders::Enabled(&session())
+		? Unigram::LocalFolders::Pinned(&session(), this) : data.is_pinned());
 }
 
 int Folder::fixedOnTopIndex() const {

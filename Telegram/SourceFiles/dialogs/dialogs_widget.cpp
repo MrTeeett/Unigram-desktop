@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_widget.h"
 
+#include "unigram/settings/general_settings.h"
+
 #include "base/call_delayed.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/options.h"
@@ -229,6 +231,7 @@ Widget::Widget(
 	.under = object_ptr<MenuUnderButton>(_searchControls),
 })
 , _searchForNarrowLayout(_searchControls, st::dialogsSearchForNarrowFilters)
+, _unigramDownloads(_searchControls, st::dialogsUnigramDownloads)
 , _search(_searchControls, st::dialogsFilter, tr::lng_dlg_filter())
 , _chooseFromUser(
 	_searchControls,
@@ -440,7 +443,7 @@ Widget::Widget(
 	) | rpl::filter([=] {
 		return redirectImeToSearch();
 	}) | rpl::on_next([=] {
-		_search->setFocusFast();
+		showSearchField(); _search->setFocusFast();
 	}, lifetime());
 
 	_search->changes(
@@ -509,6 +512,11 @@ Widget::Widget(
 		lockUnlock->setIconOverride(nullptr);
 	});
 
+	_unigramDownloads->setAccessibleName(tr::lng_downloads_section(tr::now));
+	_unigramDownloads->setClickedCallback([=] {
+		this->controller()->showSection(Info::Downloads::Make(session().user()));
+	});
+	Unigram::General::Changes() | rpl::on_next([=] { updateControlsGeometry(); }, lifetime());
 	setupMainMenuToggle();
 	setupShortcuts();
 	if (_stories) {
@@ -517,7 +525,7 @@ Widget::Widget(
 
 	_searchForNarrowLayout->setAccessibleName(tr::lng_dlg_filter(tr::now));
 	_searchForNarrowLayout->setClickedCallback([=] {
-		_search->setFocusFast();
+		showSearchField(); _search->setFocusFast();
 		if (_childList) {
 			controller->closeForum();
 		}
@@ -1517,7 +1525,7 @@ void Widget::setupMainMenuToggle() {
 		const auto filtersHidden = !controller()->filtersWidth();
 		_mainMenu.toggle->setVisible(filtersHidden);
 		_mainMenu.under->setVisible(filtersHidden);
-		_searchForNarrowLayout->setVisible(!filtersHidden);
+		_searchForNarrowLayout->setVisible(!filtersHidden || Unigram::General::Bool(u"HideDialogsSearchField"_q));
 		updateControlsGeometry();
 	}, lifetime());
 
@@ -1720,7 +1728,7 @@ void Widget::setupShortcuts() {
 					}
 					return true;
 				} else if (!_childList && _search->isVisible()) {
-					_search->setFocus();
+					showSearchField(); _search->setFocus();
 					return true;
 				}
 				return false;
@@ -2538,7 +2546,7 @@ void Widget::setInnerFocus(bool unfocusSearch) {
 			|| _searchState.inChat
 			|| _searchHasFocus
 			|| _searchSuggestionsLocked)) {
-		_search->setFocus();
+		showSearchField(); _search->setFocus();
 	} else if (Ui::ScreenReaderModeActive()) {
 		// Focus the chat list itself, so the screen reader announces the list
 		// and its selected chat, instead of the unnamed dialogs container.
@@ -3230,7 +3238,7 @@ void Widget::searchMessages(SearchState state) {
 			_subsectionTopBar->toggleSearch(true, anim::type::normal);
 		}
 	} else {
-		_search->setFocus();
+		showSearchField(); _search->setFocus();
 	}
 }
 
@@ -3896,7 +3904,7 @@ void Widget::openChildList(
 		*opacity = value;
 		update();
 		_inner->update();
-		_search->setVisible(value < 1.);
+		_search->setVisible(value < 1. && (!Unigram::General::Bool(u"HideDialogsSearchField"_q) || _unigramSearchRequested));
 		if (!value && _childListShadow.get() != shadow) {
 			delete shadow;
 		}
@@ -4204,7 +4212,7 @@ bool Widget::applySearchState(SearchState state) {
 		}
 		setInnerFocus();
 	} else if (!_subsectionTopBar) {
-		_search->setFocus();
+		showSearchField(); _search->setFocus();
 	} else if (_openedForum && !_subsectionTopBar->searchSetFocus()) {
 		_subsectionTopBar->toggleSearch(true, anim::type::normal);
 	}
@@ -4276,7 +4284,7 @@ void Widget::showSearchFrom() {
 					applySearchState(std::move(copy));
 				}
 			}),
-			crl::guard(this, [=] { _search->setFocus(); }));
+			crl::guard(this, [=] { showSearchField(); _search->setFocus(); }));
 		if (box) {
 			controller()->show(std::move(box));
 		}
@@ -4438,6 +4446,12 @@ void Widget::updateSearchFromVisibility(bool fast) {
 	}
 }
 
+void Widget::showSearchField() {
+	_unigramSearchRequested = true;
+	_search->show();
+	updateControlsGeometry();
+}
+
 void Widget::updateControlsGeometry() {
 	if (width() < _narrowWidth) {
 		return;
@@ -4453,17 +4467,24 @@ void Widget::updateControlsGeometry() {
 		? ((smallw - ratiow) / float64(smallw - _narrowWidth))
 		: 0.;
 
+	const auto hideSearch = Unigram::General::Bool(u"HideDialogsSearchField"_q)
+		&& !_unigramSearchRequested && _search->getLastText().isEmpty() && !_searchState.inChat;
+	const auto downloads = Unigram::General::Bool(u"AlwaysShowDownloadIcon"_q) && narrowRatio == 0.;
+	_unigramDownloads->setVisible(downloads);
+	_search->setVisible(!hideSearch && _childListShown.current() < 1.);
+	_searchForNarrowLayout->setVisible(hideSearch || (controller()->filtersWidth() && narrowRatio > 0.));
 	auto filterLeft = (controller()->filtersWidth()
 		? st::dialogsFilterSkip
 		: (st::dialogsFilterPadding.x() + _mainMenu.toggle->width()))
 		+ st::dialogsFilterPadding.x();
 	const auto filterRight = st::dialogsFilterSkip
-		+ st::dialogsFilterPadding.x();
+		+ st::dialogsFilterPadding.x() + (downloads ? _unigramDownloads->width() : 0);
 	const auto filterWidth = std::max(ratiow, smallw)
 		- filterLeft
 		- filterRight;
 	const auto filterAreaHeight = st::topBarHeight;
 	_searchControls->setGeometry(0, filterAreaTop, ratiow, filterAreaHeight);
+	_unigramDownloads->moveToRight(st::dialogsFilterPadding.x(), st::dialogsFilterPadding.y());
 	if (_subsectionTopBar) {
 		_subsectionTopBar->setGeometryWithNarrowRatio(
 			_searchControls->geometry(),
@@ -4492,7 +4513,7 @@ void Widget::updateControlsGeometry() {
 			+ _mainMenu.toggle->height()
 			+ st::dialogsFilterPadding.y());
 	const auto searchLeft = anim::interpolate(
-		-_searchForNarrowLayout->width(),
+		hideSearch ? filterLeft : -_searchForNarrowLayout->width(),
 		(_narrowWidth - _searchForNarrowLayout->width()) / 2,
 		narrowRatio);
 	_searchForNarrowLayout->moveToLeft(
@@ -4717,7 +4738,7 @@ void Widget::keyPressEvent(QKeyEvent *e) {
 		// _suggestions in case the event inserts some non-whitespace search
 		// query while still show _suggestions animated, if it is a space.
 		_postponeProcessSearchFocusChange = true;
-		_search->setFocusFast();
+		showSearchField(); _search->setFocusFast();
 		if (e->key() != Qt::Key_Space) {
 			QCoreApplication::sendEvent(_search->rawTextEdit(), e);
 		}
@@ -4743,7 +4764,7 @@ void Widget::inputMethodEvent(QInputMethodEvent *e) {
 	// _suggestions in case the event inserts some non-whitespace search
 	// query while still show _suggestions animated, if it is a space.
 	_postponeProcessSearchFocusChange = true;
-	_search->setFocusFast();
+	showSearchField(); _search->setFocusFast();
 	QCoreApplication::sendEvent(_search->rawTextEdit(), e);
 	_postponeProcessSearchFocusChange = false;
 	processSearchFocusChange();
@@ -4928,6 +4949,7 @@ void Widget::setSearchQuery(const QString &query, int cursorPosition) {
 }
 
 bool Widget::cancelSearch(CancelSearchOptions options) {
+	_unigramSearchRequested = false;
 	_searchEngaged = false;
 	const auto clearingSuggestionsQuery = _suggestions
 		&& (_suggestions->consumeSearchQuery(QString())
@@ -5018,6 +5040,7 @@ bool Widget::cancelSearch(CancelSearchOptions options) {
 			}
 		}
 	}
+	updateControlsGeometry();
 	return clearingQuery || clearingInChat || clearSearchFocus;
 }
 

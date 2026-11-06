@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h" // Account::configUpdated.
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "unigram/settings/ghost_mode.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_cloud_manager.h"
 #include "base/unixtime.h"
@@ -1026,6 +1027,7 @@ void Instance::Private::sendRequest(
 		crl::time msCanWait,
 		bool needsLayer,
 		mtpRequestId afterRequestId) {
+	auto localReply = Unigram::Ghost::Intercept(_instance, request, callbacks, requestId);
 	const auto session = getSession(shiftedDcId);
 
 	request->requestId = requestId;
@@ -1035,6 +1037,12 @@ void Instance::Private::sendRequest(
 	const auto realShiftedDcId = session->getDcWithShift();
 	const auto signedDcId = toMainDc ? -realShiftedDcId : realShiftedDcId;
 	registerRequest(requestId, signedDcId);
+	if (localReply) {
+		crl::on_main(_instance, [=, reply = std::move(*localReply)]() mutable {
+			processCallback(Response{ .reply = std::move(reply), .requestId = requestId });
+		});
+		return;
+	}
 
 	request->lastSentTime = crl::now();
 	request->needsLayer = needsLayer;

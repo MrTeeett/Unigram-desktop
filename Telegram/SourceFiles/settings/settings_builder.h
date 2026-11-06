@@ -67,6 +67,7 @@ struct SearchEntry {
 	IconDescriptor icon;
 	SearchEntryCheckIcon checkIcon = SearchEntryCheckIcon::None;
 	QString deeplink;
+	Fn<void(not_null<Window::SessionController*>)> activate;
 
 	explicit operator bool() const {
 		return !id.isEmpty();
@@ -86,6 +87,7 @@ struct SectionMeta {
 	Type parentId;
 	not_null<const tr::phrase<>*> title;
 	not_null<const style::icon*> icon;
+	Fn<QString()> localizedTitle;
 };
 
 class SearchRegistry {

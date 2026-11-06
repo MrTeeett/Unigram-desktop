@@ -6,6 +6,10 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
+#include "unigram/settings/chat_settings.h"
+#include "ui/widgets/buttons.h"
+#include "unigram/settings/general_settings.h"
+#include "ui/image/image_location.h"
 
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_participants.h"
@@ -78,6 +82,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/settings_common.h"
 #include "support/support_helper.h"
 #include "ui/boxes/peer_qr_box.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/boxes/report_box_graphics.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/credits_graphics.h"
@@ -117,6 +122,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+
+#include <optional>
 
 namespace Info {
 namespace Profile {
@@ -1682,14 +1689,15 @@ Section DetailsFiller::makeInfo() {
 				user->session().supportHelper().infoTextValue(user));
 		}
 
-		const auto phoneLine = addInfoOneLine(
-			tr::lng_info_mobile_label(),
-			PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
-			tr::lng_profile_copy_phone(tr::now),
-			st::infoProfileLabeledPadding,
-			st::popupMenuWithIcons);
-		{
-			const auto phoneLabel = phoneLine.text;
+		std::optional<TextWithLabel> phoneLine;
+		if (!user->isSelf() || !Unigram::General::Bool(u"HidePhone"_q)) {
+			phoneLine = addInfoOneLine(
+				tr::lng_info_mobile_label(),
+				PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
+				tr::lng_profile_copy_phone(tr::now),
+				st::infoProfileLabeledPadding,
+				st::popupMenuWithIcons);
+			const auto phoneLabel = phoneLine->text;
 			const auto hook = [=](Ui::FlatLabel::ContextMenuRequest request) {
 				if (request.selection.empty()) {
 					const auto callback = [=] {
@@ -1756,13 +1764,13 @@ Section DetailsFiller::makeInfo() {
 			Ui::DefaultShowFillPeerQrBoxCallback(show, user);
 			return false;
 		};
-		if (user->isSelf()) {
+		if (user->isSelf() && phoneLine) {
 			const auto phoneQr = Ui::CreateChild<Ui::IconButton>(
-				phoneLine.text->parentWidget(),
+				phoneLine->text->parentWidget(),
 				st::infoProfileLabeledButtonQr);
 			phoneQr->setAccessibleName(tr::lng_group_invite_context_qr(tr::now));
-			fitLabelToButton(phoneQr, phoneLine.text, rightSkip);
-			fitLabelToButton(phoneQr, phoneLine.subtext, rightSkip);
+			fitLabelToButton(phoneQr, phoneLine->text, rightSkip);
+			fitLabelToButton(phoneQr, phoneLine->subtext, rightSkip);
 			phoneQr->setClickedCallback(showQr);
 			UsernameValue(user, true) | rpl::on_next([=](
 					const TextWithEntities &username) {
@@ -1893,10 +1901,26 @@ Section DetailsFiller::makeInfo() {
 
 		const auto about = addInfoLine(tr::lng_info_about_label(), _topic
 			? rpl::single(TextWithEntities())
-			: AboutWithAdvancedValue(_peer));
+			: AboutWithAdvancedValue(_peer), Unigram::Chats::Bool(u"ShowFullAbout"_q)
+				? st::infoLabeled : st::unigramChatAboutCollapsed);
 		if (!_topic) {
 			setupAboutContextMenu(about.text, AboutWithAdvancedValue(_peer));
 			SetupAboutPeerIdDrag(about.text, _peer);
+			if (!Unigram::Chats::Bool(u"ShowFullAbout"_q)) {
+				const auto peer = _peer;
+				const auto button = result->add(object_ptr<Ui::LinkButton>(result,
+					Unigram::Chats::Localized({ { u"ru"_q, u"Показать полностью"_q },
+						{ u"en"_q, u"Show full description"_q } })), st::infoProfileLabeledPadding);
+				button->setClickedCallback([=] {
+					if (const auto strong = weak.get()) {
+						strong->show(Ui::MakeInformBox(
+							AboutWithEntities(peer, peer->about())));
+					}
+				});
+				AboutValue(_peer) | rpl::on_next([=](const TextWithEntities &text) {
+					button->setVisible(!text.empty());
+				}, button->lifetime());
+			}
 		}
 	}
 	raw->toggleOn(tracker.atLeastOneShownValue());
@@ -2786,6 +2810,25 @@ void DetailsFiller::buildSections() {
 		_stack->addPlainSeparator();
 	}
 	_stack->add(makeInfo());
+	if (!_topic && !_sublist && Unigram::General::Int(u"IdDcType"_q)) {
+		auto id = _peer->isUser()
+			? qint64(_peer->id.to<UserId>().bare)
+			: _peer->isChannel()
+			? qint64(_peer->id.to<ChannelId>().bare)
+			: qint64(_peer->id.to<ChatId>().bare);
+		if (Unigram::General::Int(u"IdDcType"_q) == 2 && !_peer->isUser()) {
+			id = _peer->isChannel() ? -1000000000000LL - id : -id;
+		}
+		const auto location = _peer->userpicLocation();
+		const auto storage = std::get_if<StorageFileLocation>(&location.file().data);
+		const auto dc = (storage && storage->dcId() > 0)
+			? QString::number(storage->dcId()) : u"—"_q;
+		const auto layout = _stack->layout();
+		const auto label = layout->add(object_ptr<Ui::FlatLabel>(layout,
+			u"ID: %1 · Photo DC: %2"_q.arg(id).arg(dc), st::infoLabel),
+			st::infoProfileLabeledPadding);
+		label->setSelectable(true);
+	}
 	if (const auto user = _peer->asUser()) {
 		_stack->add(makeAddAsContact(user));
 		addBotVerify();

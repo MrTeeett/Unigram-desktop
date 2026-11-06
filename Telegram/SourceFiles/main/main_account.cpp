@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "main/main_account.h"
+#include "unigram/history/message_history.h"
 
 #include "base/platform/base_platform_info.h"
 #include "core/application.h"
@@ -28,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session_settings.h"
 #include "tgw/tgw_storage.h"
+#include "unigram/translation/translation_settings.h"
 
 namespace Main {
 namespace {
@@ -555,6 +557,11 @@ void Account::forcedLogOut() {
 void Account::loggedOut() {
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
+	if (const auto session = maybeSession()) {
+		Unigram::History::Logout(session);
+		Unigram::Translation::CancelAccountTranslation(
+			session->uniqueId());
+	}
 	destroySession(DestroyReason::LoggedOut);
 	Tgw::EraseStorage(this);
 	local().reset();

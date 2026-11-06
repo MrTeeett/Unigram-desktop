@@ -1,0 +1,161 @@
+--- a/webview/webview_interface.h
++++ b/webview/webview_interface.h
+@@ -162,6 +162,12 @@
+ struct Message {
+ 	std::string text;
+ 	std::string sourceUrl;
++};
++
++struct Proxy {
++	std::string url;
++	std::string user;
++	std::string password;
+ };
+ 
+ struct Config {
+@@ -181,6 +187,7 @@
+ 	std::string dataRequestRedirectHost;
+ 	std::string userDataPath;
+ 	std::string userDataToken;
++	std::optional<Proxy> proxy;
+ 	bool debug = false;
+ 	bool safe = false;
+ 	bool allowThirdPartyCookies = false;
+--- a/webview/webview_embed.h
++++ b/webview/webview_embed.h
+@@ -52,6 +52,9 @@
+ 	QString shellMessageToken;
+ 	QString restrictedOrigin;
+ };
++
++// Applies only to subsequently created WebViews in this application.
++void SetProxyForNewWindows(std::optional<Proxy> proxy);
+ 
+ class Window final {
+ public:
+--- a/webview/webview_embed.cpp
++++ b/webview/webview_embed.cpp
+@@ -27,6 +27,8 @@
+ 
+ namespace Webview {
+ namespace {
++
++std::optional<Proxy> DefaultProxy;
+ 
+ base::options::toggle OptionWebviewDebugEnabled({
+ 	.id = kOptionWebviewDebugEnabled,
+@@ -118,6 +120,10 @@
+ 
+ } // namespace
+ 
++void SetProxyForNewWindows(std::optional<Proxy> proxy) {
++	DefaultProxy = std::move(proxy);
++}
++
+ const char kOptionWebviewDebugEnabled[] = "webview-debug-enabled";
+ 
+ const char kOptionWebviewLegacyEdge[] = "webview-legacy-edge";
+@@ -150,6 +156,7 @@
+ 		return false;
+ 	}
+ 	auto userDataPath = config.storageId.path;
++	if (DefaultProxy) userDataPath += u"/unigram-xray"_q;
+ 	if (restricted) {
+ 		_temporaryStorage = std::make_unique<QTemporaryDir>();
+ 		if (!_temporaryStorage->isValid()) {
+@@ -176,6 +183,7 @@
+ 		.dataRequestRedirectHost = config.dataRequestRedirectHost.toStdString(),
+ 		.userDataPath = userDataPath.toStdString(),
+ 		.userDataToken = config.storageId.token.toStdString(),
++		.proxy = DefaultProxy,
+ 		.debug = OptionWebviewDebugEnabled.value(),
+ 		.safe = config.safe,
+ 		.allowThirdPartyCookies = config.allowThirdPartyCookies,
+--- a/webview/platform/win/webview_win.cpp
++++ b/webview/platform/win/webview_win.cpp
+@@ -78,6 +78,7 @@
+ 	} else if (auto result = EdgeChromium::CreateInstance(config)) {
+ 		return result;
+ 	}
++	if (config.proxy) return nullptr; // A proxy request must never fall back to an unproxied backend.
+ 	return EdgeHtml::CreateInstance(config);
+ }
+ 
+--- a/webview/platform/win/webview_windows_edge_chromium.cpp
++++ b/webview/platform/win/webview_windows_edge_chromium.cpp
+@@ -367,6 +367,7 @@
+ 
+ 	QColor _opaqueBg;
+ 	std::string _restrictedOrigin;
++	std::optional<Proxy> _proxy;
+ 	bool _debug = false;
+ 	bool _destroying = false;
+ 	bool _permissionAsking = false;
+@@ -391,6 +392,7 @@
+ , _readyHandler(std::move(readyHandler))
+ , _opaqueBg(config.opaqueBg)
+ , _restrictedOrigin(std::move(config.restrictedOrigin))
++, _proxy(std::move(config.proxy))
+ , _debug(config.debug) {
+ 	saveThis(this);
+ 	setOpaqueBg(_opaqueBg);
+@@ -510,6 +512,13 @@
+ 		}
+ 	}
+ 
++	if (_proxy && _restrictedOrigin.empty()) {
++		const auto authentication = _webview.try_as<ICoreWebView2_10>();
++		if (!authentication) return E_NOINTERFACE;
++		const auto result = authentication->add_BasicAuthenticationRequested(this, &token);
++		if (result != S_OK) return result;
++	}
++
+ 	_controller->add_ZoomFactorChanged(this, &token);
+ 
+ 	const auto filter = _restrictedOrigin.empty()
+@@ -911,6 +920,23 @@
+ HRESULT STDMETHODCALLTYPE Handler::Invoke(
+ 		ICoreWebView2 *sender,
+ 		ICoreWebView2BasicAuthenticationRequestedEventArgs *args) {
++	if (_proxy) {
++		auto uri = base::CoTaskMemString();
++		if (args->get_Uri(uri.put()) == S_OK && uri) {
++			const auto requested = QUrl(QString::fromStdString(FromWide(uri)));
++			const auto expected = QUrl(QString::fromStdString(_proxy->url));
++			if (requested.scheme() == expected.scheme()
++				&& requested.host() == expected.host()
++				&& requested.port() == expected.port()) {
++				auto response = winrt::com_ptr<ICoreWebView2BasicAuthenticationResponse>();
++				if (args->get_Response(response.put()) == S_OK && response) {
++					response->put_UserName(ToWide(_proxy->user).c_str());
++					response->put_Password(ToWide(_proxy->password).c_str());
++					return S_OK;
++				}
++			}
++		}
++	}
+ 	if (!_restrictedOrigin.empty()) {
+ 		args->put_Cancel(TRUE);
+ 	}
+@@ -1167,14 +1193,20 @@
+ 		Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>().Detach(),
+ 		winrt::take_ownership_from_abi);
+ 	// Avoid Windows account lockouts: crbug.com/541310282.
+ 	// File choosers in panels under 400x300: WebView2Feedback issue 5797.
+-	options->put_AdditionalBrowserArguments(config.restrictedOrigin.empty()
++	auto arguments = std::wstring(config.restrictedOrigin.empty()
+ 		? L"--disable-features=ElasticOverscroll,AutofillAiWalletPrivatePasses,"
+ 			L"FileChooserMinWindowSize"
+ 		: L"--disable-features=ElasticOverscroll,AutofillAiWalletPrivatePasses,"
+ 			L"FileChooserMinWindowSize,msSmartScreenProtection "
+ 			L"--force-webrtc-ip-handling-policy=disable_non_proxied_udp "
+ 			L"--mute-audio");
++	if (config.proxy) {
++		arguments += L" --proxy-server=" + ToWide(config.proxy->url)
++			+ L" --proxy-bypass-list=<-loopback> --disable-quic "
++			L"--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
++	}
++	options->put_AdditionalBrowserArguments(arguments.c_str());
+ 	if (_hidden && !config.restrictedOrigin.empty()) {
+ 		_keepActiveTimer.callEach(kKeepActiveInterval);
+ 	}

@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_inner_widget.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/chat_presence.h"
+#include "unigram/settings/general_settings.h"
+
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/ui/chat_search_empty.h"
 #include "dialogs/ui/chat_search_in.h"
@@ -164,6 +168,7 @@ constexpr auto kPreviewPostsLimit = 3;
 }
 
 [[nodiscard]] UserData *MaybeBotWithApp(Row *row) {
+	if (Unigram::General::Bool(u"DisableBotOpenButton"_q)) return nullptr;
 	if (row) {
 		if (const auto history = row->key().history()) {
 			if (const auto user = history->peer->asUser()) {
@@ -403,6 +408,11 @@ InnerWidget::InnerWidget(
 	}, lifetime());
 
 	setupOnlineStatusCheck();
+	Unigram::Chats::InstallPresenceUpdates(this, [=] {
+		_rowsScrollCache.clear();
+		_cachedRows.clear();
+		update();
+	});
 
 	rpl::merge(
 		session().data().chatsListChanges(),
@@ -701,7 +711,7 @@ void InnerWidget::refreshWithCollapsedRows(bool toTop) {
 	const auto archive = !_shownList->empty()
 		? _shownList->begin()->get()->folder()
 		: nullptr;
-	const auto inMainMenu = session().settings().archiveInMainMenu();
+	const auto inMainMenu = session().settings().archiveInMainMenu() || Unigram::General::Bool(u"HideArchive"_q);
 	if (archive && (session().settings().archiveCollapsed() || inMainMenu)) {
 		if (_selected && _selected->folder() == archive) {
 			_selected = nullptr;
@@ -1908,7 +1918,7 @@ Ui::VideoUserpic *InnerWidget::validateVideoUserpic(not_null<Row*> row) {
 Ui::VideoUserpic *InnerWidget::validateVideoUserpic(
 		not_null<History*> history) {
 	const auto peer = history->peer;
-	if (!peer->isPremium()
+	if ((!peer->isPremium() && !Unigram::Premium::Get(&peer->session()).has(Unigram::Premium::Contract::kAnimatedAvatars))
 		|| peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()
 		|| peer->isSelf()
@@ -5125,7 +5135,7 @@ bool InnerWidget::needCollapsedRowsRefresh() const {
 	const auto archiveIsCollapsed = (archive != nullptr)
 		&& session().settings().archiveCollapsed();
 	const auto archiveIsInMainMenu = (archive != nullptr)
-		&& session().settings().archiveInMainMenu();
+		&& (session().settings().archiveInMainMenu() || Unigram::General::Bool(u"HideArchive"_q));
 	return archiveIsInMainMenu
 		? (collapsedHasArchive || !_skipTopDialog)
 		: archiveIsCollapsed

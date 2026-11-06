@@ -24,6 +24,8 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Unigram::Ghost { class TitleBadge; }
+
 namespace Ui {
 class AbstractButton;
 class RoundButton;
@@ -216,6 +218,8 @@ private:
 	const bool _primaryWindow = false;
 	ActiveChat _activeChat;
 	QString _customTitleText;
+	bool _unigramTitleHidden = false;
+	std::unique_ptr<Unigram::Ghost::TitleBadge> _unigramGhostBadge;
 	std::unique_ptr<EmojiInteractionSeenAnimation> _emojiInteractionSeen;
 	rpl::lifetime _activeChatLifetime;
 

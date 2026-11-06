@@ -17,7 +17,7 @@ set "SignAppxPath=%HomePath%\..\..\DesktopPrivate\AppxSign.bat"
 set "ResourcesPath=%HomePath%\Resources"
 set "SolutionPath=%HomePath%\.."
 set "ReleasePath=%HomePath%\..\out\Debug"
-set "BinaryName=Telegram"
+set "BinaryName=Unigram"
 
 if exist %ReleasePath%\AppX\ (
   echo Result folder out\Debug\AppX already exists!
@@ -46,6 +46,9 @@ makepri new /pr Resources\uwp\AppX\ /cf Resources\uwp\priconfig.xml /mn %Release
 if %errorlevel% neq 0 goto error
 
 xcopy "%ReleasePath%\%BinaryName%.exe" "%ReleasePath%\AppX\"
+xcopy "%ReleasePath%\unigram_gguf.dll" "%ReleasePath%\AppX\" || goto error
+xcopy "%ReleasePath%\unigram-xray" "%ReleasePath%\AppX\unigram-xray\" /E /I /Y || goto error
+for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" xcopy "%ReleasePath%\%%L" "%ReleasePath%\AppX\" || goto error
 
 MakeAppx.exe pack /d "%ReleasePath%\AppX" /l /p ..\out\Debug\%BinaryName%.appx
 if %errorlevel% neq 0 goto error

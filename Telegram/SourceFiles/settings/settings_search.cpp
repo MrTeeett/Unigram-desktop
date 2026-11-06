@@ -406,10 +406,13 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 	const auto controlId = entry.id;
 	const auto targetSection = entry.section;
 	const auto deeplink = entry.deeplink;
-	if (!deeplink.isEmpty() || targetSection || !controlId.isEmpty()) {
+	const auto activate = entry.activate;
+	if (activate || !deeplink.isEmpty() || targetSection || !controlId.isEmpty()) {
 		button->addClickHandler([=] {
 			bumpRecentEntry(controlId);
-			if (!deeplink.isEmpty()) {
+			if (activate) {
+				activate(controller());
+			} else if (!deeplink.isEmpty()) {
 				Core::App().openLocalUrl(
 					deeplink,
 					QVariant::fromValue(ClickHandlerContext{
@@ -423,7 +426,7 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 			}
 		});
 	}
-	const auto copyLink = !deeplink.isEmpty()
+	const auto copyLink = activate ? QString() : !deeplink.isEmpty()
 		? deeplink
 		: Core::DeepLinks::SettingsDeepLink(targetSection, controlId);
 	if (!copyLink.isEmpty() || !controlId.isEmpty()) {

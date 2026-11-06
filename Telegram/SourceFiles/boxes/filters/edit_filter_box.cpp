@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/filters/edit_filter_box.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/general_settings.h"
 
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -142,9 +144,7 @@ void EditExceptions(
 	const auto include = (options & Flag::Contacts) != Flags(0);
 	const auto rules = data->current();
 	const auto session = &window->session();
-	const auto limit = Data::PremiumLimits(
-		session
-	).dialogFiltersChatsCurrent();
+	const auto limit = Unigram::LocalFolders::Enabled(session) ? Unigram::LocalFolders::Contract::kPeers : Data::PremiumLimits(session).dialogFiltersChatsCurrent();
 	const auto showLimitReached = [=] {
 		window->show(Box(FilterChatsLimitBox, session, limit, include));
 	};
@@ -515,6 +515,7 @@ void EditFilterBox(
 	using namespace rpl::mappers;
 	constexpr auto kColorsCount = 8;
 	constexpr auto kNoTag = kColorsCount - 1;
+	const auto unigramLocalAtOpen = Unigram::LocalFolders::Enabled(&window->session());
 
 	struct State {
 		rpl::variable<Data::ChatFilter> rules;
@@ -676,7 +677,7 @@ void EditFilterBox(
 		const auto info = data.document->sticker();
 		if (info
 			&& info->setType == Data::StickersType::Emoji
-			&& !window->session().premium()) {
+			&& !(window->session().premium() || Unigram::LocalFolders::Enabled(&window->session()))) {
 			ShowPremiumPreviewBox(
 				window,
 				PremiumFeature::AnimatedEmoji);
@@ -806,12 +807,12 @@ void EditFilterBox(
 				session->data().chatsFilters().tagsEnabledValue(),
 				Data::AmPremiumValue(session)
 			) | rpl::map([=] (bool possible, bool tagsEnabled, bool premium) {
-				return possible && (tagsEnabled || !premium);
+				return (possible || Unigram::LocalFolders::Enabled(session)) && (tagsEnabled || !premium);
 			}),
 			anim::type::instant);
 
 		const auto &padding = st::defaultSubsectionTitlePadding;
-		const auto isPremium = session->premium();
+		const auto isPremium = (session->premium() || Unigram::LocalFolders::Enabled(session));
 		const auto titleWrap = colors->add(
 			object_ptr<Ui::FixedHeightWidget>(
 				colors,
@@ -939,7 +940,7 @@ void EditFilterBox(
 				}
 				state->colorIndex = now;
 			});
-			if (!session->premium()) {
+			if (!(session->premium() || Unigram::LocalFolders::Enabled(session))) {
 				button->setClickedCallback([w = window] {
 					ShowPremiumPreviewToBuy(w, PremiumFeature::FilterTags);
 				});
@@ -961,7 +962,7 @@ void EditFilterBox(
 			icon->resize(side, side);
 			icon->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(icon);
-				(session->premium()
+				((session->premium() || Unigram::LocalFolders::Enabled(session))
 					? st::windowFilterSmallRemove.icon
 					: st::historySendDisabledIcon).paintInCenter(
 						p,
@@ -979,6 +980,10 @@ void EditFilterBox(
 	}
 
 	const auto collect = [=]() -> std::optional<Data::ChatFilter> {
+		if (unigramLocalAtOpen != Unigram::LocalFolders::Enabled(&window->session())) {
+			window->showToast(Unigram::General::Localized({ { u"ru"_q, u"Режим папок изменился. Откройте редактор заново."_q }, { u"en"_q, u"Folder mode changed. Reopen the editor."_q } }));
+			return {};
+		}
 		auto title = state->title.current();
 		const auto staticTitle = !title.entities.isEmpty()
 			&& state->staticTitle.current();
@@ -1035,6 +1040,8 @@ void EditFilterBox(
 		st::settingsButtonActive,
 		{ &st::settingsIconAdd, IconType::Round, &st::windowBgActive });
 
+	if (Unigram::LocalFolders::Enabled(&window->session())) { createLink->hide(); addLink->hide(); }
+
 	SetupFilterLinks(
 		content,
 		window,
@@ -1047,6 +1054,7 @@ void EditFilterBox(
 	) | rpl::filter(
 		(rpl::mappers::_1 == Qt::LeftButton)
 	) | rpl::on_next([=](Qt::MouseButton button) {
+		if (Unigram::LocalFolders::Enabled(&window->session())) return;
 		const auto result = collect();
 		if (!result || !GoodForExportFilterLink(window, *result)) {
 			return;
@@ -1151,6 +1159,10 @@ void EditExistingFilter(
 	}
 	const auto doneCallback = [=](const Data::ChatFilter &result) {
 		Expects(id == result.id());
+		if (Unigram::LocalFolders::Enabled(session)) {
+			if (!Unigram::LocalFolders::Save(session, result)) window->showToast(Unigram::General::Localized({ { u"ru"_q, u"Не удалось сохранить локальную папку"_q }, { u"en"_q, u"Could not save local folder"_q } }));
+			return;
+		}
 
 		const auto tl = result.tl();
 		session->data().chatsFilters().apply(MTP_updateDialogFilter(

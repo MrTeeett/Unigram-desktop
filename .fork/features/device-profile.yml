@@ -1,0 +1,80 @@
+schema_version: 1
+id: device-profile
+title: Optional device-bound profile encryption and fail-closed migration
+platforms:
+  - desktop
+owners:
+  - desktop-security
+owned_paths:
+  - Telegram/SourceFiles/unigram/settings/security_settings_section.cpp
+  - Telegram/SourceFiles/unigram/settings/security_settings_section.h
+  - .fork/features/device-profile.yml
+  - .fork/docs/device-profile.md
+  - .fork/tests/check_device_profile.py
+  - .fork/tests/check_profile_location.py
+  - Telegram/SourceFiles/unigram/profile/working_directory.cpp
+  - Telegram/SourceFiles/unigram/profile/working_directory.h
+  - Telegram/SourceFiles/unigram/profile/device_profile.cpp
+  - Telegram/SourceFiles/unigram/profile/device_profile.h
+  - .fork/tests/native/cache_security_tests.cpp
+  - .fork/tests/native/profile_security_tests.cpp
+  - .fork/tests/native/security_stubs/profile_prelude.h
+  - .fork/tests/native/security_stubs/storage/details/storage_file_utilities.h
+  - Telegram/lib_storage/storage/cache/storage_cache_authentication.h
+integration_paths:
+  - Telegram/SourceFiles/logs.cpp
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/core/application.cpp
+  - Telegram/SourceFiles/main/main_domain.cpp
+  - Telegram/SourceFiles/storage/localstorage.cpp
+  - Telegram/SourceFiles/storage/localstorage.h
+  - Telegram/SourceFiles/storage/storage_account.h
+  - Telegram/SourceFiles/storage/storage_domain.cpp
+  - Telegram/SourceFiles/storage/storage_domain.h
+  - Telegram/SourceFiles/window/window_lock_widgets.cpp
+  - Telegram/SourceFiles/window/window_unlock_passcode_box.cpp
+  - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/unigram/secrets/secret_store.cpp
+  - Telegram/SourceFiles/unigram/secrets/secret_store.h
+  - Telegram/SourceFiles/unigram/secrets/secret_store_linux.cpp
+  - Telegram/SourceFiles/unigram/secrets/secret_store_mac.mm
+  - Telegram/SourceFiles/unigram/secrets/secret_store_win.cpp
+  - Telegram/lib_storage/storage/cache/storage_cache_database_object.cpp
+  - Telegram/lib_storage/storage/cache/storage_cache_database_object.h
+  - Telegram/lib_storage/storage/storage_encrypted_file.cpp
+  - Telegram/lib_storage/CMakeLists.txt
+hooks:
+  - unigram-device-profile-working-directory
+  - unigram-local-transcription-shutdown
+  - unigram-device-profile-telegram-sourcefiles-main-main-domain-cpp
+  - unigram-device-profile-telegram-sourcefiles-storage-localstorage-cpp
+  - unigram-device-profile-telegram-sourcefiles-storage-localstorage-h
+  - unigram-device-profile-telegram-sourcefiles-storage-storage-account-h
+  - unigram-device-profile-telegram-sourcefiles-storage-storage-domain-cpp
+  - unigram-device-profile-telegram-sourcefiles-storage-storage-domain-h
+  - unigram-device-profile-telegram-sourcefiles-window-window-lock-widgets-cpp
+  - unigram-device-profile-telegram-sourcefiles-window-window-unlock-passcode-box-cpp
+  - unigram-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-cpp
+  - unigram-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-h
+  - unigram-device-profile-telegram-lib-storage-storage-storage-encrypted-file-cpp
+  - unigram-device-profile-telegram-lib-storage-cmakelists-txt
+external_endpoints: []
+dependencies:
+  - secret-store
+upstream_touch_budget:
+  max_files: 16
+  max_hunks: 99
+  max_added_lines: 413
+acceptance_tests:
+  - id: device-profile-location
+    kind: native
+    requirement: Run python3 -B .fork/tests/check_profile_location.py with verified MemoryMax <= 4 GiB, swap 0 and one compiler job. Both Debug and Release configurations must pass.
+  - id: device-profile-source
+    kind: static
+    command: python3 -B .fork/tests/check_device_profile.py
+  - id: device-profile-crypto
+    kind: command
+    command: ctest --test-dir <native-debug-build> --output-on-failure --parallel 1
+  - id: device-profile-runtime
+    kind: manual
+    requirement: Follow .fork/docs/device-profile.md on disposable profiles for migration, missing keys, tampering, copied profile startup, storage failure and restart. Also exercise theme and wallpaper previews, imports and uploads, and local voice/video transcription on the target platform.

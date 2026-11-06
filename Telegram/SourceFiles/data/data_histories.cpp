@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "base/random.h"
 #include "main/main_session.h"
+#include "unigram/settings/ghost_mode.h"
 #include "window/notifications_manager.h"
 #include "history/history.h"
 #include "history/history_item.h"
@@ -184,6 +185,7 @@ void Histories::clearAll() {
 }
 
 void Histories::readInbox(not_null<History*> history) {
+	if (Unigram::Ghost::KeepUnread(history->peer)) return;
 	DEBUG_LOG(("Reading: readInbox called."));
 	if (history->lastServerMessageKnown()) {
 		const auto last = history->lastServerMessage();
@@ -217,6 +219,7 @@ void Histories::readInbox(not_null<History*> history) {
 void Histories::readInboxTill(not_null<HistoryItem*> item) {
 	const auto shown = item;
 	const auto history = item->history();
+	if (Unigram::Ghost::KeepUnread(history->peer)) return;
 	if (!item->isRegular()) {
 		readClientSideMessage(item);
 		auto view = item->mainView();
@@ -261,6 +264,7 @@ void Histories::readInboxTill(
 		not_null<History*> history,
 		MsgId tillId,
 		bool force) {
+	if (Unigram::Ghost::KeepUnread(history->peer)) return;
 	Expects(IsServerMsgId(tillId) || (!tillId && !force));
 
 	DEBUG_LOG(("Reading: readInboxTill %1, force %2."
@@ -381,6 +385,7 @@ rpl::producer<Histories::ShownRead> Histories::shownReads() const {
 }
 
 void Histories::readClientSideMessage(not_null<HistoryItem*> item) {
+	if (Unigram::Ghost::KeepUnread(item->history()->peer)) return;
 	if (item->out() || !item->unread(item->history())) {
 		return;
 	}
@@ -549,6 +554,7 @@ void Histories::applyPeerDialogs(const MTPmessages_PeerDialogs &dialogs) {
 void Histories::changeDialogUnreadMark(
 		not_null<History*> history,
 		bool unread) {
+	if (!unread && Unigram::Ghost::KeepUnread(history->peer)) return;
 	history->setUnreadMark(unread);
 
 	using Flag = MTPmessages_MarkDialogUnread::Flag;
@@ -566,6 +572,7 @@ void Histories::changeSublistUnreadMark(
 	if (!parent) {
 		return;
 	}
+	if (!unread && Unigram::Ghost::KeepUnread(parent)) return;
 	sublist->setUnreadMark(unread);
 
 	using Flag = MTPmessages_MarkDialogUnread::Flag;

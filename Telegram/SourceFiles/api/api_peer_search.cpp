@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_peer_search.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "api/api_single_message_search.h"
 #include "apiwrap.h"
 #include "data/data_session.h"
@@ -55,6 +57,7 @@ void PeerSearch::request(
 	cache.requested = true;
 	cache.result.query = _query;
 	if (_type != Type::WithSponsored
+		|| Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)
 		|| _query.size() < kMinSponsoredQueryLength) {
 		cache.sponsoredReady = true;
 	} else {
@@ -160,6 +163,7 @@ void PeerSearch::finishSponsored(
 }
 
 void PeerSearch::finish(PeerSearchResult result) {
+	if (Unigram::Premium::Get(_session).has(Unigram::Premium::Contract::kHideSponsored)) result.sponsored.clear();
 	if (const auto onstack = base::take(_callback)) {
 		onstack(std::move(result));
 	}

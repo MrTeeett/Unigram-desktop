@@ -101,7 +101,7 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 	for (const auto &[sectionId, meta] : _sections) {
 		if (meta->parentId) {
 			result.push_back({
-				.title = (*meta->title)(tr::now),
+				.title = sectionTitle(sectionId),
 				.section = sectionId,
 				.icon = { meta->icon },
 			});
@@ -116,7 +116,11 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 
 QString SearchRegistry::sectionTitle(Type sectionId) const {
 	const auto it = _sections.find(sectionId);
-	return (it != _sections.end()) ? (*it->second->title)(tr::now) : QString();
+	if (it == _sections.end()) return QString();
+	const auto meta = it->second;
+	return meta->localizedTitle
+		? meta->localizedTitle()
+		: (*meta->title)(tr::now);
 }
 
 QString SearchRegistry::sectionPath(Type sectionId, bool parentsOnly) const {

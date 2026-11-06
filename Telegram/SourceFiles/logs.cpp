@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_channel.h"
 #include "core/version.h"
 #include "mtproto/facade.h"
+#include "unigram/profile/working_directory.h"
 
 namespace {
 
@@ -362,15 +363,14 @@ void start() {
 	}
 
 	LogsData = new LogsDataFields();
-	if (cWorkingDir().isEmpty()) {
-#if (!defined Q_OS_WIN && !defined _DEBUG) || defined Q_OS_WINRT || defined OS_WIN_STORE || defined OS_MAC_STORE
-		cForceWorkingDir(psAppDataPath());
-#else // (!Q_OS_WIN && !_DEBUG) || Q_OS_WINRT || OS_WIN_STORE || OS_MAC_STORE
-		cForceWorkingDir(cExeDir());
-		if (!LogsData->openMain()) {
-			cForceWorkingDir(psAppDataPath());
+	if (cWorkingDir().isEmpty() && !launcher.customWorkingDir()) {
+		const auto path = Unigram::Profile::DefaultWorkingDirectory();
+		if (path.isEmpty()) {
+			delete LogsData;
+			LogsData = nullptr;
+			return;
 		}
-#endif // (!Q_OS_WIN && !_DEBUG) || Q_OS_WINRT || OS_WIN_STORE || OS_MAC_STORE
+		cForceWorkingDir(path);
 	}
 
 	if (launcher.validateCustomWorkingDir()) {
@@ -411,14 +411,6 @@ void start() {
 			).arg(_logsFilePath(LogDataMain, u"_startXX"_q)));
 		return;
 	}
-
-#ifdef Q_OS_WIN
-	if (cWorkingDir() == psAppDataPath()) { // fix old "Telegram Win (Unofficial)" version
-		MoveOldDataFiles(psAppDataPathOld());
-	}
-#elif !defined Q_OS_MAC && !defined _DEBUG // fix first version
-	MoveOldDataFiles(launcher.initialWorkingDir());
-#endif
 
 	if (LogsInMemory) {
 		Assert(LogsInMemory != DeletedLogsInMemory);

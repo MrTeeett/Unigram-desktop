@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_saved_sublist.h"
+#include "unigram/settings/ghost_mode.h"
 
 #include "api/api_unread_things.h"
 #include "apiwrap.h"
@@ -612,6 +613,10 @@ void SavedSublist::readTill(MsgId tillId) {
 void SavedSublist::readTill(
 		MsgId tillId,
 		HistoryItem *tillIdItem) {
+	if (const auto parent = parentChat()
+		; parent && Unigram::Ghost::KeepUnread(parent)) {
+		return;
+	}
 	if (!IsServerMsgId(tillId)) {
 		return;
 	}

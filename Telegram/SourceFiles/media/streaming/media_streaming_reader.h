@@ -33,6 +33,11 @@ enum class Error;
 
 class Reader final : public base::has_weak_ptr {
 public:
+	static void RemoveFromCache(
+		Storage::Cache::Database &cache,
+		const Storage::Cache::Key &baseKey,
+		int64 size);
+
 	enum class FillState : uchar {
 		Success,
 		WaitingCache,

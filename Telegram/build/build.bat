@@ -133,7 +133,6 @@ if %BetaChannel% neq 0 (
   set "UpdateChannel=beta"
   set "ArtifactSuffix=-beta"
 )
-set "IsccNameParam="
 if %AlphaVersion% neq 0 (
   echo The v2 update format has no alpha channel!
   exit /b 1
@@ -143,27 +142,24 @@ if %Build64% neq 0 (
   set "SetupFile=td-setup-win-x64-%AppVersionStr%%ArtifactSuffix%.exe"
   set "PortableFile=td-portable-win-x64-%AppVersionStr%%ArtifactSuffix%.zip"
   set "DeployFolder=win-x64"
-  set "IsccNameParam=/dMyOutputBaseFilename=td-setup-win-x64-%AppVersionStr%%ArtifactSuffix%"
   set "DumpSymsPath=%SolutionPath%\..\..\Libraries\win64\breakpad\src\tools\windows\dump_syms\Release\dump_syms.exe"
 ) else if %BuildARM% neq 0 (
   set "UpdateFile=td-update-win-arm-%AppVersion%%ArtifactSuffix%"
   set "SetupFile=td-setup-win-arm-%AppVersionStr%%ArtifactSuffix%.exe"
   set "PortableFile=td-portable-win-arm-%AppVersionStr%%ArtifactSuffix%.zip"
   set "DeployFolder=win-arm"
-  set "IsccNameParam=/dMyOutputBaseFilename=td-setup-win-arm-%AppVersionStr%%ArtifactSuffix%"
   set "DumpSymsPath=%SolutionPath%\..\..\Libraries\breakpad\src\tools\windows\dump_syms\Release\dump_syms.exe"
 ) else (
   set "UpdateFile=td-update-win-x86-%AppVersion%%ArtifactSuffix%"
   set "SetupFile=td-setup-win-x86-%AppVersionStr%%ArtifactSuffix%.exe"
   set "PortableFile=td-portable-win-x86-%AppVersionStr%%ArtifactSuffix%.zip"
   set "DeployFolder=win-x86"
-  set "IsccNameParam=/dMyOutputBaseFilename=td-setup-win-x86-%AppVersionStr%%ArtifactSuffix%"
   set "DumpSymsPath=%SolutionPath%\..\..\Libraries\breakpad\src\tools\windows\dump_syms\Release\dump_syms.exe"
 )
 set "ReleasePath=%SolutionPath%\Release"
 set "DeployPath=%ReleasePath%\deploy\%AppVersionStrMajor%\%AppVersionStrFull%"
 set "SignPath=%HomePath%\..\..\DesktopPrivate\Sign.bat"
-set "BinaryName=Telegram"
+set "BinaryName=Unigram"
 set "DropboxSymbolsPath=Y:\Telegram\symbols"
 set "DropboxSymbolsPathFallback=%HomePath%\..\..\Dropbox\Telegram\symbols"
 set "FinalReleasePath=Z:\Projects\backup\tdesktop"
@@ -256,19 +252,40 @@ set "PATH=%PATH%;C:\Program Files\7-Zip;C:\Program Files (x86)\Inno Setup 5"
 cd "%ReleasePath%"
 
 call :sign "%BinaryName%.exe"
+set "UnigramRuntimePack="
+if %Build64% neq 0 set "UnigramRuntimePack=-path unigram_gguf.dll"
+if %BuildARM% neq 0 set "UnigramRuntimePack=-path unigram_gguf.dll"
+if defined UnigramRuntimePack (
+  if not exist "unigram_gguf.dll" (
+    echo Required Unigram runtime unigram_gguf.dll not found!
+    goto error
+  )
+  call :sign "unigram_gguf.dll"
+  if not exist "unigram-xray\libXray.dll" goto error
+  call :sign "unigram-xray\libXray.dll"
+  set "UnigramRuntimePack=!UnigramRuntimePack! -path unigram-xray"
+  for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%%L" (
+    call :sign "%%L"
+    set "UnigramRuntimePack=!UnigramRuntimePack! -path %%L"
+  )
+)
 
 if %BuildUWP% equ 0 (
   call :sign "Updater.exe"
 
   if %AlphaVersion% equ 0 (
-    iscc /dMyAppVersion=%AppVersionStrSmall% /dMyAppVersionZero=%AppVersionStr% /dMyAppVersionFull=%AppVersionStrFull% "/dReleasePath=%ReleasePath%" "/dMyBuildTarget=%BuildTarget%" %IsccNameParam% "%FullScriptPath%setup.iss" || goto error
+    if not defined UnigramWebView2Installer (
+      echo Set UnigramWebView2Installer to the matching Microsoft WebView2 Evergreen Standalone Installer.
+      goto error
+    )
+    python "%FullScriptPath%..\..\.fork\tools\windows_installer.py" --source "%ReleasePath%" --output "%ReleasePath%\%SetupFile%" --webview2-installer "%UnigramWebView2Installer%" || goto error
     if not exist "%SetupFile%" goto error
   )
 
   if %BuildARM% neq 0 (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   ) else (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   )
   call :signupdate
   call Packer.exe -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -unsigned "%UpdateFile%.unsigned" -embed-signatures %ReleaseCloudKeyId%:release-cloud.sig -local-key "%ReleaseLocalKey%" -local-key-id %ReleaseLocalKeyId% || goto error
@@ -318,6 +335,9 @@ if %BuildUWP% neq 0 (
   makepri new /pr Resources\uwp\AppX\ /cf Resources\uwp\priconfig.xml /mn %ReleasePath%\AppX\AppxManifest.xml /of %ReleasePath%\AppX\resources.pri || goto error
 
   xcopy "%ReleasePath%\%BinaryName%.exe" "%ReleasePath%\AppX\"
+  if defined UnigramRuntimePack xcopy "%ReleasePath%\unigram_gguf.dll" "%ReleasePath%\AppX\" || goto error
+  if defined UnigramRuntimePack xcopy "%ReleasePath%\unigram-xray" "%ReleasePath%\AppX\unigram-xray\" /E /I /Y || goto error
+  for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" xcopy "%ReleasePath%\%%L" "%ReleasePath%\AppX\" || goto error
   xcopy "%ReleasePath%\StartupTask.exe" "%ReleasePath%\AppX\"
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%ReleasePath%\AppX\modules\%Platform%\d3d\"
@@ -332,6 +352,9 @@ if %BuildUWP% neq 0 (
   move "%ReleasePath%\%BinaryName%.pdb" "%DeployPath%\"
   move "%ReleasePath%\%BinaryName%.%Platform%.appx" "%DeployPath%\"
   move "%ReleasePath%\%BinaryName%.exe" "%DeployPath%\"
+  if defined UnigramRuntimePack move "%ReleasePath%\unigram_gguf.dll" "%DeployPath%\" || goto error
+  if defined UnigramRuntimePack move "%ReleasePath%\unigram-xray" "%DeployPath%\unigram-xray" || goto error
+  for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" move "%ReleasePath%\%%L" "%DeployPath%\" || goto error
 
   if "%AlphaBetaParam%" equ "" (
     move "%ReleasePath%\AppX" "%DeployPath%\AppX"
@@ -348,6 +371,9 @@ if %BuildUWP% neq 0 (
   )
 
   move "%ReleasePath%\%BinaryName%.exe" "%DeployPath%\%BinaryName%\" || goto error
+  if defined UnigramRuntimePack move "%ReleasePath%\unigram_gguf.dll" "%DeployPath%\%BinaryName%\" || goto error
+  if defined UnigramRuntimePack move "%ReleasePath%\unigram-xray" "%DeployPath%\%BinaryName%\unigram-xray" || goto error
+  for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" move "%ReleasePath%\%%L" "%DeployPath%\%BinaryName%\" || goto error
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%DeployPath%\%BinaryName%\modules\%Platform%\d3d\" || goto error
   )
@@ -365,6 +391,9 @@ if %BuildUWP% neq 0 (
   call :packportable
 
   move "%DeployPath%\%BinaryName%\%BinaryName%.exe" "%DeployPath%\" || goto error
+  if defined UnigramRuntimePack move "%DeployPath%\%BinaryName%\unigram_gguf.dll" "%DeployPath%\" || goto error
+  if defined UnigramRuntimePack move "%DeployPath%\%BinaryName%\unigram-xray" "%DeployPath%\unigram-xray" || goto error
+  for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%DeployPath%\%BinaryName%\%%L" move "%DeployPath%\%BinaryName%\%%L" "%DeployPath%\" || goto error
   rmdir "%DeployPath%\%BinaryName%"
 )
 

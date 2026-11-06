@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_emoji_statuses.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "main/main_session.h"
 #include "data/data_channel.h"
 #include "data/data_user.h"
@@ -503,6 +505,13 @@ void EmojiStatuses::set(
 		not_null<PeerData*> peer,
 		EmojiStatusId id,
 		TimeId until) {
+	if (peer->isSelf() && Unigram::Premium::Get(&peer->session()).enabled) {
+		auto config = Unigram::Premium::Get(&peer->session());
+		config.emojiId = id.collectible ? id.collectible->documentId : id.documentId;
+		config.until = config.emojiId ? until : 0;
+		if (!Unigram::Premium::Set(&peer->session(), config)) return;
+		return;
+	}
 	auto &api = _owner->session().api();
 	auto &requestId = _sentRequests[peer];
 	if (requestId) {

@@ -58,6 +58,7 @@ struct StartConferenceInfo;
 struct StartOutgoingCallArgs {
 	bool video = false;
 	bool isConfirmed = false;
+	bool userConfirmed = false;
 };
 
 struct StartGroupCallArgs {

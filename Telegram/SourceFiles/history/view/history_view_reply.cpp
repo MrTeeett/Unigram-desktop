@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "history/view/history_view_reply.h"
 
 #include "core/click_handler_types.h"
@@ -836,13 +837,14 @@ void Reply::paint(
 	y += st::historyReplyTop;
 	const auto rect = QRect(x, y, w, _height);
 	const auto selected = context.selected();
-	const auto backgroundEmojiId = _colorPeer
+	const auto backgroundEmojiId = (_colorPeer && Unigram::Chats::Bool(u"PremiumItemEmojiInReplies"_q))
 		? _colorPeer->backgroundEmojiId()
 		: DocumentId();
-	const auto colorIndexPlusOne = _colorPeer
+	const auto colorIndexPlusOne = !Unigram::Chats::Bool(u"PremiumItemCustomColorInReplies"_q)
+		? 0 : _colorPeer
 		? (_colorPeer->colorIndex() + 1)
 		: _hiddenSenderColorIndexPlusOne;
-	const auto &colorCollectible = _colorPeer
+	const auto &colorCollectible = (_colorPeer && Unigram::Chats::Bool(u"PremiumItemCustomColorInReplies"_q))
 		? _colorPeer->colorCollectible()
 		: nullptr;
 	const auto useColorCollectible = colorCollectible && !context.outbg;
@@ -883,7 +885,7 @@ void Reply::paint(
 			inBubble,
 			useColorIndex ? colorIndexPlusOne : 0)];
 	const auto rippleColor = cache->bg;
-	if (!inBubble) {
+	if (!inBubble || !Unigram::Chats::Bool(u"MessageColoredBackground"_q)) {
 		cache->bg = QColor(0, 0, 0, 0);
 	}
 	Ui::Text::ValidateQuotePaintCache(*cache, quoteSt);

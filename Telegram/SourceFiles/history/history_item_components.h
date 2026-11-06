@@ -448,6 +448,7 @@ struct HistoryMessageTranslation
 : RuntimeComponent<HistoryMessageTranslation, HistoryItem> {
 	TextWithEntities text;
 	std::shared_ptr<const Iv::RichPage> richPage;
+	QByteArray providerTag;
 	LanguageId to;
 	bool requested = false;
 	bool failed = false;

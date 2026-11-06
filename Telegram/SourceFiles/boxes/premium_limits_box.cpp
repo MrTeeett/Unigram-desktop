@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/premium_limits_box.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/general_settings.h"
+#include "ui/widgets/labels.h"
 
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/peer_list_dummy.h"
@@ -786,6 +789,15 @@ void FiltersLimitBox(
 		not_null<Ui::GenericBox*> box,
 		not_null<Main::Session*> session,
 		std::optional<int> filtersCountOverride) {
+	if (Unigram::LocalFolders::Enabled(session)) {
+		box->setTitle(Unigram::General::Localized({ { u"ru"_q, u"Локальный лимит папок"_q }, { u"en"_q, u"Local folder limit"_q } }));
+		box->addRow(object_ptr<Ui::FlatLabel>(box, Unigram::General::Localized({
+			{ u"ru"_q, u"В Unigram доступно до 32 локальных папок."_q },
+			{ u"en"_q, u"Unigram supports up to 32 local folders."_q },
+		}), st::boxLabel));
+		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+		return;
+	}
 	const auto premium = session->premium();
 	const auto premiumPossible = session->premiumPossible();
 

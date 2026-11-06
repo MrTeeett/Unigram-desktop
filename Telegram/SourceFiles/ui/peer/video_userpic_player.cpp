@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "ui/peer/video_userpic_player.h"
 
 #include "data/data_peer.h"
@@ -30,6 +31,10 @@ VideoUserpicPlayer::~VideoUserpicPlayer() = default;
 void VideoUserpicPlayer::setup(
 		not_null<PeerData*> peer,
 		not_null<PhotoData*> photo) {
+	if (!Unigram::Chats::Bool(u"PremiumItemVideoAvatar"_q)) {
+		clear();
+		return;
+	}
 	if (_streamedPhoto == photo && _streamed && _peer == peer) {
 		return;
 	}

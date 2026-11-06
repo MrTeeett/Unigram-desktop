@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/create_ai_box.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/general_settings.h"
+
 #include "base/object_ptr.h"
 #include "base/weak_ptr.h"
 #include "boxes/create_ai_tone_box.h"
@@ -658,6 +661,11 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 void ShowCreateAiBox(
 		std::shared_ptr<ChatHelpers::Show> show,
 		CreateAiBoxArgs &&args) {
+	if (Unigram::Premium::AiEditor(args.session)) {
+		show->showToast(Unigram::General::Localized({ { u"ru"_q, u"Генерация текста планируется. Выделите текст, чтобы перевести его."_q },
+			{ u"en"_q, u"Text generation is planned. Select text to translate it."_q } }));
+		return;
+	}
 	show->show(Box(CreateAiBox, std::move(args)));
 }
 

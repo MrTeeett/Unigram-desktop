@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <style>.cls-1{fill:#171322}
+.cls-2{fill:#b8a4f4}
+.cls-3{fill:#9e85db}
+.cls-4{fill:#4e386b}
+.cls-5{fill:#9e85db}
+.cls-6{fill:#cbb6ff}
+.cls-7{fill:#2c203f}
+.cls-8{fill:#efe7ff}
+.cls-9{fill:#f0d4ff}
+.cls-10{fill:#ccb8ff}
+.cls-11{fill:#9dccff}
+.cls-12{fill:#c3efff}
+.cls-13{fill:#b3a0f2}
+.cls-14{fill:#b3e9ef}</style>
+    <linearGradient id="linear-gradient-1" x1="882.039" y1="988.349" x2="528.786" y2="-79.51" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c9fffc" />
+      <stop offset="1" stop-color="#e7d4ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="142.556" y1="664.423" x2="621.391" y2="664.423" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d1f1ff" />
+      <stop offset="0.7167" stop-color="#abcdff" data-vc-midpoint="0.7167" />
+      <stop offset="1" stop-color="#85a8ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="474.392" y1="664.423" x2="929.913" y2="239.076" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fcfff4" />
+      <stop offset="0.7954" stop-color="#e4f1ee" data-vc-midpoint="0.7954" />
+      <stop offset="1" stop-color="#cce2e9" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="275.583" y1="653.422" x2="190.124" y2="588.261" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#595276" />
+      <stop offset="0.3165" stop-color="#6f7dbb" data-vc-midpoint="0.3165" />
+      <stop offset="1" stop-color="#85a8ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="512" y1="999.179" x2="552.239" y2="545.476" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fcfff4" />
+      <stop offset="1" stop-color="#cce2e9" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="646.57" y1="1093.369" x2="707.352" y2="588.261" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d1f1ff" />
+      <stop offset="0.6585" stop-color="#abcdff" data-vc-midpoint="0.6585" />
+      <stop offset="1" stop-color="#85a8ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="324.136" y1="189.309" x2="223.769" y2="48.346" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c26fff" />
+      <stop offset="1" stop-color="#f1d1ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-8" x1="363.527" y1="239.076" x2="266.231" y2="116.168" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#cc99ff" />
+      <stop offset="0.608" stop-color="#c784ff" data-vc-midpoint="0.608" />
+      <stop offset="1" stop-color="#c26fff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-9" x1="416.596" y1="300.684" x2="315.266" y2="180.974" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#85a8ff" />
+      <stop offset="0.4953" stop-color="#9e9cff" data-vc-midpoint="0.4953" />
+      <stop offset="1" stop-color="#b790ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-10" x1="363.527" y1="239.076" x2="468.663" y2="381.633" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#85a8ff" />
+      <stop offset="0.593" stop-color="#a1cdff" data-vc-midpoint="0.593" />
+      <stop offset="1" stop-color="#bcf1ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-11" x1="632.816" y1="580.375" x2="866.868" y2="476.345" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#85a8ff" />
+      <stop offset="0.3289" stop-color="#abcdff" data-vc-midpoint="0.3289" />
+      <stop offset="1" stop-color="#d1f1ff" />
+    </linearGradient>
+    <linearGradient id="linear-gradient-12" x1="360.178" y1="447.025" x2="307.947" y2="347.491" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#85a8ff" />
+      <stop offset="0.6114" stop-color="#abcdff" data-vc-midpoint="0.6114" />
+      <stop offset="1" stop-color="#d1f1ff" />
+    </linearGradient>
+  <clipPath id="unigram-tile"><rect width="1024" height="1024" rx="210" /></clipPath></defs>
+  <g clip-path="url(#unigram-tile)"><title>Artboard 1</title>
+  <g id="Layer_1" data-name="Layer 1">
+  </g>
+  <g id="основа">
+    <g id="Layer_7" data-name="Layer 7" data-vc-layer="sublayer">
+      <path d="M0 0 L1024 0 L1024 1024 L0 1024 Z" class="cls-1" />
+    </g>
+    <g id="Layer_2" data-name="Layer 2" data-vc-layer="sublayer">
+      <path d="M136.745 675.589 C130.568 618.694 160.26 567.387 205.488 550.946 C212.248 548.489 219.354 546.811 226.739 546.009 C283.542 539.842 335.346 587.858 342.446 653.256 C349.546 718.654 309.254 776.669 252.451 782.836 C195.648 789.003 143.845 740.987 136.745 675.589 Z" class="cls-2" />
+      <path d="M381.162 431.331 C326.408 523.157 217.719 547.448 217.719 547.448 C220.675 546.823 223.683 546.341 226.739 546.009 C283.542 539.842 335.346 587.858 342.446 653.256 C348.802 711.802 317.177 764.431 269.727 779.241 L599.903 692.925 C683.387 667.582 739.728 585.732 729.967 495.824 C718.931 394.177 627.584 320.722 525.937 331.758 C466.097 338.254 416.028 372.584 387.215 420.464 C385.283 424.187 383.262 427.809 381.162 431.331 Z" class="cls-3" />
+      <path d="M162.533 648.426 C162.263 625.66 174.398 607.058 189.636 606.878 C204.874 606.697 217.445 625.007 217.715 647.773 C217.984 670.539 205.85 689.141 190.612 689.321 C175.374 689.501 162.803 671.192 162.533 648.426 Z" class="cls-4" />
+      <path d="M599.903 692.925 C603.516 691.829 607.077 690.627 610.584 689.322 C610.584 689.322 645.666 841.588 524.135 1041.423 L324.136 1043.619 C473.715 888.923 496.571 719.939 496.571 719.939 Z" class="cls-5" />
+      <path d="M610.584 689.322 C668.624 667.741 711.885 618.266 726.067 558.682 C718.825 599.764 702.91 698.931 704.594 768.404 C706.968 866.354 740.964 968.352 769.004 1038.735 L524.135 1041.423 C645.664 841.59 610.585 689.326 610.584 689.322 Z" class="cls-6" />
+      <path d="M425.371 487.572 C419.171 430.458 460.444 379.131 517.558 372.93 C574.672 366.73 625.999 408.003 632.2 465.117 C638.401 522.231 597.127 573.558 540.013 579.759 C482.899 585.96 431.572 544.686 425.371 487.572 Z" class="cls-7" />
+      <path d="M518.809 447.025 C518.809 424.631 536.962 406.478 559.356 406.478 C581.75 406.478 599.903 424.631 599.903 447.025 C599.903 469.418 581.75 487.572 559.356 487.572 C536.962 487.572 518.809 469.418 518.809 447.025 Z" class="cls-8" />
+    </g>
+    <g id="Layer_4" data-name="Layer 4" data-vc-layer="sublayer">
+      <path d="M241.283 101.174 C234.914 90.536 247.929 78.969 257.733 86.471 C257.788 86.513 257.843 86.56 257.898 86.611 L292.038 118.802 C292.667 119.395 292.966 120.255 292.837 121.102 C288.925 146.801 280.321 157.157 276.338 160.69 C275.319 161.594 273.681 161.232 272.99 159.951 Z" class="cls-9" />
+      <path d="M287.598 182.613 L309.455 223.13 C310.129 224.38 311.705 224.787 312.818 223.999 C318.83 219.739 335.859 204.87 343.205 169.14 C343.383 168.278 343.097 167.382 342.451 166.773 L312.209 138.257 C310.693 136.828 308.191 137.665 307.793 139.735 C303.117 164.043 292.638 175.311 288.348 179.033 C287.28 179.959 286.969 181.447 287.598 182.613 Z" class="cls-10" />
+      <path d="M323.178 243.692 L350.153 293.697 C350.809 294.914 352.347 295.327 353.496 294.595 C362.86 288.625 399.866 262.793 404.164 224.844 C404.248 224.101 403.971 223.355 403.416 222.832 L362.094 183.869 C360.69 182.545 358.373 183.267 357.931 185.166 C349.884 219.774 330.374 235.847 324.051 240.268 C322.925 241.055 322.55 242.527 323.178 243.692 Z" class="cls-11" />
+      <path d="M389.459 368.122 C390.229 369.55 392.202 369.746 393.256 368.5 C417.195 340.201 449.628 318.991 487.238 309.097 C489.004 308.632 489.581 306.418 488.261 305.174 L418.161 239.076 C414.116 283.371 360.178 313.843 360.178 313.843 Z" class="cls-12" />
+    </g>
+    <g id="Layer_5" data-name="Layer 5" data-vc-layer="sublayer">
+      <path d="M551.34 198.074 C565.462 242.467 619.188 307.044 734.817 226.102 C736.039 225.247 737.646 226.441 737.178 227.856 C696.847 349.936 786.725 364.586 832.607 359.57 C835.108 359.296 837.034 361.726 836.176 364.073 C787.012 498.563 813.14 553.895 841.591 557.035 C843.527 557.249 844.491 559.474 843.24 560.843 C774.231 636.372 786.938 747.45 822.921 733.26 C824.469 732.926 825.832 734.278 825.319 735.637 C780.681 788.291 788.974 920.225 794.996 977.123 C795.38 980.754 790.269 981.985 789.058 978.552 C765.678 912.254 744.538 833.699 742.57 752.473 C740.245 656.553 764.916 537.989 764.916 537.989 C769.076 518.277 770.236 497.581 767.943 476.465 C756.289 369.115 659.816 291.538 552.466 303.193 C551.329 303.317 550.195 303.45 549.065 303.592 C549.065 303.592 487.805 262.563 546.482 196.859 C547.957 195.208 550.693 195.893 551.34 198.074 Z" class="cls-13" />
+      <path d="M302.305 316.445 C307.356 377.948 346.773 382.714 364.531 381.679 C368.384 381.455 371.226 385.132 369.785 388.478 C365.51 398.407 359.295 410.681 353.473 421.006 C349.914 427.318 343.881 431.559 337.173 432.465 C227.664 447.25 296.33 243.692 302.305 316.445 Z" class="cls-14" />
+    </g>
+  </g>
+</g></svg>

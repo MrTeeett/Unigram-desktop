@@ -53,10 +53,11 @@ void SessionData::withSession(Callback &&callback) {
 void SessionData::notifyConnectionInited(const SessionOptions &options) {
 	// #TODO race
 	const auto current = this->options();
-	if (current.cloudLangCode == _options.cloudLangCode
-		&& current.systemLangCode == _options.systemLangCode
-		&& current.langPackName == _options.langPackName
-		&& current.proxy == _options.proxy) {
+	if (current.cloudLangCode == options.cloudLangCode
+		&& current.systemLangCode == options.systemLangCode
+		&& current.langPackName == options.langPackName
+		&& current.proxy == options.proxy
+		&& current.clientMetadata == options.clientMetadata) {
 		QMutexLocker lock(&_ownerMutex);
 		if (_owner) {
 			_owner->notifyDcConnectionInited();
@@ -247,7 +248,7 @@ void Session::refreshOptions() {
 		&& (proxyType != ProxyData::Type::Web);
 	const auto useIPv4 = true;
 	const auto useIPv6 = settings.tryIPv6();
-	_data->setOptions(SessionOptions(
+	auto options = SessionOptions(
 		_instance->systemLangCode(),
 		_instance->cloudLangCode(),
 		_instance->langPackName(),
@@ -255,7 +256,9 @@ void Session::refreshOptions() {
 		useIPv4,
 		useIPv6,
 		useHttp,
-		useTcp));
+		useTcp);
+	options.clientMetadata = Unigram::General::ReadClientMetadata();
+	_data->setOptions(std::move(options));
 }
 
 void Session::reInitConnection() {

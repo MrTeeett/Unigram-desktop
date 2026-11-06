@@ -1,0 +1,3512 @@
+schema_version: 1
+platform: desktop
+hooks:
+  - id: unigram-branding-readme
+    path: README.md
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Present Unigram Desktop and document source builds and Windows portable packages.
+    anchor: .fork/branding/app.svg
+    budget:
+      max_hunks: 12
+      max_added_lines: 94
+    acceptance:
+      - upstream-touch-budget
+  - id: unigram-windows-portable-target
+    path: Telegram/cmake/unigram.cmake
+    features:
+      - windows-portable
+    owner: desktop-foundation
+    purpose: Build and audit a portable Windows application folder with static MSVC runtime and explicit bundled modules.
+    anchor: include(${CMAKE_CURRENT_LIST_DIR}/unigram_windows_portable.cmake)
+    budget:
+      max_hunks: 1
+      max_added_lines: 209
+    acceptance:
+      - windows-portable-artifact
+  - id: unigram-settings-search-metadata
+    path: Telegram/SourceFiles/settings/settings_builder.h
+    features:
+      - unigram-settings
+    owner: desktop-settings
+    purpose: Allow a settings section to supply a localized title and a search result to open its existing dialog.
+    anchor: localizedTitle
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - unigram-settings-search-runtime
+  - id: unigram-settings-search-registry
+    path: Telegram/SourceFiles/settings/settings_builder.cpp
+    features:
+      - unigram-settings
+    owner: desktop-settings
+    purpose: Resolve localized section titles for the native search index and breadcrumbs.
+    anchor: meta->localizedTitle
+    budget:
+      max_hunks: 2
+      max_added_lines: 6
+    acceptance:
+      - unigram-settings-search-runtime
+  - id: unigram-settings-search-actions
+    path: Telegram/SourceFiles/settings/settings_search.cpp
+    features:
+      - unigram-settings
+    owner: desktop-settings
+    purpose: Activate existing modal settings pages from native search results and omit unavailable deep links.
+    anchor: entry.activate
+    budget:
+      max_hunks: 3
+      max_added_lines: 7
+    acceptance:
+      - unigram-settings-search-runtime
+  - id: unigram-xray-native-proxy-list
+    path: Telegram/SourceFiles/boxes/connection_box.cpp
+    features:
+      - embedded-xray
+    owner: desktop-network
+    purpose: Extend Telegram native proxy rows, selection, connection mode and menus with in-process Xray subscriptions; preserve manual disable and scroll position.
+    anchor: refreshXrayRows
+    budget:
+      max_hunks: 27
+      max_added_lines: 230
+    acceptance:
+      - xray-runtime
+  - id: unigram-xray-proxy-calls-label
+    path: Telegram/Resources/langs/lang.strings
+    features:
+      - embedded-xray
+    owner: desktop-network
+    purpose: Keep the call routing toggle labeled in the native proxy list.
+    anchor: lng_proxy_use_for_calls
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - xray-runtime
+  - id: unigram-xray-posix-lf
+    path: .gitattributes
+    features:
+      - embedded-xray
+    owner: desktop-network
+    purpose: Keep the uploaded Linux bootstrap and Xray release packaging scripts and pinned WebView patch usable after Windows checkout; retain required unified-diff context whitespace.
+    anchor: Telegram/build/build.sh text eol=lf
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - xray-runtime
+  - id: unigram-cpu-linux-release-bundle
+    path: Telegram/build/build.sh
+    features:
+      - local-transcription
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Include Unigram runtime libraries in the Linux tar archive and update payload. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: UnigramRuntimePack
+    budget:
+      max_hunks: 6
+      max_added_lines: 17
+    acceptance:
+      - xray-runtime
+      - cpu-runtime-dispatch
+  - id: unigram-cpu-linux-docker-bundle
+    path: Telegram/build/docker/build.sh
+    features:
+      - local-transcription
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Preserve Unigram runtime libraries when collecting the Linux Docker build payload. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: libunigram_gguf_avx2.so
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - xray-runtime
+      - cpu-runtime-dispatch
+  - id: unigram-cpu-linux-ci-artifact
+    path: .github/workflows/linux.yml
+    features:
+      - local-transcription
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Include the portable and accelerated CPU runtimes in the Linux executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: libunigram_gguf_avx2.so
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - xray-runtime
+      - cpu-runtime-dispatch
+  - id: unigram-device-profile-working-directory
+    path: Telegram/SourceFiles/logs.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Use one Unigram data directory for Debug and Release while preserving explicit custom and portable profiles and isolating ordinary Telegram data.
+    anchor: Unigram::Profile::DefaultWorkingDirectory
+    budget:
+      max_hunks: 4
+      max_added_lines: 8
+    acceptance:
+      - device-profile-location
+      - device-profile-runtime
+  - id: unigram-gguf-windows-ci-artifact
+    path: .github/workflows/win.yml
+    features:
+      - local-transcription
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: unigram_gguf.dll
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - xray-runtime
+      - windows-runtime-bundle
+  - id: unigram-gguf-windows-installer
+    path: Telegram/build/setup.iss
+    features:
+      - local-transcription
+      - embedded-xray
+      - windows-portable
+    owner: desktop-transcription
+    purpose: Install the GGUF runtime alongside the Windows x64 and ARM64 executable. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: unigram_gguf.dll
+    budget:
+      max_hunks: 13
+      max_added_lines: 65
+    acceptance:
+      - xray-runtime
+      - windows-runtime-bundle
+      - windows-offline-installer
+  - id: unigram-gguf-windows-build-bundle
+    path: Telegram/build/build.bat
+    features:
+      - local-transcription
+      - embedded-xray
+      - windows-portable
+    owner: desktop-transcription
+    purpose: Include and sign the GGUF runtime for Windows installer, portable, updater and AppX packaging. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: unigram_gguf.dll
+    budget:
+      max_hunks: 13
+      max_added_lines: 37
+    acceptance:
+      - xray-runtime
+      - windows-runtime-bundle
+      - windows-offline-installer
+  - id: unigram-gguf-windows-test-appx
+    path: Telegram/build/test_package.bat
+    features:
+      - local-transcription
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Include the GGUF runtime in the Windows x64 test AppX. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: unigram_gguf.dll
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - xray-runtime
+      - windows-runtime-bundle
+  - id: unigram-pinned-submodule-source
+    path: .gitmodules
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Fetch the pinned lib_storage correction from the public MrTeeett fork without private Shared repository access.
+    anchor: https://github.com/MrTeeett/lib_storage.git
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - upstream-touch-budget
+  - id: unigram-chats-main-history-forward
+    path: Telegram/SourceFiles/history/history_inner_widget.cpp
+    features:
+      - chat-settings
+      - translation
+      - message-history
+    owner: desktop-settings
+    purpose: Connect no-author forwarding and local archive removal to main chat menus and disconnect history observers before translator teardown.
+    anchor: Unigram::Chats::AddNoAuthorForwardAction
+    budget:
+      max_hunks: 7
+      max_added_lines: 13
+    acceptance:
+      - chat-settings-build
+      - chat-settings-runtime
+      - translation-donor-lifetime
+      - message-history-inline-menu
+  - id: unigram-build-artifacts-ignore
+    path: .gitignore
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Keep accidental root CMake and Ninja outputs, heap dumps and JVM crash logs out of version control.
+    anchor: /CMakeCache.txt
+    budget:
+      max_hunks: 1
+      max_added_lines: 24
+    acceptance:
+      - upstream-touch-budget
+  - id: unigram-foundation-cmake
+    path: Telegram/CMakeLists.txt
+    features:
+      - branding
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Include Unigram modules and set the executable, bundle and installed package identity.
+    anchor: include(cmake/unigram.cmake)
+    budget:
+      max_hunks: 9
+      max_added_lines: 30
+  - id: unigram-settings-main-entry
+    path: Telegram/SourceFiles/settings/sections/settings_main.cpp
+    features:
+      - unigram-settings
+      - general-settings
+    owner: desktop-settings
+    purpose: Add the single Unigram entry to the main settings list; adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::Settings::AddMainSectionButton(builder)
+    budget:
+      max_hunks: 6
+      max_added_lines: 18
+    acceptance:
+      - general-settings-static-regression
+  - id: optional-telemetry-premium-app-log
+    path: Telegram/SourceFiles/settings/sections/settings_premium.cpp
+    features:
+      - optional-telemetry
+      - connection-ledger
+    owner: desktop-privacy
+    purpose: Deny Premium promotion app-log uploads by default.
+    anchor: Unigram::OptionalTelemetry::kPremiumAppLog
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - connection-ledger-static-regression
+  - id: optional-telemetry-read-metrics
+    path: Telegram/SourceFiles/api/api_read_metrics.cpp
+    features:
+      - optional-telemetry
+      - connection-ledger
+    owner: desktop-privacy
+    purpose: Reject message read metrics before buffering and before upload.
+    anchor: Unigram::OptionalTelemetry::kReadMetrics
+    budget:
+      max_hunks: 3
+      max_added_lines: 10
+    acceptance:
+      - connection-ledger-static-regression
+  - id: optional-telemetry-call-debug-upload
+    path: Telegram/SourceFiles/calls/calls_call.cpp
+    features:
+      - optional-telemetry
+      - connection-ledger
+    owner: desktop-privacy
+    purpose: Keep local call debug capture while denying its server upload.
+    anchor: Unigram::OptionalTelemetry::kCallDebugUpload
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - connection-ledger-static-regression
+  - id: unigram-translation-provider-factory
+    path: Telegram/SourceFiles/lang/translate_provider.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Route manual and explicit automatic translation through the Unigram provider registry.
+    anchor: Unigram::Translation::CreateProvider(session)
+    budget:
+      max_hunks: 4
+      max_added_lines: 53
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-provider-header
+    path: Telegram/SourceFiles/lang/translate_provider.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Expose automatic provider policy, cache provenance and change seams.
+    anchor: CreateAutomaticTranslateProvider
+    budget:
+      max_hunks: 3
+      max_added_lines: 16
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-automatic-tracker
+    path: Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Refresh and cancel the selected automatic provider with source and cache correlation.
+    anchor: Ui::CreateAutomaticTranslateProvider
+    budget:
+      max_hunks: 29
+      max_added_lines: 138
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-automatic-tracker-header
+    path: Telegram/SourceFiles/history/view/history_view_translate_tracker.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Track automatic provider cache provenance and cancellable rich requests.
+    anchor: _providerCacheTag
+    budget:
+      max_hunks: 5
+      max_added_lines: 7
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-cache-source
+    path: Telegram/SourceFiles/history/history_item.cpp
+    features:
+      - translation
+      - chat-settings
+      - message-history
+    owner: desktop-translation
+    purpose: Reject cached or late translation results from a different provider activation. Treat archived deletion copies as read-only and already read.
+    anchor: translation->providerTag == providerTag
+    budget:
+      max_hunks: 20
+      max_added_lines: 46
+    acceptance:
+      - translation-donor-regression
+      - chat-settings-regression
+      - message-history-runtime
+  - id: unigram-translation-cache-source-header
+    path: Telegram/SourceFiles/history/history_item.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Carry automatic provider provenance through translation cache operations.
+    anchor: const QByteArray &providerTag
+    budget:
+      max_hunks: 4
+      max_added_lines: 16
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-cache-source-component
+    path: Telegram/SourceFiles/history/history_item_components.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Tag an in-memory translated message with its exact provider activation.
+    anchor: QByteArray providerTag;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-chat-consent
+    path: Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface.
+    anchor: EnableChatTranslation
+    budget:
+      max_hunks: 6
+      max_added_lines: 39
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-peer-menu-consent
+    path: Telegram/SourceFiles/window/window_peer_menu.cpp
+    features:
+      - message-history
+      - translation
+      - chat-settings
+      - ghost-mode
+      - local-premium
+    owner: desktop-translation
+    purpose: Connect translation, encrypted message history and account-scoped ghost exceptions to the native chat menu.
+    anchor: EnableChatTranslation
+    budget:
+      max_hunks: 17
+      max_added_lines: 99
+    acceptance:
+      - message-history-archive
+      - message-history-runtime
+      - translation-donor-regression
+      - chat-settings-regression
+      - ghost-mode-runtime
+      - local-premium-runtime
+  - id: unigram-ghost-unread-histories
+    path: Telegram/SourceFiles/data/data_histories.cpp
+    features:
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Keep counts, read cursors, unread marks and notifications when the account blocks local read receipts.
+    anchor: Unigram::Ghost::KeepUnread
+    budget:
+      max_hunks: 7
+      max_added_lines: 7
+    acceptance:
+      - ghost-mode-runtime
+  - id: unigram-ghost-unread-sublists
+    path: Telegram/SourceFiles/data/data_saved_sublist.cpp
+    features:
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Keep saved or monoforum sublist unread state before the native local read mutation.
+    anchor: Unigram::Ghost::KeepUnread
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - ghost-mode-runtime
+  - id: unigram-ghost-mtproto-requests
+    path: Telegram/SourceFiles/mtproto/mtp_instance.cpp
+    features:
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Enforce ghost privacy before native send; keep request IDs, callback parsing and cancellation in the existing request registry.
+    anchor: Unigram::Ghost::Intercept
+    budget:
+      max_hunks: 3
+      max_added_lines: 8
+    acceptance:
+      - ghost-mode-requests
+  - id: unigram-translation-logout-purge
+    path: Telegram/SourceFiles/main/main_account.cpp
+    features:
+      - message-history
+      - translation
+    owner: desktop-translation
+    purpose: Connect donor translation selection, cancellation and cache invalidation to the existing client surface. Preserve account-scoped encrypted message history and connect its native actions.
+    anchor: CancelAccountTranslation
+    budget:
+      max_hunks: 3
+      max_added_lines: 7
+    acceptance:
+      - message-history-archive
+      - message-history-runtime
+      - translation-donor-regression
+  - id: unigram-translation-rich-box
+    path: Telegram/SourceFiles/boxes/translate_box.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Route rich-message translation through the donor provider and preserve native preview.
+    anchor: Unigram::Translation
+    budget:
+      max_hunks: 6
+      max_added_lines: 17
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-message-menu
+    path: Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+    features:
+      - message-history
+      - translation
+      - general-settings
+      - chat-settings
+    owner: desktop-translation
+    purpose: Attach donor inline and selected-message translation actions to the native context menu; port the NagramX General setting at the native runtime boundary. Preserve account-scoped encrypted message history and connect its native actions.
+    anchor: Unigram::Translation
+    budget:
+      max_hunks: 28
+      max_added_lines: 357
+    acceptance:
+      - message-history-inline-menu
+      - message-history-archive
+      - message-history-runtime
+      - translation-donor-regression
+      - general-settings-static-regression
+      - chat-settings-regression
+  - id: unigram-translation-poll
+    path: Telegram/SourceFiles/history/view/media/history_view_poll.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Render translated poll text while retaining poll answer identity and live votes.
+    anchor: Unigram::Translation
+    budget:
+      max_hunks: 6
+      max_added_lines: 12
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-poll-version
+    path: Telegram/SourceFiles/history/view/media/history_view_poll.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Invalidate poll layout when the translated overlay changes.
+    anchor: _unigramTranslationVersion
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-instant-view
+    path: Telegram/SourceFiles/iv/iv_instance.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Own article translation and connect it to the native viewer menu and lifecycle.
+    anchor: Unigram::Translation
+    budget:
+      max_hunks: 4
+      max_added_lines: 17
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-instant-view-options
+    path: Telegram/SourceFiles/iv/markdown/iv_markdown_common.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Expose native viewer menu and leave-page callbacks.
+    anchor: extendMenu
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-instant-view-menu
+    path: Telegram/SourceFiles/iv/markdown/iv_markdown_controller.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Invoke article menu and leave-page callbacks from the native viewer.
+    anchor: extendMenu
+    budget:
+      max_hunks: 3
+      max_added_lines: 6
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-input
+    path: Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+    features:
+      - translation
+      - chat-settings
+      - local-premium
+    owner: desktop-translation
+    purpose: Attach input translation to native compose and send-menu extension points. Also resolve account-local Premium presentation and editor behavior.
+    anchor: Unigram::Translation
+    budget:
+      max_hunks: 16
+      max_added_lines: 41
+    acceptance:
+      - translation-donor-regression
+      - chat-settings-regression
+      - local-premium-runtime
+  - id: unigram-translation-send-menu
+    path: Telegram/SourceFiles/menu/menu_send.cpp
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Allow the caller to extend the prepared send menu.
+    anchor: extendMenu
+    budget:
+      max_hunks: 2
+      max_added_lines: 6
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-translation-send-menu-header
+    path: Telegram/SourceFiles/menu/menu_send.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Declare the optional send-menu extension callback.
+    anchor: extendMenu
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - translation-donor-regression
+  - id: unigram-general-data-data-auto-download
+    path: Telegram/SourceFiles/data/data_auto_download.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-dialogs-dialogs-entry
+    path: Telegram/SourceFiles/dialogs/dialogs_entry.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-dialogs-dialogs-inner-widget
+    path: Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+    features:
+      - general-settings
+      - chat-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Adapt general preferences and install Unigram chat-list presence refresh. Also resolve account-local Premium presentation and editor behavior.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 6
+      max_added_lines: 13
+    acceptance:
+      - general-settings-static-regression
+      - chat-settings-runtime
+      - local-premium-runtime
+  - id: unigram-general-dialogs-ui-dialogs-message-view
+    path: Telegram/SourceFiles/dialogs/ui/dialogs_message_view.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-info-profile-info-profile-actions
+    path: Telegram/SourceFiles/info/profile/info_profile_actions.cpp
+    features:
+      - general-settings
+      - chat-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 10
+      max_added_lines: 56
+    acceptance:
+      - general-settings-static-regression
+      - chat-settings-regression
+  - id: unigram-general-lang-lang-keys
+    path: Telegram/SourceFiles/lang/lang_keys.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 9
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-lang-lang-tag
+    path: Telegram/SourceFiles/lang/lang_tag.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-ui-widgets-chat-filters-tabs-strip
+    path: Telegram/SourceFiles/ui/widgets/chat_filters_tabs_strip.cpp
+    features:
+      - general-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 20
+      max_added_lines: 33
+    acceptance:
+      - general-settings-static-regression
+      - local-premium-runtime
+  - id: unigram-general-window-main-window
+    path: Telegram/SourceFiles/window/main_window.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences at the existing native behavior boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 27
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-window-window-main-menu
+    path: Telegram/SourceFiles/window/window_main_menu.cpp
+    features:
+      - branding
+      - general-settings
+      - ghost-mode
+      - local-premium
+    owner: desktop-settings
+    purpose: Adapt Nagram general preferences and add an account-scoped reactive ghost toggle to the native side menu.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - unigram-branding-assets
+      - general-settings-static-regression
+      - ghost-mode-runtime
+      - local-premium-runtime
+  - id: unigram-translation-transcript
+    path: Telegram/SourceFiles/history/view/media/history_view_document.cpp
+    features:
+      - local-transcription
+      - translation
+    owner: desktop-translation
+    purpose: Render the translated finalized transcript, native local voice controls and Android-style waveform loading; avoid an empty expanded local transcript while recognition has no text.
+    anchor: Unigram::Translation::AuxiliaryText
+    budget:
+      max_hunks: 10
+      max_added_lines: 31
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+      - translation-donor-regression
+  - id: unigram-translation-summary
+    path: Telegram/SourceFiles/history/view/history_view_element.cpp
+    features:
+      - translation
+      - chat-settings
+    owner: desktop-translation
+    purpose: Render translated summary text separately from the original summary.
+    anchor: Unigram::Translation::AuxiliaryText
+    budget:
+      max_hunks: 7
+      max_added_lines: 12
+    acceptance:
+      - translation-donor-regression
+      - chat-settings-regression
+  - id: unigram-general-telegram-sourcefiles-core-ui-integration-cpp
+    path: Telegram/SourceFiles/core/ui_integration.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply the Chats external-link confirmation preference at the native UI boundary.
+    anchor: Unigram::Chats
+    budget:
+      max_hunks: 5
+      max_added_lines: 20
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-general-telegram-sourcefiles-data-data-document-cpp
+    path: Telegram/SourceFiles/data/data_document.cpp
+    features:
+      - local-transcription
+      - general-settings
+    owner: desktop-settings
+    purpose: Port NagramX General preferences and provide an owned in-memory MTProto loader for local transcription.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 6
+      max_added_lines: 37
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-data-data-document-h
+    path: Telegram/SourceFiles/data/data_document.h
+    features:
+      - local-transcription
+      - general-settings
+    owner: desktop-settings
+    purpose: Port NagramX General preferences and provide an owned in-memory MTProto loader for local transcription.
+    anchor: Data::FileOrigin origin = Data::FileOrigin()
+    budget:
+      max_hunks: 6
+      max_added_lines: 9
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-data-data-document-media-cpp
+    path: Telegram/SourceFiles/data/data_document_media.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: DocumentFileNameForSave(_owner, false, QString(), QDir(), origin)
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-data-data-file-click-handler-cpp
+    path: Telegram/SourceFiles/data/data_file_click_handler.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-dialogs-dialogs-widget-cpp
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 21
+      max_added_lines: 36
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-dialogs-dialogs-widget-h
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: _unigramDownloads
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-dialogs-dialogs-widget-style
+    path: Telegram/SourceFiles/dialogs/dialogs_widget.style
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: dialogsUnigramDownloads
+    budget:
+      max_hunks: 1
+      max_added_lines: 6
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-info-profile-tabs-info-profile-tabs-host-cpp
+    path: Telegram/SourceFiles/info/profile/tabs/info_profile_tabs_host.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 12
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-media-view-media-view-overlay-widget-cpp
+    path: Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp
+    features:
+      - general-settings
+      - chat-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 13
+      max_added_lines: 76
+    acceptance:
+      - general-settings-static-regression
+      - chat-settings-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-cpp
+    path: Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-details-mtproto-domain-resolver-h
+    path: Telegram/SourceFiles/mtproto/details/mtproto_domain_resolver.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-session-cpp
+    path: Telegram/SourceFiles/mtproto/session.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 3
+      max_added_lines: 9
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-session-h
+    path: Telegram/SourceFiles/mtproto/session.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-session-private-cpp
+    path: Telegram/SourceFiles/mtproto/session_private.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: clientMetadata
+    budget:
+      max_hunks: 5
+      max_added_lines: 12
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-mtproto-special-config-request-cpp
+    path: Telegram/SourceFiles/mtproto/special_config_request.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 2
+      max_added_lines: 17
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-storage-file-download-cpp
+    path: Telegram/SourceFiles/storage/file_download.cpp
+    features:
+      - local-transcription
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 7
+      max_added_lines: 20
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-ui-image-image-location-cpp
+    path: Telegram/SourceFiles/ui/image/image_location.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 4
+      max_added_lines: 15
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-general-telegram-sourcefiles-window-window-filters-menu-cpp
+    path: Telegram/SourceFiles/window/window_filters_menu.cpp
+    features:
+      - general-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: Unigram::General
+    budget:
+      max_hunks: 13
+      max_added_lines: 21
+    acceptance:
+      - general-settings-static-regression
+      - local-premium-runtime
+  - id: unigram-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
+    path: Telegram/SourceFiles/ui/widgets/chat_filters_tabs_mode.h
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Port the NagramX General setting at the native runtime boundary.
+    anchor: ChatsFiltersTabsMode::TextOnly
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - general-settings-static-regression
+  - id: unigram-chats-telegram-sourcefiles-apiwrap-cpp
+    path: Telegram/SourceFiles/apiwrap.cpp
+    features:
+      - chat-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 8
+      max_added_lines: 87
+    acceptance:
+      - chat-settings-regression
+      - local-premium-runtime
+  - id: unigram-chats-telegram-sourcefiles-boxes-delete-messages-box-cpp
+    path: Telegram/SourceFiles/boxes/delete_messages_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-boxes-moderate-messages-box-cpp
+    path: Telegram/SourceFiles/boxes/moderate_messages_box.cpp
+    features:
+      - chat-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 19
+      max_added_lines: 59
+    acceptance:
+      - chat-settings-regression
+      - local-premium-runtime
+  - id: unigram-chats-telegram-sourcefiles-boxes-send-files-box-cpp
+    path: Telegram/SourceFiles/boxes/send_files_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: if (read.asSticker) {
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-boxes-share-box-cpp
+    path: Telegram/SourceFiles/boxes/share_box.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 25
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-calls-calls-instance-cpp
+    path: Telegram/SourceFiles/calls/calls_instance.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 16
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-calls-calls-instance-h
+    path: Telegram/SourceFiles/calls/calls_instance.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool userConfirmed = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-chat-helpers-chat-helpers-style
+    path: Telegram/SourceFiles/chat_helpers/chat_helpers.style
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigramSmallGifSize
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-chat-helpers-message-field-cpp
+    path: Telegram/SourceFiles/chat_helpers/message_field.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-chat-helpers-stickers-list-widget-cpp
+    path: Telegram/SourceFiles/chat_helpers/stickers_list_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-core-click-handler-types-cpp
+    path: Telegram/SourceFiles/core/click_handler_types.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 7
+      max_added_lines: 27
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-core-click-handler-types-h
+    path: Telegram/SourceFiles/core/click_handler_types.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool userConfirmedUrl = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-core-mime-type-cpp
+    path: Telegram/SourceFiles/core/mime_type.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: if (original->hasFormat(u"application/x-nx-use-sticker"_q)
+    budget:
+      max_hunks: 2
+      max_added_lines: 19
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-core-mime-type-h
+    path: Telegram/SourceFiles/core/mime_type.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: bool asSticker = false;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-data-data-message-reactions-cpp
+    path: Telegram/SourceFiles/data/data_message_reactions.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-data-data-peer-cpp
+    path: Telegram/SourceFiles/data/data_peer.cpp
+    features:
+      - chat-settings
+      - local-premium
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Also resolve account-local Premium presentation and editor behavior.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 7
+      max_added_lines: 24
+    acceptance:
+      - chat-settings-regression
+      - local-premium-runtime
+  - id: unigram-chats-telegram-sourcefiles-data-data-photo-media-cpp
+    path: Telegram/SourceFiles/data/data_photo_media.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void PhotoMedia::clearLocalData() {
+    budget:
+      max_hunks: 1
+      max_added_lines: 6
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-data-data-photo-media-h
+    path: Telegram/SourceFiles/data/data_photo_media.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void clearLocalData();
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-history-item-components-cpp
+    path: Telegram/SourceFiles/history/history_item_components.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-history-widget-cpp
+    path: Telegram/SourceFiles/history/history_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 6
+      max_added_lines: 14
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-controls-history-view-webpage-processor-cpp
+    path: Telegram/SourceFiles/history/view/controls/history_view_webpage_processor.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 6
+      max_added_lines: 18
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-about-view-cpp
+    path: Telegram/SourceFiles/history/view/history_view_about_view.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-cpp
+    path: Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+    features:
+      - chat-settings
+      - message-history
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Render archived deletion status beside the time and preserve the original message ID.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 7
+      max_added_lines: 26
+    acceptance:
+      - chat-settings-regression
+      - message-history-runtime
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
+    path: Telegram/SourceFiles/history/view/history_view_bottom_info.h
+    features:
+      - chat-settings
+      - message-history
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Carry archived deletion status in native bottom-info flags.
+    anchor: int64 messageId = 0;
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+      - message-history-runtime
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-chat-section-cpp
+    path: Telegram/SourceFiles/history/view/history_view_chat_section.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-context-menu-h
+    path: Telegram/SourceFiles/history/view/history_view_context_menu.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void PerformChatQuickAction(not_null<ListWidget*> list, not_null<Element*> view, int action);
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-corner-buttons-cpp
+    path: Telegram/SourceFiles/history/view/history_view_corner_buttons.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-list-widget-cpp
+    path: Telegram/SourceFiles/history/view/history_view_list_widget.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 10
+      max_added_lines: 76
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-list-widget-h
+    path: Telegram/SourceFiles/history/view/history_view_list_widget.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void showContextMenu(QContextMenuEvent *e, bool showFromTouch = false, bool forceReactions = false);
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-message-cpp
+    path: Telegram/SourceFiles/history/view/history_view_message.cpp
+    features:
+      - chat-settings
+      - translation
+    owner: desktop-settings
+    purpose: Apply Chats preferences and paint pending message translation with the native text layout.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 8
+      max_added_lines: 14
+    acceptance:
+      - chat-settings-regression
+      - translation-donor-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-reply-cpp
+    path: Telegram/SourceFiles/history/view/history_view_reply.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 5
+      max_added_lines: 6
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-scheduled-section-cpp
+    path: Telegram/SourceFiles/history/view/history_view_scheduled_section.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-cpp
+    path: Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+    features:
+      - chat-settings
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Apply Chats preferences and reserve title space for a synchronized ghost indicator with native tooltips.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 10
+      max_added_lines: 30
+    acceptance:
+      - chat-settings-regression
+      - ghost-mode-runtime
+  - id: unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-h
+    path: Telegram/SourceFiles/history/view/history_view_top_bar_widget.h
+    features:
+      - chat-settings
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Own the ghost title badge with the native top bar lifetime.
+    anchor: bool _unigramTitleHidden = false;
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+      - ghost-mode-runtime
+  - id: unigram-chats-telegram-sourcefiles-history-view-media-history-view-gif-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_gif.cpp
+    features:
+      - local-transcription
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary. Display native round video transcription controls for the local backend.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 5
+      max_added_lines: 14
+    acceptance:
+      - local-transcription-static
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-media-history-view-gif-h
+    path: Telegram/SourceFiles/history/view/media/history_view_gif.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: QImage clipboardFrame() const;
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-media-history-view-photo-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_photo.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-history-view-media-history-view-sticker-cpp
+    path: Telegram/SourceFiles/history/view/media/history_view_sticker.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-info-profile-info-profile-actions-style
+    path: Telegram/SourceFiles/info/profile/info_profile_actions.style
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigramChatAboutCollapsed
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-media-player-media-player-instance-cpp
+    path: Telegram/SourceFiles/media/player/media_player_instance.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-media-stories-media-stories-reply-cpp
+    path: Telegram/SourceFiles/media/stories/media_stories_reply.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-cpp
+    path: Telegram/SourceFiles/media/streaming/media_streaming_reader.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void Reader::RemoveFromCache(
+    budget:
+      max_hunks: 1
+      max_added_lines: 13
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-media-streaming-media-streaming-reader-h
+    path: Telegram/SourceFiles/media/streaming/media_streaming_reader.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: static void RemoveFromCache(
+    budget:
+      max_hunks: 1
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-media-view-media-view-overlay-widget-h
+    path: Telegram/SourceFiles/media/view/media_view_overlay_widget.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: void forwardMedia(bool hideAuthor = false);
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-settings-business-settings-shortcut-messages-cpp
+    path: Telegram/SourceFiles/settings/business/settings_shortcut_messages.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: read.asSticker ? false
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-telegram-sourcefiles-settings-settings-style
+    path: Telegram/SourceFiles/settings/settings.style
+    features:
+      - chat-settings
+      - ghost-mode
+    owner: desktop-settings
+    purpose: Apply native Unigram settings styles and theme-aware cloud/ghost icon masks.
+    anchor: unigramGeneralSettingsButtonStyle
+    budget:
+      max_hunks: 2
+      max_added_lines: 41
+    acceptance:
+      - chat-settings-regression
+      - ghost-mode-runtime
+  - id: unigram-chats-telegram-sourcefiles-ui-peer-video-userpic-player-cpp
+    path: Telegram/SourceFiles/ui/peer/video_userpic_player.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Apply Chats preferences at the native UI or behavior boundary.
+    anchor: unigram/settings/chat_settings.h
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - chat-settings-regression
+  - id: unigram-chats-dialog-presence-source
+    path: Telegram/SourceFiles/dialogs/dialogs_row.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Delegate chat-list presence colors and cache invalidation to Unigram modules.
+    anchor: Unigram::Chats::DialogPresence
+    budget:
+      max_hunks: 7
+      max_added_lines: 7
+    acceptance:
+      - chat-settings-regression
+      - chat-settings-runtime
+  - id: unigram-chats-dialog-presence-cache
+    path: Telegram/SourceFiles/dialogs/dialogs_row.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Delegate chat-list presence colors and cache invalidation to Unigram modules.
+    anchor: unigramPresenceColor
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - chat-settings-regression
+      - chat-settings-runtime
+  - id: unigram-local-transcription-shutdown
+    path: Telegram/SourceFiles/core/application.cpp
+    features:
+      - device-profile
+      - local-transcription
+      - settings-sync
+      - embedded-xray
+    owner: desktop-transcription
+    purpose: Cancel all local transcription operations before application teardown begins. Protect profile startup and storage with the OS device key. Start the server synchronization coordinator after native settings recovery. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    anchor: Unigram::Transcription::Shutdown()
+    budget:
+      max_hunks: 9
+      max_added_lines: 63
+    acceptance:
+      - xray-runtime
+      - device-profile-source
+      - device-profile-runtime
+      - local-transcription-static
+      - local-transcription-runtime
+      - settings-server-runtime
+  - id: unigram-local-transcription-api-transcribes-h
+    path: Telegram/SourceFiles/api/api_transcribes.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Own cancellable local transcription with the native session service.
+    anchor: LocalTranscriber
+    budget:
+      max_hunks: 6
+      max_added_lines: 14
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: unigram-local-transcription-api-transcribes-cpp
+    path: Telegram/SourceFiles/api/api_transcribes.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Route local transcription to the worker and show progress and retryable results without cloud fallback.
+    anchor: loadLocal
+    budget:
+      max_hunks: 4
+      max_added_lines: 82
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: unigram-local-transcription-history-view-transcribe-button-cpp
+    path: Telegram/SourceFiles/history/view/history_view_transcribe_button.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Dispatch local transcription before premium and trial restrictions, and render the Android-style outline with a finite loading fade.
+    anchor: localFor
+    budget:
+      max_hunks: 14
+      max_added_lines: 41
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: unigram-local-transcription-loading-button-header
+    path: Telegram/SourceFiles/history/view/history_view_transcribe_button.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Expose the loading phase and opacity to the voice waveform, with an owned fade timeline.
+    anchor: loadingOpacity
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: unigram-local-transcription-loading-stroke-style
+    path: Telegram/SourceFiles/ui/chat/chat.style
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Scale the Android-equivalent transcription outline width with the native chat style.
+    anchor: historyTranscribeLoadingStroke
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - local-transcription-static
+      - local-transcription-runtime
+  - id: unigram-message-history-data-session
+    path: Telegram/SourceFiles/data/data_session.cpp
+    features:
+      - message-history
+      - local-premium
+    owner: desktop-history
+    purpose: Capture ordinary received messages and previous edits before native update or deletion; keep the encrypted archive outside native chat history.
+    anchor: Unigram::History
+    budget:
+      max_hunks: 13
+      max_added_lines: 22
+    acceptance:
+      - message-history-archive
+      - message-history-runtime
+      - local-premium-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-main-main-domain-cpp
+    path: Telegram/SourceFiles/main/main_domain.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: if (!_local->startFromScratch())
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-storage-localstorage-cpp
+    path: Telegram/SourceFiles/storage/localstorage.cpp
+    features:
+      - device-profile
+      - settings-sync
+    owner: desktop-security
+    purpose: Provide checked settings-import writes and recover before profile consumers. Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Unigram::Profile::StartSettings
+    budget:
+      max_hunks: 25
+      max_added_lines: 162
+    acceptance:
+      - settings-transfer-runtime
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-storage-localstorage-h
+    path: Telegram/SourceFiles/storage/localstorage.h
+    features:
+      - device-profile
+      - settings-sync
+    owner: desktop-security
+    purpose: Provide checked settings-import writes and recover before profile consumers. Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: bool retryDeviceSettings();
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - settings-transfer-runtime
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-storage-storage-account-h
+    path: Telegram/SourceFiles/storage/storage_account.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: profilePath()
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-storage-storage-domain-cpp
+    path: Telegram/SourceFiles/storage/storage_domain.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Unigram::Profile::CommitRoot
+    budget:
+      max_hunks: 28
+      max_added_lines: 100
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-storage-storage-domain-h
+    path: Telegram/SourceFiles/storage/storage_domain.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: DeviceKeyUnavailable
+    budget:
+      max_hunks: 8
+      max_added_lines: 13
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-window-window-lock-widgets-cpp
+    path: Telegram/SourceFiles/window/window_lock_widgets.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Unigram::Profile::DeviceKey::ErrorText()
+    budget:
+      max_hunks: 7
+      max_added_lines: 23
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-sourcefiles-window-window-unlock-passcode-box-cpp
+    path: Telegram/SourceFiles/window/window_unlock_passcode_box.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
+    anchor: Unigram::Profile::DeviceKey::ErrorText()
+    budget:
+      max_hunks: 2
+      max_added_lines: 6
+    acceptance:
+      - device-profile-source
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-cpp
+    path: Telegram/lib_storage/storage/cache/storage_cache_database_object.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: readValueData
+    budget:
+      max_hunks: 16
+      max_added_lines: 85
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-lib-storage-storage-cache-storage-cache-database-object-h
+    path: Telegram/lib_storage/storage/cache/storage_cache_database_object.h
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: readBinlog
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-lib-storage-storage-storage-encrypted-file-cpp
+    path: Telegram/lib_storage/storage/storage_encrypted_file.cpp
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: dataSize % kBlockSize
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: unigram-device-profile-telegram-lib-storage-cmakelists-txt
+    path: Telegram/lib_storage/CMakeLists.txt
+    features:
+      - device-profile
+    owner: desktop-security
+    purpose: Authenticate cached media and private profile files at the native storage boundary.
+    anchor: storage_cache_authentication.h
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - device-profile-source
+      - device-profile-crypto
+      - device-profile-runtime
+  - id: unigram-local-transcription-telegram-sourcefiles-storage-file-download-h
+    path: Telegram/SourceFiles/storage/file_download.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - local-transcription-static
+  - id: unigram-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-cpp
+    path: Telegram/SourceFiles/storage/file_download_mtproto.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - local-transcription-static
+  - id: unigram-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-h
+    path: Telegram/SourceFiles/storage/file_download_mtproto.h
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Preserve bounded private in-memory media and authenticated file access.
+    anchor: memoryLimit
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - local-transcription-static
+  - id: unigram-settings-transfer-core
+    path: Telegram/SourceFiles/core/core_settings.cpp
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Defer reactive changes until settings import commits and preserve native values hidden by portable settings adapters for rollback.
+    anchor: Unigram::SettingsTransfer::InTransaction
+    budget:
+      max_hunks: 4
+      max_added_lines: 69
+    acceptance:
+      - settings-transfer-runtime
+  - id: unigram-settings-transfer-core-header
+    path: Telegram/SourceFiles/core/core_settings.h
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Expose bounded local settings recovery state and deferred notifications.
+    anchor: settingsImportCheckpoint
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - settings-transfer-runtime
+  - id: unigram-settings-sync-ssh-helper
+    path: Telegram/SourceFiles/main.cpp
+    features:
+      - settings-sync
+    owner: desktop-settings
+    purpose: Handle the native SSH askpass helper before launching the GUI; passwords pass only through a private local socket.
+    anchor: Unigram::ServerSync::RunSetupHelper
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - settings-server-runtime
+  - id: unigram-message-history-timeline
+    path: Telegram/SourceFiles/history/history.cpp
+    features:
+      - message-history
+      - local-premium
+    owner: desktop-history
+    purpose: Restore archived deletion copies through native client-side insertion without changing the server unread state.
+    anchor: Unigram::History::RestoreInline
+    budget:
+      max_hunks: 6
+      max_added_lines: 20
+    acceptance:
+      - message-history-runtime
+      - local-premium-runtime
+  - id: unigram-message-history-main-slice
+    path: Telegram/SourceFiles/data/data_history_messages.cpp
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Include local deletion copies in native history slices and preserve their original message ordering.
+    anchor: Unigram::History::RestoreInline
+    budget:
+      max_hunks: 4
+      max_added_lines: 16
+    acceptance:
+      - message-history-runtime
+  - id: unigram-message-history-topic-slice
+    path: Telegram/SourceFiles/data/data_replies_list.cpp
+    features:
+      - message-history
+      - ghost-mode
+    owner: desktop-history
+    purpose: Include local deletion copies in topic slices, preserve original ordering and keep unread state when ghost read receipts are blocked.
+    anchor: Unigram::History::RestoreInline
+    budget:
+      max_hunks: 6
+      max_added_lines: 10
+    acceptance:
+      - message-history-runtime
+      - ghost-mode-runtime
+  - id: unigram-message-history-timeline-header
+    path: Telegram/SourceFiles/history/history.h
+    features:
+      - message-history
+    owner: desktop-history
+    purpose: Expose native insertion of a retained local message in an already loaded chat.
+    anchor: insertLocalMessage
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - message-history-runtime
+  - id: unigram-premium-api-compose-with-ai
+    path: Telegram/SourceFiles/api/api_compose_with_ai.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 3
+      max_added_lines: 14
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-compose-ai-box
+    path: Telegram/SourceFiles/boxes/compose_ai_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 25
+      max_added_lines: 102
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-create-ai-box
+    path: Telegram/SourceFiles/boxes/create_ai_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 2
+      max_added_lines: 8
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-edit-peer-color-box
+    path: Telegram/SourceFiles/boxes/peers/edit_peer_color_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 3
+      max_added_lines: 21
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-sponsored-messages
+    path: Telegram/SourceFiles/data/components/sponsored_messages.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 6
+      max_added_lines: 19
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-sponsored-messages-header
+    path: Telegram/SourceFiles/data/components/sponsored_messages.h
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: _premiumLifetime
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-data-emoji-statuses
+    path: Telegram/SourceFiles/data/data_emoji_statuses.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 2
+      max_added_lines: 9
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-data-peer
+    path: Telegram/SourceFiles/data/data_peer.h
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram appearance overrides
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-info-profile-emoji-status-panel
+    path: Telegram/SourceFiles/info/profile/info_profile_emoji_status_panel.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-info-profile-values
+    path: Telegram/SourceFiles/info/profile/info_profile_values.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 2
+      max_added_lines: 10
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-iv-editor-session
+    path: Telegram/SourceFiles/iv/editor/iv_editor_session.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 14
+      max_added_lines: 53
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-compose-ai-button-factory
+    path: Telegram/SourceFiles/ui/controls/compose_ai_button_factory.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-unread-badge
+    path: Telegram/SourceFiles/ui/unread_badge.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 3
+      max_added_lines: 4
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-api-peer-search
+    path: Telegram/SourceFiles/api/api_peer_search.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-api-chat-filters
+    path: Telegram/SourceFiles/api/api_chat_filters.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-api-chat-filters-remove-manager
+    path: Telegram/SourceFiles/api/api_chat_filters_remove_manager.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-choose-filter-box
+    path: Telegram/SourceFiles/boxes/choose_filter_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 7
+      max_added_lines: 18
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-choose-filter-box-header
+    path: Telegram/SourceFiles/boxes/choose_filter_box.h
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: _local
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-edit-filter-box
+    path: Telegram/SourceFiles/boxes/filters/edit_filter_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 12
+      max_added_lines: 20
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-data-chat-filters
+    path: Telegram/SourceFiles/data/data_chat_filters.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 13
+      max_added_lines: 41
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-data-chat-filters-header
+    path: Telegram/SourceFiles/data/data_chat_filters.h
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: reloadLocal
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-data-folder
+    path: Telegram/SourceFiles/data/data_folder.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-settings-folders
+    path: Telegram/SourceFiles/settings/sections/settings_folders.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 11
+      max_added_lines: 58
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-premium-limits-box
+    path: Telegram/SourceFiles/boxes/premium_limits_box.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::LocalFolders
+    budget:
+      max_hunks: 2
+      max_added_lines: 12
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-premium-iv-editor-widget
+    path: Telegram/SourceFiles/iv/editor/iv_editor_widget.cpp
+    features:
+      - local-premium
+    owner: desktop-settings
+    purpose: Resolve local Premium presentation and native editor actions.
+    anchor: Unigram::Premium
+    budget:
+      max_hunks: 4
+      max_added_lines: 22
+    acceptance:
+      - local-premium-runtime
+  - id: unigram-telegram-resources-art-icon128-png
+    path: Telegram/Resources/art/icon128.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon128@2x-png
+    path: Telegram/Resources/art/icon128@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon16-png
+    path: Telegram/Resources/art/icon16.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon16@2x-png
+    path: Telegram/Resources/art/icon16@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon256-ico
+    path: Telegram/Resources/art/icon256.ico
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon256-png
+    path: Telegram/Resources/art/icon256.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon256@2x-png
+    path: Telegram/Resources/art/icon256@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon32-png
+    path: Telegram/Resources/art/icon32.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon32@2x-png
+    path: Telegram/Resources/art/icon32@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon48-png
+    path: Telegram/Resources/art/icon48.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon48@2x-png
+    path: Telegram/Resources/art/icon48@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon512-png
+    path: Telegram/Resources/art/icon512.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon512@2x-png
+    path: Telegram/Resources/art/icon512@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon64-png
+    path: Telegram/Resources/art/icon64.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon64@2x-png
+    path: Telegram/Resources/art/icon64@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-icon_round512@2x-png
+    path: Telegram/Resources/art/icon_round512@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-logo_256-png
+    path: Telegram/Resources/art/logo_256.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-art-logo_256_no_margin-png
+    path: Telegram/Resources/art/logo_256_no_margin.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-mac_tray_icon-png
+    path: Telegram/Resources/icons/mac_tray_icon.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-mac_tray_icon@2x-png
+    path: Telegram/Resources/icons/mac_tray_icon@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-mac_tray_icon@3x-png
+    path: Telegram/Resources/icons/mac_tray_icon@3x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-tray_monochrome-svg
+    path: Telegram/Resources/icons/tray_monochrome.svg
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-tray_monochrome_attention-svg
+    path: Telegram/Resources/icons/tray_monochrome_attention.svg
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-icons-tray_monochrome_mute-svg
+    path: Telegram/Resources/icons/tray_monochrome_mute.svg
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-appxmanifest-xml
+    path: Telegram/Resources/uwp/AppX/AppxManifest.xml
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 8
+      max_added_lines: 10
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo-logo-scale-100-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo/logo.scale-100.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo-logo-scale-125-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo/logo.scale-125.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo-logo-scale-150-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo/logo.scale-150.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo-logo-scale-200-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo/logo.scale-200.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo-logo-scale-400-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo/logo.scale-400.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo150-logo150-scale-100-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo150/logo150.scale-100.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo150-logo150-scale-125-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo150/logo150.scale-125.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo150-logo150-scale-150-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo150/logo150.scale-150.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo150-logo150-scale-200-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo150/logo150.scale-200.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo150-logo150-scale-400-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo150/logo150.scale-400.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-scale-100-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.scale-100.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-scale-125-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.scale-125.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-scale-150-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.scale-150.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-scale-200-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.scale-200.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-scale-400-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.scale-400.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-16-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-16.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-16_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-16_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-20-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-20.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-20_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-20_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-24-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-24.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-24_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-24_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-256-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-256.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-256_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-256_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-30-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-30.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-30_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-30_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-32-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-32.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-32_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-32_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-36-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-36.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-36_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-36_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-40-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-40.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-40_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-40_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-48-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-48.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-48_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-48_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-60-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-60.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-60_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-60_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-64-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-64.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-64_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-64_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-72-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-72.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-72_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-72_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-80-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-80.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-80_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-80_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-96-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-96.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-uwp-appx-assets-logo44-logo44-targetsize-96_altform-unplated-png
+    path: Telegram/Resources/uwp/AppX/Assets/logo44/logo44.targetsize-96_altform-unplated.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-resources-winrc-telegram-rc
+    path: Telegram/Resources/winrc/Telegram.rc
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-sourcefiles-core-version-h
+    path: Telegram/SourceFiles/core/version.h
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 1
+      max_added_lines: 4
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-plist
+    path: Telegram/Telegram.plist
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon128-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon128.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon128@2x-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon128@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon16-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon16.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon16@2x-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon16@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon256-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon256.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon256@2x-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon256@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon32-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon32.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon32@2x-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon32@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon512-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon512.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-telegram-telegram-images-xcassets-icon-appiconset-icon512@2x-png
+    path: Telegram/Telegram/Images.xcassets/Icon.appiconset/icon512@2x.png
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 0
+      max_added_lines: 0
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-lib-xdg-org-unigram-desktop-desktop
+    path: lib/xdg/org.unigram.desktop.desktop
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 3
+      max_added_lines: 6
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-lib-xdg-org-unigram-desktop-metainfo-xml
+    path: lib/xdg/org.unigram.desktop.metainfo.xml
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Apply Unigram application artwork and visible naming.
+    budget:
+      max_hunks: 5
+      max_added_lines: 5
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-ffmpeg-channel-layout-result
+    path: Telegram/build/prepare/prepare.py
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Apply the FFmpeg channel-layout return-value fix before preparing the new dependency.
+    budget:
+      max_hunks: 2
+      max_added_lines: 6
+    acceptance:
+      - ffmpeg-channel-layout-build
+  - id: unigram-patch-line-endings
+    path: .gitattributes
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Keep executable scripts and dependency patches in their required line-ending format.
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - ffmpeg-channel-layout-build
+  - id: unigram-mac-build-identity
+    path: Telegram/build/build_mac.py
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep application packaging and metadata aligned with the Unigram binary and identity.
+    anchor: binary_name =
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-mac-store-binary
+    path: Telegram/build/mac_store_upload.sh
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep application packaging and metadata aligned with the Unigram binary and identity.
+    anchor: BinaryName="Unigram Lite"
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-appstream-identity
+    path: Telegram/build/changelog2appstream.py
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep application packaging and metadata aligned with the Unigram binary and identity.
+    anchor: org.unigram.desktop.metainfo.xml
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-updater-identity
+    path: Telegram/SourceFiles/_other/updater_win.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram.exe
+    budget:
+      max_hunks: 11
+      max_added_lines: 11
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-startup-binary
+    path: Telegram/SourceFiles/_other/startup_task_win.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram.exe
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-mac-updater-bundle
+    path: Telegram/SourceFiles/_other/updater_osx.m
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram.app
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-mac-update-payload
+    path: Telegram/SourceFiles/core/update_checker.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: tupdates/temp/Unigram.app
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-mac-store-download-folder
+    path: Telegram/SourceFiles/core/file_utilities.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram Lite
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-integration-identity
+    path: Telegram/SourceFiles/platform/win/specific_win.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram.lnk
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-shortcut-identity
+    path: Telegram/SourceFiles/platform/win/windows_app_user_model_id.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    anchor: Unigram.UnigramDesktop
+    budget:
+      max_hunks: 6
+      max_added_lines: 7
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-resource-prefixes
+    path: Telegram/Resources/qrc/telegram/telegram.qrc
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep resource and platform integration aligned with the Unigram identity.
+    anchor: unigram/bootstrap-online
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-updater-publisher
+    path: Telegram/Resources/winrc/Updater.rc
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep resource and platform integration aligned with the Unigram identity.
+    anchor: Unigram LLC
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-qt-application-identity
+    path: Telegram/SourceFiles/core/launcher.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep resource and platform integration aligned with the Unigram identity.
+    anchor: setOrganizationName(u"Unigram LLC"_q)
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-linux-launcher-identity
+    path: Telegram/SourceFiles/platform/linux/specific_linux.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep resource and platform integration aligned with the Unigram identity.
+    anchor: org.unigram.desktop
+    budget:
+      max_hunks: 6
+      max_added_lines: 6
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-linux-dbus-launcher
+    path: lib/xdg/org.unigram.desktop.service
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Keep resource and platform integration aligned with the Unigram identity.
+    anchor: Name=org.unigram.desktop
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-toast-identity
+    path: Telegram/SourceFiles/platform/win/windows_toast_activator.h
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Give Unigram its own notification activation class without replacing Telegram registration.
+    anchor: 6163E357-8A6B-53A7-8742-5D420679906F
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - unigram-branding-assets
+  - id: unigram-windows-startup-task-identity
+    path: Telegram/SourceFiles/platform/win/windows_autostart_task.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Resolve the same Unigram startup task declared in the application manifest.
+    anchor: UnigramStartupTask
+    budget:
+      max_hunks: 2
+      max_added_lines: 2
+    acceptance:
+      - unigram-branding-assets
+
+  - id: unigram-branding-about-box
+    path: Telegram/SourceFiles/boxes/about_box.cpp
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Separate Unigram development branding from the upstream Telegram version.
+    anchor: box->setTitle(u"Unigram Desktop"_q)
+    budget:
+      max_hunks: 2
+      max_added_lines: 12
+    acceptance:
+      - unigram-branding-assets
+
+  - id: unigram-branding-main-menu-header
+    path: Telegram/SourceFiles/window/window_main_menu.h
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Separate Unigram development branding from the upstream Telegram version.
+    anchor: _telegramVersion
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+
+  - id: unigram-branding-main-menu-style
+    path: Telegram/SourceFiles/window/window_main_menu.style
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Separate Unigram development branding from the upstream Telegram version.
+    anchor: mainMenuTelegramVersionBottom
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - unigram-branding-assets

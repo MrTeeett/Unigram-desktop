@@ -1,0 +1,54 @@
+schema_version: 1
+id: unigram-foundation
+title: Unigram desktop foundation
+catalog_ids:
+  - F-CAP-001
+  - F-HOOK-001
+platforms:
+  - desktop
+owners:
+  - desktop-foundation
+owned_paths:
+  - .fork/patches/ffmpeg-chnl-result.patch
+  - .fork/contracts/translation-providers.v1.json
+  - .fork/contracts.lock.json
+  - .fork/schemas/translation-provider-catalog.schema.json
+  - .fork/tests/check_contract_lock.py
+  - Telegram/SourceFiles/unigram/capability.cpp
+  - Telegram/SourceFiles/unigram/capability.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_capability_id.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_capability_resolution.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_connection_ledger_entry.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_network_decision.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_network_policy.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_network_purpose.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_telemetry_category.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_translation_provider.h
+  - Telegram/cmake/unigram.cmake
+integration_paths:
+  - Telegram/build/prepare/prepare.py
+  - .gitattributes
+  - .gitmodules
+hooks:
+  - unigram-ffmpeg-channel-layout-result
+  - unigram-patch-line-endings
+  - unigram-foundation-cmake
+  - unigram-build-artifacts-ignore
+  - unigram-pinned-submodule-source
+external_endpoints: []
+dependencies:
+  - repository: nx-shared
+    commit: de1bc1313ac189d35da8285d1a19629402d96856
+acceptance_tests:
+  - id: ffmpeg-channel-layout-build
+    kind: build
+    requirement: Rebuild FFmpeg 8.1.3 with no uninitialized return value in mov_read_chnl; preserve the channel-layout parser result.
+  - id: shared-contract-lock
+    kind: static
+    command: python3 .fork/tests/check_contract_lock.py
+  - id: capability-resolution
+    kind: unit
+    requirement: Every strategy resolves deterministically from server entitlement and its explicit local or alternative implementation flag.
+  - id: upstream-touch-budget
+    kind: static
+    requirement: Keep Unigram runtime code behind its include hook; declare the executable, bundle and package identity changes explicitly.

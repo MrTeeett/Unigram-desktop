@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/image/image_location.h"
+#include "unigram/settings/map_preview.h"
 
 #include "ui/image/image.h"
 #include "platform/platform_specific.h"
@@ -701,6 +702,11 @@ InMemoryKey inMemoryKey(const WebFileLocation &location) {
 }
 
 InMemoryKey inMemoryKey(const GeoPointLocation &location) {
+	if (Unigram::General::Int(u"MapPreviewProvider"_q) == 1) {
+		return inMemoryKey(PlainUrlLocation{ Unigram::General::MapPreviewUrl(location) });
+	} else if (Unigram::General::Int(u"MapPreviewProvider"_q) == 2) {
+		return {};
+	}
 	return InMemoryKey(
 		(uint64(base::SafeRound(
 			std::abs(location.lat + 360.) * 1000000)) << 32)
@@ -955,9 +961,13 @@ DownloadLocation DownloadLocation::convertToModernPeerPhoto(
 
 Storage::Cache::Key DownloadLocation::cacheKey() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return Data::ValidGeoCoordinates(data.lat, data.lon)
-			? Data::GeoPointCacheKey(data)
-			: Storage::Cache::Key();
+		if (!Data::ValidGeoCoordinates(data.lat, data.lon)) {
+			return Storage::Cache::Key();
+		}
+		return Unigram::General::Int(u"MapPreviewProvider"_q) == 1
+			? Data::UrlCacheKey(Unigram::General::MapPreviewUrl(data))
+			: Unigram::General::Int(u"MapPreviewProvider"_q) == 2
+			? Storage::Cache::Key() : Data::GeoPointCacheKey(data);
 	}, [](const StorageFileLocation &data) {
 		return data.valid()
 			? data.cacheKey()
@@ -985,7 +995,8 @@ Storage::Cache::Key DownloadLocation::bigFileBaseCacheKey() const {
 
 bool DownloadLocation::valid() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return Data::ValidGeoCoordinates(data.lat, data.lon);
+		return Unigram::General::Int(u"MapPreviewProvider"_q) != 2
+			&& Data::ValidGeoCoordinates(data.lat, data.lon);
 	}, [](const StorageFileLocation &data) {
 		return data.valid();
 	}, [](const WebFileLocation &data) {

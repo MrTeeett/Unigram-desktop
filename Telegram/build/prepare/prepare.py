@@ -1186,9 +1186,15 @@ stage('regex', """
     git clone -b boost-1.83.0 https://github.com/boostorg/regex.git
 """)
 
+unigramFfmpegPatch = os.path.realpath(scriptPath + '/../../../.fork/patches/ffmpeg-chnl-result.patch').replace('\\', '/')
+
 stage('ffmpeg', """
     git clone -b n8.1.3 https://github.com/FFmpeg/FFmpeg.git ffmpeg
     cd ffmpeg
+""" + f'''
+depends:{unigramFfmpegPatch}
+    git apply "{unigramFfmpegPatch}"
+''' + """
 depends:patches/ffmpeg/*.patch
 win:
     for %%i in (..\\patches\\ffmpeg\\*.patch) do (

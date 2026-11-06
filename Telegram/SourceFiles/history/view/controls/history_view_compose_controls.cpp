@@ -5,9 +5,13 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "history/view/controls/history_view_compose_controls.h"
 
 #include "history/view/controls/history_view_bot_menu_button.h"
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/quick_replies_box.h"
+#include "unigram/translation/input_translation.h"
 
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
@@ -2497,7 +2501,9 @@ void ComposeControls::showForGrab() {
 }
 
 TextWithTags ComposeControls::getTextWithAppliedMarkdown() const {
-	return _field->getTextWithAppliedMarkdown();
+	return Unigram::Chats::Bool(u"DisableMarkdown"_q)
+		? _field->getTextWithTags()
+		: _field->getTextWithAppliedMarkdown();
 }
 
 void ComposeControls::clear(bool keepReply) {
@@ -3248,6 +3254,8 @@ void ComposeControls::initKeyHandler() {
 }
 
 void ComposeControls::initField() {
+	Unigram::Translation::InstallInputTranslation(_show, _field, [=] { return _history; });
+	Unigram::Premium::InstallQuickReplies(_show, _field, [=] { return _history; });
 	_field->setMaxHeight(st::historyComposeFieldMaxHeight);
 	updateSubmitSettings();
 	_field->submits(
@@ -3394,8 +3402,8 @@ void ComposeControls::initFieldAutocomplete() {
 }
 
 void ComposeControls::updateFieldPlaceholder() {
-	_voiceRecordBar->setPauseInsteadSend(_history
-		&& _history->peer->starsPerMessageChecked() > 0);
+	_voiceRecordBar->setPauseInsteadSend(Unigram::Chats::Bool(u"ConfirmAVMessage"_q)
+		|| (_history && _history->peer->starsPerMessageChecked() > 0));
 
 	if (!isEditingMessage() && _isInlineBot) {
 		_field->setPlaceholder(
@@ -3469,6 +3477,11 @@ void ComposeControls::updateFieldPlaceholder() {
 			return tr::lng_message_ph();
 		}
 	}();
+	if (Unigram::Chats::Bool(u"TypeMessageHintUseGroupName"_q) && _history
+		&& !isEditingMessage() && !_isInlineBot
+		&& !_history->peer->starsPerMessageChecked()) {
+		normal = rpl::single(_history->peer->name());
+	}
 	_field->setPlaceholder(rpl::combine(
 		_fieldCustomPlaceholder.value(),
 		std::move(normal)
@@ -4207,7 +4220,11 @@ void ComposeControls::setupSendMenu(
 		},
 		sendAction,
 		&_st.tabbed.menu,
-		&_st.tabbed.icons);
+		&_st.tabbed.icons,
+		[=](not_null<Ui::PopupMenu*> menu) {
+			Unigram::Translation::AddInputTranslationActions(menu, _show, _field, _history);
+			Unigram::Premium::AddInputQuickReplyAction(menu, _show, _field, [=] { return _history; });
+		});
 }
 
 void ComposeControls::initSendAsButton(
@@ -4641,6 +4658,10 @@ void ComposeControls::initVoiceRecordBar() {
 
 void ComposeControls::initAiButton() {
 	_aiButton->hide();
+	Unigram::Premium::Changes() | rpl::on_next([=] {
+		updateAiButtonVisibility();
+		updateExpandButtonVisibility();
+	}, _wrap->lifetime());
 	_aiButton->setAccessibleName(tr::lng_ai_compose_title(tr::now));
 	_aiButton->setClickedCallback([=] {
 		if (_aiTooltipManager) {
@@ -4719,6 +4740,11 @@ void ComposeControls::showRichEditor() {
 	if (!_regularWindow || !_history || !_sendActionFactory) {
 		return;
 	}
+	const auto textForEditor = [=] {
+		const auto &raw = _field->getTextWithTags();
+		return Unigram::Premium::Editor(_session) && raw.tags.empty()
+			? raw : getTextWithAppliedMarkdown();
+	};
 	if (isEditingMessage()) {
 		const auto item = _history->owner().message(_header->editMsgId());
 		if (item) {
@@ -4726,7 +4752,7 @@ void ComposeControls::showRichEditor() {
 				_regularWindow,
 				item,
 				_sendActionFactory(),
-				getTextWithAppliedMarkdown(),
+				textForEditor(),
 				crl::guard(_wrap.get(), [=] {
 					cancelEditMessage();
 				}));
@@ -4740,7 +4766,7 @@ void ComposeControls::showRichEditor() {
 			_history->peer,
 			_sendActionFactory(),
 			sendMenuDetails(),
-			getTextWithAppliedMarkdown(),
+			textForEditor(),
 			crl::guard(_wrap.get(), [=] {
 				migrateScheduledFieldToRichEditor();
 			}),
@@ -4768,7 +4794,7 @@ void ComposeControls::showRichEditor() {
 			|| action.options.shortcutId != expectedShortcutId) {
 			return;
 		}
-		auto fieldText = getTextWithAppliedMarkdown();
+		auto fieldText = textForEditor();
 		using Options = Iv::Editor::ComposeBoxOptions;
 		Iv::Editor::ShowComposeBox(
 			_regularWindow,
@@ -4804,7 +4830,7 @@ void ComposeControls::showRichEditor() {
 			_history->peer,
 			_sendActionFactory(),
 			sendMenuDetails(),
-			getTextWithAppliedMarkdown(),
+			textForEditor(),
 			crl::guard(_wrap.get(), [=] {
 				migrateWelcomeFieldToRichEditor();
 			}),
@@ -4830,7 +4856,7 @@ void ComposeControls::showRichEditor() {
 		_history->peer,
 		_sendActionFactory(),
 		sendMenuDetails(),
-		getTextWithAppliedMarkdown(),
+		textForEditor(),
 		crl::guard(_wrap.get(), [=] {
 			migrateFieldToRichEditor();
 		}),
@@ -5490,6 +5516,10 @@ void ComposeControls::showAiComposeBox() {
 }
 
 void ComposeControls::triggerAiApplyInPlace() {
+	if (_session && Unigram::Premium::AiEditor(_session)) {
+		showAiComposeBox();
+		return;
+	}
 	if (!_session) {
 		return;
 	}
@@ -5728,6 +5758,7 @@ bool ComposeControls::updateSendAsButton(
 		? Main::SendAsType::VideoStream
 		: Main::SendAsType::Message;
 	if (!_features.sendAs
+		|| Unigram::Chats::Bool(u"hideSendAsChannel"_q)
 		|| !peer
 		|| isEditingMessage()
 		|| !session().sendAsPeers().shouldChoose({ peer, type })) {

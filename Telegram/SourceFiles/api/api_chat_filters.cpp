@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_chat_filters.h"
+#include "unigram/settings/local_folders.h"
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
@@ -873,6 +874,10 @@ void SaveNewFilterPinned(
 	const auto &order = session->data().pinnedChatsOrder(filterId);
 	auto &filters = session->data().chatsFilters();
 	const auto &filter = filters.applyUpdatedPinned(filterId, order);
+	if (Unigram::LocalFolders::Enabled(session)) {
+		if (!Unigram::LocalFolders::Save(session, filter)) LOG(("Unigram: Could not save local folder pins."));
+		return;
+	}
 	session->api().request(MTPmessages_UpdateDialogFilter(
 		MTP_flags(MTPmessages_UpdateDialogFilter::Flag::f_filter),
 		MTP_int(filterId),

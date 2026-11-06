@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mtproto/special_config_request.h"
+#include "unigram/settings/dns_resolver.h"
+#include "unigram/settings/general_settings.h"
 
 #include "mtproto/details/mtproto_rsa_public_key.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -233,7 +235,21 @@ SpecialConfigRequest::SpecialConfigRequest(
 	}
 	ranges::reverse(_attempts); // We go from last to first.
 
-	sendNextRequest();
+	const auto dns = Unigram::General::Int(u"DnsType"_q);
+	if (!_timeDoneCallback && (dns == 1 || dns == 3)) {
+		const auto resolver = new Unigram::General::DnsResolver(this);
+		resolver->txt(_domainString, [=](Unigram::General::DnsResult result) {
+			if (result.records.isEmpty()) {
+				sendNextRequest();
+			} else {
+				auto entries = std::vector<DnsEntry>();
+				for (const auto &record : result.records) entries.push_back({ record, 0 });
+				handleResponse(ConcatenateDnsTxtFields(entries));
+			}
+		});
+	} else {
+		sendNextRequest();
+	}
 }
 
 SpecialConfigRequest::SpecialConfigRequest(

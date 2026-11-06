@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/details/mtproto_domain_resolver.h"
 
 #include "base/random.h"
+#include "unigram/settings/general_settings.h"
 #include "base/invoke_queued.h"
 #include "base/call_delayed.h"
 
@@ -187,6 +188,12 @@ DomainResolver::DomainResolver(Fn<void(
 }
 
 void DomainResolver::resolve(const QString &domain) {
+	if (Unigram::General::Int(u"DnsType"_q) != 0) {
+		_unigramResolver.lookup(domain, [=](Unigram::General::DnsResult result) {
+			_callback(domain, result.records, result.expires);
+		});
+		return;
+	}
 	resolve({ domain, false });
 	resolve({ domain, true });
 }

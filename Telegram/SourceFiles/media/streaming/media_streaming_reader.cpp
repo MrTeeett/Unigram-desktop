@@ -197,6 +197,19 @@ void CopyLoaded(
 
 } // namespace
 
+void Reader::RemoveFromCache(
+		Storage::Cache::Database &cache,
+		const Storage::Cache::Key &baseKey,
+		int64 size) {
+	if (!baseKey || size < 0 || size > std::numeric_limits<uint32>::max()) {
+		return;
+	}
+	const auto slices = (size + kInSlice - 1) / kInSlice;
+	for (auto i = int64(0); i <= slices; ++i) {
+		cache.remove({ baseKey.high, baseKey.low + uint64(i) });
+	}
+}
+
 template <int Size>
 bool Reader::StackIntVector<Size>::add(uint32 value) {
 	using namespace rpl::mappers;

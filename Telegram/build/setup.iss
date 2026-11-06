@@ -1,10 +1,13 @@
-#define MyAppShortName "Telegram"
-#define MyAppName "Telegram Desktop"
-#define MyAppPublisher "Telegram FZ-LLC"
-#define MyAppURL "https://desktop.telegram.org"
-#define MyAppExeName "Telegram.exe"
-#define MyAppId "53F49750-6209-4FBF-9CA8-7A333C87D1ED"
+#define MyAppShortName "Unigram"
+#define MyAppName "Unigram Desktop"
+#define MyAppPublisher "Unigram LLC"
+#define MyAppURL "https://github.com/MrTeeett/Progect-NX-Desktop"
+#define MyAppExeName "Unigram.exe"
+#define MyAppId "B6497ECA-5689-5669-B539-5CE6C2284250"
 #define CurrentYear GetDateTimeString('yyyy','','')
+#ifndef MyWebView2Installer
+  #error Supply the architecture-matched Evergreen Standalone Installer as MyWebView2Installer
+#endif
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application.
@@ -13,19 +16,21 @@
 AppId={{{#MyAppId}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppCopyright={#MyAppPublisher} 2014-{#CurrentYear}
+AppCopyright={#MyAppPublisher} {#CurrentYear}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={userappdata}\{#MyAppName}
+DefaultDirName={userappdata}\UnigramDesktop
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir={#ReleasePath}
 SetupIconFile={#SourcePath}..\Resources\art\icon256.ico
 UninstallDisplayName={#MyAppName}
-UninstallDisplayIcon={app}\Telegram.exe
+UninstallDisplayIcon={app}\Unigram.exe
 Compression=lzma
+CompressionThreads=2
+LZMANumBlockThreads=1
 SolidCompression=yes
 DisableStartupPrompt=yes
 PrivilegesRequired=lowest
@@ -34,7 +39,10 @@ CloseApplications=force
 DisableDirPage=no
 DisableProgramGroupPage=no
 WizardStyle=modern
+#ifndef UnigramDebugBuild
 SignTool=sha256
+#endif
+MinVersion=10.0.19041
 
 #ifndef MyOutputBaseFilename
   #if MyBuildTarget == "winarm"
@@ -78,10 +86,23 @@ Name: "ua";      MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#ReleasePath}\Telegram.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\Unigram.exe"; DestDir: "{app}"; Flags: ignoreversion
+#ifndef UnigramDebugBuild
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+Source: "{#MyWebView2Installer}"; DestName: "Unigram-WebView2-Setup.exe"; Flags: dontcopy nocompression
+Source: "{#ReleasePath}\dependencies.json"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+#if MyBuildTarget != "win"
+Source: "{#ReleasePath}\unigram_gguf.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\unigram-xray\libXray.dll"; DestDir: "{app}\unigram-xray"; Flags: ignoreversion
+Source: "{#ReleasePath}\unigram-xray\libxray-MIT.txt"; DestDir: "{app}\unigram-xray"; Flags: ignoreversion
+Source: "{#ReleasePath}\unigram-xray\xray-core-MPL-2.0.txt"; DestDir: "{app}\unigram-xray"; Flags: ignoreversion
+Source: "{#ReleasePath}\unigram-xray\xray-NOTICE.txt"; DestDir: "{app}\unigram-xray"; Flags: ignoreversion
+Source: "{#ReleasePath}\unigram_gguf_avx2.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#ReleasePath}\unigram_whisper_avx2.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+#endif
 #if MyBuildTarget != "winarm"
-Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion
+Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion skipifsourcedoesntexist
 #endif
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
@@ -104,18 +125,41 @@ Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
 Type: filesandordirs; Name: "{app}\modules"
 Type: dirifempty; Name: "{app}"
-Type: files; Name: "{userappdata}\{#MyAppName}\data"
-Type: files; Name: "{userappdata}\{#MyAppName}\data_config"
-Type: files; Name: "{userappdata}\{#MyAppName}\log.txt"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\DebugLogs"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tupdates"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdata"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tcache"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdumps"
-Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\modules"
-Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
 
 [Code]
+function HasWebView2At(Root: Integer): Boolean;
+var
+  Value: String;
+  Version: Int64;
+begin
+  Result := RegQueryStringValue(Root,
+    'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+    'pv', Value) and StrToVersion(Value, Version) and (Version > 0);
+end;
+
+function HasWebView2: Boolean;
+begin
+  Result := HasWebView2At(HKCU) or HasWebView2At(HKLM32);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  if HasWebView2 then Exit;
+  ExtractTemporaryFile('Unigram-WebView2-Setup.exe');
+  if not Exec(ExpandConstant('{tmp}\Unigram-WebView2-Setup.exe'),
+    '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Result := 'Could not start the bundled Microsoft WebView2 installer.';
+    Exit;
+  end;
+  Log(Format('WebView2 installer exit code: %d', [ResultCode]));
+  if not HasWebView2 then
+    Result := Format('Microsoft WebView2 installation failed (code %d). Unigram has not been installed.', [ResultCode]);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var ResultCode: Integer;
 begin

@@ -773,7 +773,7 @@ private:
 	void itemRemoved(not_null<const HistoryItem*> item);
 	QPoint mapPointToItem(QPoint point, const Element *view) const;
 
-	void showContextMenu(QContextMenuEvent *e, bool showFromTouch = false);
+	void showContextMenu(QContextMenuEvent *e, bool showFromTouch = false, bool forceReactions = false);
 	void reactionChosen(ChosenReaction reaction);
 
 	void touchResetSpeed();

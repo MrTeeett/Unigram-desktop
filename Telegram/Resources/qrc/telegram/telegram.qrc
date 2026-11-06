@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/gui">
+    <file alias="unigram/sync-bootstrap">../../unigram/bootstrap-online</file>
     <file alias="art/background.tgv">../../art/background.tgv</file>
     <file alias="art/bg_thumbnail.png">../../art/bg_thumbnail.png</file>
     <file alias="art/bg_initial.jpg">../../art/bg_initial.jpg</file>
@@ -98,6 +99,6 @@
   </qresource>
   <qresource prefix="/misc">
     <file alias="default_shortcuts-custom.json">../../default_shortcuts-custom.json</file>
-    <file alias="org.telegram.desktop.desktop">../../../../lib/xdg/org.telegram.desktop.desktop</file>
+    <file alias="org.unigram.desktop.desktop">../../../../lib/xdg/org.unigram.desktop.desktop</file>
   </qresource>
 </RCC>

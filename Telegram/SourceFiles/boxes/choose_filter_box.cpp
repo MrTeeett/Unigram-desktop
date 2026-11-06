@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/choose_filter_box.h"
+#include "unigram/settings/local_folders.h"
 
 #include "apiwrap.h"
 #include "base/qt/qt_key_modifiers.h"
@@ -167,6 +168,10 @@ void ChangeFilterById(
 	if (i != end(list)) {
 		const auto was = *i;
 		const auto filter = ChangedFilter(was, history, add);
+		if (Unigram::LocalFolders::Enabled(&history->session())) {
+			if (!Unigram::LocalFolders::Save(&history->session(), filter)) LOG(("Unigram: Could not change local folder membership."));
+			return;
+		}
 		history->owner().chatsFilters().set(filter);
 		history->session().api().request(MTPmessages_UpdateDialogFilter(
 			MTP_flags(MTPmessages_UpdateDialogFilter::Flag::f_filter),
@@ -205,7 +210,8 @@ void ChangeFilterById(
 } // namespace
 
 ChooseFilterValidator::ChooseFilterValidator(not_null<History*> history)
-: _history(history) {
+: _history(history)
+, _local(Unigram::LocalFolders::Enabled(&history->session())) {
 }
 
 bool ChooseFilterValidator::communityAddBlocked() const {
@@ -270,10 +276,12 @@ ChooseFilterValidator::LimitData ChooseFilterValidator::limitReached(
 }
 
 void ChooseFilterValidator::add(FilterId filterId) const {
+	if (_local != Unigram::LocalFolders::Enabled(&_history->session())) return;
 	ChangeFilterById(filterId, _history, true);
 }
 
 void ChooseFilterValidator::remove(FilterId filterId) const {
+	if (_local != Unigram::LocalFolders::Enabled(&_history->session())) return;
 	ChangeFilterById(filterId, _history, false);
 }
 
@@ -353,7 +361,7 @@ void FillChooseFilterMenu(
 	}
 
 	const auto limit = [session = &controller->session()] {
-		return Data::PremiumLimits(session).dialogFiltersCurrent();
+		return (Unigram::LocalFolders::Enabled(session) ? Unigram::LocalFolders::Contract::kFolders : Data::PremiumLimits(session).dialogFiltersCurrent());
 	};
 	if ((list.size() - 1) < limit()) {
 		menu->addAction(tr::lng_filters_create(tr::now), [=] {
@@ -380,6 +388,14 @@ void FillChooseFilterMenu(
 					Fn<void(Data::ChatFilter)> next) {
 				const auto updated = filter.withId(
 					filter.id() ? filter.id() : chooseNextId());
+				if (Unigram::LocalFolders::Enabled(session)) {
+					if (!Unigram::LocalFolders::Save(session, updated)) {
+						LOG(("Unigram: Could not create local folder."));
+					} else if (next) {
+						next(updated);
+					}
+					return;
+				}
 				session->api().request(MTPmessages_UpdateDialogFilter(
 					MTP_flags(MTPmessages_UpdateDialogFilter::Flag::f_filter),
 					MTP_int(updated.id()),

@@ -6,7 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_main.h"
+#include "unigram/settings/general_settings.h"
 
+#include "unigram/settings/unigram_settings.h"
 #include "settings/settings_common_session.h"
 
 #include "api/api_cloud_password.h"
@@ -323,7 +325,9 @@ void Cover::refreshNameGeometry(int newWidth) {
 }
 
 void Cover::updatePhoneText() {
-	if (_user->session().settings().phoneNumberHidden()) {
+	if (Unigram::General::Bool(u"HidePhone"_q)) {
+		_phone->setText(QString());
+	} else if (_user->session().settings().phoneNumberHidden()) {
 		_phone->setMarkedText(
 			Ui::Text::Wrapped({ _phoneText }, EntityType::Spoiler));
 	} else {
@@ -391,6 +395,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		.icon = { &st::menuIconLock },
 		.keywords = { u"security"_q, u"passcode"_q, u"password"_q, u"2fa"_q },
 	});
+	Unigram::Settings::AddMainSectionButton(builder);
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_chat_settings(),
@@ -510,15 +515,17 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addDivider();
 	builder.addSkip();
 
-	builder.addPremiumButton({
-		.id = u"main/premium"_q,
-		.title = tr::lng_premium_summary_title(),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(PremiumId());
-		},
-		.keywords = { u"subscription"_q },
-	});
+	if (!Unigram::General::Bool(u"HidePremiumSection"_q)) {
+		builder.addPremiumButton({
+			.id = u"main/premium"_q,
+			.title = tr::lng_premium_summary_title(),
+			.onClick = [=] {
+				controller->setPremiumRef("settings");
+				showOther(PremiumId());
+			},
+			.keywords = { u"subscription"_q },
+		});
+	}
 
 	session->credits().load();
 	builder.addPremiumButton({
@@ -588,6 +595,7 @@ protected:
 };
 
 void BuildHelpSection(SectionBuilder &builder) {
+	if (Unigram::General::Bool(u"HideHelpSection"_q)) return;
 	builder.addDivider();
 	builder.addSkip();
 

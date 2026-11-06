@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_transcribe_button.h"
+#include "unigram/transcription/loading_animation.h"
 
 #include "base/unixtime.h"
 #include "boxes/premium_preview_box.h"
@@ -34,6 +35,7 @@ constexpr auto kInNonChosenOpacity = 0.12;
 constexpr auto kOutNonChosenOpacity = 0.18;
 constexpr auto kArrowPivotNear = 0.349;
 constexpr auto kArrowPivotFar = 1. - kArrowPivotNear;
+constexpr auto kLoadingFadeDuration = crl::time(250);
 
 void ClipPainterForLock(QPainter &p, bool roundview, const QRect &r) {
 	const auto &pos = roundview
@@ -74,29 +76,43 @@ void TranscribeButton::setLoading(bool loading) {
 	if (_loading == loading) {
 		return;
 	}
+	const auto from = loadingOpacity();
 	_loading = loading;
+	const auto session = &_item->history()->session();
+	const auto update = [=, itemId = _item->fullId()] {
+		if (const auto item = session->data().message(itemId)) {
+			session->data().requestItemRepaint(
+				item,
+				(!_roundview && !_summarize) || _lastPaintedPoint.isNull()
+					? QRect()
+					: QRect(_lastPaintedPoint, size())
+						+ Margins(st::lineWidth * 2));
+		}
+	};
+	if (!_roundview && !_summarize) {
+		_loadingFade.start(update, from, _loading ? 1. : 0., kLoadingFadeDuration, anim::easeOutQuint);
+	}
 	if (_loading) {
-		const auto session = &_item->history()->session();
-		_animation = std::make_unique<Ui::InfiniteRadialAnimation>(
-			[=, itemId = _item->fullId()] {
-				if (const auto item = session->data().message(itemId)) {
-					session->data().requestItemRepaint(
-						item,
-						_lastPaintedPoint.isNull()
-							? QRect()
-							: (QRect(_lastPaintedPoint, size()))
-								+ Margins(st::lineWidth));
-				}
-			},
+		if (from <= 0.) _loadingStarted = crl::now();
+		_animation = std::make_unique<Ui::InfiniteRadialAnimation>(update,
 			st::historyTranscribeRadialAnimation);
 		_animation->start();
 	} else if (_animation) {
-		_animation->stopWithFade();
+		if ((!_roundview && !_summarize) || anim::Disabled()) _animation->stop(anim::type::instant);
+		else _animation->stopWithFade();
 	}
 }
 
 bool TranscribeButton::loading() const {
 	return _loading;
+}
+
+float64 TranscribeButton::loadingOpacity() const {
+	return anim::Disabled() ? (_loading ? 1. : 0.) : _loadingFade.value(_loading ? 1. : 0.);
+}
+
+crl::time TranscribeButton::loadingElapsed() const {
+	return std::max(crl::time(0), crl::now() - _loadingStarted);
 }
 
 void TranscribeButton::paint(
@@ -107,8 +123,8 @@ void TranscribeButton::paint(
 	auto hq = PainterHighQualityEnabler(p);
 	const auto opened = _openedAnimation.value(_opened ? 1. : 0.);
 	const auto stm = context.messageStyle();
+	_lastPaintedPoint = { x, y };
 	if (_roundview || _summarize) {
-		_lastPaintedPoint = { x, y };
 		const auto r = QRect(QPoint(x, y), size());
 
 		if (_ripple) {
@@ -261,33 +277,22 @@ void TranscribeButton::paint(
 		: kInNonChosenOpacity));
 	p.setBrush(bg);
 	const auto radius = st::historyTranscribeRadius;
-	const auto state = _animation
-		? _animation->computeState()
-		: Ui::RadialState();
-	if (state.shown > 0.) {
+	const auto shown = loadingOpacity();
+	const auto r = QRect{ QPoint(x, y), size() };
+	p.setPen(Qt::NoPen);
+	p.drawRoundedRect(r, radius, radius);
+	if (shown > 0.) {
 		auto fg = stm->msgWaveformActive->c;
-		fg.setAlphaF(fg.alphaF() * state.shown * (1. - opened));
-		auto pen = QPen(fg);
-		const auto thickness = style::ConvertScaleExact(2.);
-		const auto widthNoRadius = size().width() - 2 * radius;
-		const auto heightNoRadius = size().height() - 2 * radius;
-		const auto length = 2 * (widthNoRadius + heightNoRadius)
-			+ 2 * M_PI * radius;
-		pen.setWidthF(thickness);
-		pen.setCapStyle(Qt::RoundCap);
-		const auto ratio = length / (Ui::RadialState::kFull * thickness);
-		const auto filled = ratio * state.arcLength;
-		pen.setDashPattern({ filled, (length / thickness) - filled });
-		pen.setDashOffset(ratio * (state.arcFrom + state.arcLength));
-		p.setPen(pen);
+		fg.setAlphaF(fg.alphaF() * (1. - opened));
+		Unigram::Transcription::DrawLoadingOutline(p, r, radius, fg,
+			style::ConvertScaleExact(st::historyTranscribeLoadingStroke),
+			loadingElapsed(), shown, _loading, anim::Disabled());
 	} else {
 		p.setPen(Qt::NoPen);
 		if (!_loading) {
 			_animation = nullptr;
 		}
 	}
-	const auto r = QRect{ QPoint(x, y), size() };
-	p.drawRoundedRect(r, radius, radius);
 	if (opened > 0.) {
 		if (opened != 1.) {
 			p.save();
@@ -338,7 +343,7 @@ bool TranscribeButton::hasLock() const {
 	if (_summarize) {
 		return transcribes->summary(_item).premiumRequired;
 	}
-	if (transcribes->freeFor(_item) || transcribes->trialsCount()) {
+	if (transcribes->localFor(_item) || transcribes->freeFor(_item) || transcribes->trialsCount()) {
 		return false;
 	}
 	const auto until = transcribes->trialsRefreshAt();
@@ -378,7 +383,7 @@ ClickHandlerPtr TranscribeButton::link() {
 		if (!item) {
 			return;
 		}
-		if (session->premium()) {
+		if (session->premium() || (!summarize && session->api().transcribes().localFor(item))) {
 			auto &transcribes = session->api().transcribes();
 			return summarize
 				? transcribes.toggleSummary(item)

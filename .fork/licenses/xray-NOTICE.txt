@@ -1,0 +1,10 @@
+Unigram embeds the unmodified official libXray v26.10.10 binary.
+libXray source: https://github.com/XTLS/libXray/tree/v26.10.10
+License: MIT; see libxray-MIT.txt.
+
+The binary contains Xray-core v26.10.10.
+Xray-core source: https://github.com/XTLS/Xray-core/tree/v26.10.10
+License: Mozilla Public License 2.0; see xray-core-MPL-2.0.txt.
+Dependency versions and upstream source licenses:
+https://github.com/XTLS/libXray/blob/v26.10.10/go.mod
+No modifications to libXray or Xray-core are included in this integration.

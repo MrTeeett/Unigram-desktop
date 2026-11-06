@@ -5,10 +5,13 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "ui/boxes/confirm_box.h"
 #include "history/view/history_view_list_widget.h"
 
 #include "history/view/history_view_about_view.h"
 #include "base/unixtime.h"
+#include "base/timer_rpl.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/qt/qt_common_adapters.h"
 #include "history/history.h"
@@ -105,6 +108,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_message_reactions.h"
 #include "data/data_peer_values.h"
 #include "styles/style_chat.h"
+#include "styles/style_dialogs.h"
 #include "styles/style_window.h" // columnMaximalWidthLeft
 
 #include <QtWidgets/QApplication>
@@ -634,6 +638,23 @@ ListWidget::ListWidget(
 			registerReadMetricsActivity();
 		}, lifetime());
 	}
+
+	_session->changes().peerUpdates(
+		Data::PeerUpdate::Flag::OnlineStatus
+	) | rpl::on_next([=](const Data::PeerUpdate &changed) {
+		if (Unigram::Chats::Bool(u"ShowOnlineStatus"_q)
+			&& _userpics.contains(changed.peer)) {
+			update();
+		}
+	}, lifetime());
+	Unigram::Chats::Changes() | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	base::timer_each(30 * crl::time(1000)) | rpl::on_next([=] {
+		if (!isHidden() && Unigram::Chats::Bool(u"ShowOnlineStatus"_q)) {
+			update();
+		}
+	}, lifetime());
 
 	_scrollDateHideTimer.setCallback([this] { scrollDateHideByTimer(); });
 
@@ -3684,6 +3705,40 @@ void ListWidget::paintUserpics(
 					view->width(),
 					st::msgPhotoSize,
 					context.paused);
+				const auto user = from->asUser();
+				if (user && !user->isSelf() && !user->isBot()
+					&& Unigram::Chats::Bool(u"ShowOnlineStatus"_q)) {
+					const auto now = base::unixtime::now();
+					const auto lastseen = user->lastseen();
+					const auto elapsed = now - lastseen.onlineTill();
+					const auto color = lastseen.isOnline(now)
+						? st::dialogsOnlineBadgeFg->c
+						: lastseen.isHidden() || elapsed >= 60 * 60
+						? QColor()
+						: elapsed < 15 * 60
+						? QColor(234, 234, 30)
+						: elapsed < 30 * 60
+						? QColor(234, 132, 30)
+						: QColor(234, 30, 30);
+					if (color.isValid()) {
+						p.save();
+						p.setRenderHint(QPainter::Antialiasing);
+						auto pen = QPen(color);
+						pen.setWidthF(st::dialogsOnlineBadgeStroke);
+						p.setPen(pen);
+						p.setBrush(Qt::NoBrush);
+						const auto rect = style::rtlrect(
+							st::historyPhotoLeft,
+							userpicTop,
+							st::msgPhotoSize,
+							st::msgPhotoSize,
+							view->width());
+						const auto inset = st::dialogsOnlineBadgeStroke / 2.;
+						p.drawEllipse(QRectF(rect).adjusted(
+							inset, inset, -inset, -inset));
+						p.restore();
+					}
+				}
 			} else if (const auto info = item->displayHiddenSenderInfo()) {
 				if (info->customUserpic.empty()) {
 					info->emptyUserpic.paintCircle(
@@ -4358,14 +4413,16 @@ void ListWidget::mouseDoubleClickEvent(QMouseEvent *e) {
 		&& (_overElement->data()->isRegular()
 			|| CanReplyToEphemeral(_overElement->data()))) {
 		mouseActionCancel();
-		switch (CurrentQuickAction()) {
-		case DoubleClickQuickAction::Reply: {
-			replyToMessageRequestNotify({ _overElement->data()->fullId() });
-		} break;
-		case DoubleClickQuickAction::React: {
+		if (!controllerOrNull()) return;
+		const auto action = Unigram::Chats::Int(_overElement->data()->out()
+			? u"DoubleTapActionOut"_q : u"DoubleTapAction"_q);
+		if (action == 1 && !Unigram::Chats::Bool(u"HideReactions"_q)) {
 			toggleFavoriteReaction(_overElement);
-		} break;
-		default: break;
+		} else if (action == 2 && !Unigram::Chats::Bool(u"HideReactions"_q)) {
+			auto event = QContextMenuEvent(QContextMenuEvent::Mouse, e->pos(), e->globalPos());
+			showContextMenu(&event, false, true);
+		} else {
+			PerformChatQuickAction(this, _overElement, action);
 		}
 	}
 }
@@ -4447,7 +4504,7 @@ void ListWidget::contextMenuEvent(QContextMenuEvent *e) {
 	_widgetSelection->watch(_menu.get());
 }
 
-void ListWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
+void ListWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch, bool forceReactions) {
 	if (!controllerOrNull()) {
 		// Every entry of this menu needs a window, like in the chat preview.
 		return;
@@ -4603,7 +4660,8 @@ void ListWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		&& _overState.pointState != PointState::Outside)
 		? _overElement->data().get()
 		: nullptr;
-	const auto attached = reactItem
+	const auto attached = (reactItem && (forceReactions || Unigram::Chats::Bool(u"Reactions"_q))
+		&& !Unigram::Chats::Bool(u"HideReactions"_q))
 		? AttachSelectorToMenu(
 			_menu.get(),
 			controller(),
@@ -5453,6 +5511,15 @@ void ListWidget::mouseActionFinish(
 			QVariant::fromValue(
 				prepareClickHandlerContext(pressState.itemId))
 		});
+		return;
+	}
+	if (Unigram::Chats::Bool(u"ShowTimeHint"_q) && controllerOrNull()
+		&& button == Qt::LeftButton && _mouseCursorState == CursorState::Date
+		&& _overElement && _overElement->data()->fullId() == pressState.itemId
+		&& _selected.empty() && !hasSelectedText()
+		&& _mouseAction != MouseAction::Dragging && !_pressWasInactive) {
+		controller()->show(Ui::MakeInformBox(DateTooltipText(_overElement)));
+		mouseActionCancel();
 		return;
 	}
 	if (needItemSelectionToggle) {

@@ -5,6 +5,8 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "unigram/settings/ghost_ui.h"
 #include "history/view/history_view_top_bar_widget.h"
 
 #include "history/history.h"
@@ -133,6 +135,7 @@ TopBarWidget::TopBarWidget(
 , _titlePeerText(st::windowMinWidth / 3)
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
+	_unigramGhostBadge = std::make_unique<Unigram::Ghost::TitleBadge>(this, &session());
 
 	_clear->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	_forward->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
@@ -404,6 +407,14 @@ void TopBarWidget::showPeerMenu() {
 	}
 	const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
 	Window::FillDialogsEntryMenu(_controller, _activeChat, addAction);
+	if (Unigram::Chats::Bool(u"ChatMenuItemHideTitle"_q)) {
+		_menu->addAction(Unigram::Chats::Localized(_unigramTitleHidden
+			? QJsonObject{ { u"ru"_q, u"Показать заголовок"_q }, { u"en"_q, u"Show title"_q } }
+			: Unigram::Chats::Metadata(u"ChatMenuItemHideTitle"_q)[u"title"_q].toObject()), [=] {
+			_unigramTitleHidden = !_unigramTitleHidden;
+			update();
+		});
+	}
 	if (_menu->empty()) {
 		closeMenu();
 	} else if (_narrowRatio > 0.) {
@@ -524,6 +535,8 @@ int TopBarWidget::resizeGetHeight(int newWidth) {
 }
 
 void TopBarWidget::paintEvent(QPaintEvent *e) {
+	_unigramGhostBadge->beginPaint();
+	const auto finishGhost = gsl::finally([=] { _unigramGhostBadge->finishPaint(); });
 	if (_animatingMode) {
 		return;
 	}
@@ -545,6 +558,7 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 }
 
 void TopBarWidget::paintTopBar(Painter &p) {
+	if (_unigramTitleHidden && !_chooseForReportReason) return;
 	if (!_activeChat.key || _narrowRatio == 1.) {
 		return;
 	}
@@ -582,6 +596,13 @@ void TopBarWidget::paintTopBar(Painter &p) {
 	const auto topic = _activeChat.key.topic();
 	const auto namePeer = titleNamePeer();
 	if (topic && _activeChat.section == Section::Replies) {
+		const auto ghostWidth = _unigramGhostBadge->reserveWidth(namewidth);
+		namewidth -= ghostWidth;
+		if (ghostWidth && peer) {
+			_unigramGhostBadge->paint(p, peer, QPoint(
+				nameleft + std::min(topic->chatListNameText().maxWidth(), namewidth),
+				nametop));
+		}
 		p.setPen(st::dialogsNameFg);
 		topic->chatListNameText().drawElided(
 			p,
@@ -595,7 +616,7 @@ void TopBarWidget::paintTopBar(Painter &p) {
 				p,
 				nameleft,
 				statustop,
-				namewidth,
+				statuswidth,
 				width(),
 				st::historyStatusFgTyping,
 				now)) {
@@ -685,6 +706,8 @@ void TopBarWidget::paintTopBar(Painter &p) {
 			nameleft += skip + st::dialogsChatTypeSkip;
 			namewidth -= skip + st::dialogsChatTypeSkip;
 		}
+		const auto ghostWidth = _unigramGhostBadge->reserveWidth(namewidth);
+		namewidth -= ghostWidth;
 		const auto badgeWidth = _titleBadge.drawGetWidth(p, {
 			.peer = namePeer,
 			.rectForName = QRect(
@@ -706,6 +729,11 @@ void TopBarWidget::paintTopBar(Painter &p) {
 				Window::GifPauseReason::Any),
 		});
 		namewidth -= badgeWidth;
+		if (ghostWidth && namewidth > 0) {
+			_unigramGhostBadge->paint(p, peer ? peer : namePeer, QPoint(
+				nameleft + std::min(_title.maxWidth(), namewidth) + badgeWidth,
+				nametop));
+		}
 
 		p.setPen(st::dialogsNameFg);
 		_title.draw(p, {
@@ -901,6 +929,7 @@ void TopBarWidget::setActiveChat(
 	const auto peerChanged = (_activeChat.key.history()
 		!= activeChat.key.history());
 
+	_unigramTitleHidden = false;
 	_activeChat = activeChat;
 	_titlePeerText.clear();
 	_back->clearState();

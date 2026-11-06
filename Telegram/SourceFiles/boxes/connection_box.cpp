@@ -15,12 +15,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/local_url_handlers.h"
+#include "crl/crl_on_main.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
 #include "mtproto/facade.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/proxy_check.h"
+#include "unigram/proxy/xray.h"
+#include "unigram/proxy/xray_settings.h"
 #include "mtproto/web_proxy/web_proxy_transport.h"
 #include "qr/qr_generate.h"
 #include "settings/settings_common.h"
@@ -605,10 +608,15 @@ class ProxyRow : public Ui::RippleButton {
 public:
 	using View = ProxiesBoxController::ItemView;
 	using State = ProxiesBoxController::ItemState;
+	using AddAction = Fn<void(
+		const QString &text,
+		Fn<void()> callback,
+		const style::icon *icon)>;
 
 	ProxyRow(QWidget *parent, View &&view);
 
-	void updateFields(View &&view);
+	void updateFields(View &&view, const QString &title = {}, const QString &status = {});
+	void setMenuCallback(Fn<void(const AddAction &)> callback);
 	void setChosen(bool selecting, bool chosen, anim::type animated);
 	[[nodiscard]] bool deleted() const;
 
@@ -627,11 +635,6 @@ protected:
 	void contextMenuEvent(QContextMenuEvent *e) override;
 
 private:
-	using AddAction = Fn<void(
-		const QString &text,
-		Fn<void()> callback,
-		const style::icon *icon)>;
-
 	void setupControls(View &&view);
 	int countAvailableWidth() const;
 	void radialAnimationCallback();
@@ -643,6 +646,8 @@ private:
 	void fillMenu(const AddAction &addAction);
 
 	View _view;
+	Fn<void(const AddAction &)> _customMenu;
+	QString _customStatus;
 
 	Ui::Text::String _title;
 	object_ptr<Ui::IconButton> _menuToggle;
@@ -678,6 +683,7 @@ public:
 		QWidget*,
 		not_null<ProxiesBoxController*> controller,
 		Core::SettingsProxy &settings,
+		Fn<bool()> connected,
 		const QString &highlightId = QString());
 
 protected:
@@ -688,11 +694,15 @@ protected:
 private:
 	void setupContent();
 	void setupTopButton();
+	void refreshXrayRows();
+	void scheduleXrayRefresh();
+	void syncProxySettings();
 	void createNoRowsLabel();
 	void addNewProxy();
 	void applyView(View &&view);
 	void setupButtons(int id, not_null<ProxyRow*> button);
 	int rowHeight() const;
+	void refreshProxyForCalls();
 	void refreshProxyRotation();
 	void refreshButtons();
 	void refreshSelection();
@@ -713,6 +723,7 @@ private:
 	Core::SettingsProxy &_settings;
 	QPointer<Ui::Checkbox> _tryIPv6;
 	std::shared_ptr<Ui::RadioenumGroup<ProxyData::Settings>> _proxySettings;
+	QPointer<Ui::SlideWrap<Ui::Checkbox>> _proxyForCalls;
 	QPointer<Ui::SlideWrap<Ui::Checkbox>> _proxyRotation;
 	QPointer<Ui::SlideWrap<Ui::VerticalLayout>> _proxyRotationOptions;
 	QPointer<Ui::SettingsSlider> _proxyRotationTimeout;
@@ -720,6 +731,12 @@ private:
 	base::unique_qptr<Ui::RpWidget> _noRows;
 	object_ptr<Ui::VerticalLayout> _initialWrap;
 	QPointer<Ui::VerticalLayout> _wrap;
+	QPointer<Ui::VerticalLayout> _xrayWrap;
+	Fn<bool()> _connected;
+	QStringList _xrayOrder;
+	base::flat_map<QString, base::unique_qptr<ProxyRow>> _xrayRows;
+	bool _xrayRefreshPending = false;
+	bool _syncingProxySettings = false;
 
 	base::flat_map<int, base::unique_qptr<ProxyRow>> _rows;
 	struct Press {
@@ -880,7 +897,12 @@ int ProxyRow::countAvailableWidth() const {
 			selecting);
 }
 
-void ProxyRow::updateFields(View &&view) {
+void ProxyRow::setMenuCallback(Fn<void(const AddAction &)> callback) {
+	_customMenu = std::move(callback);
+}
+
+void ProxyRow::updateFields(View &&view, const QString &title, const QString &status) {
+	_customStatus = status;
 	if (_view.selected != view.selected) {
 		_toggled.start(
 			[=] { update(); },
@@ -894,10 +916,10 @@ void ProxyRow::updateFields(View &&view) {
 		: _view.host + ':' + QString::number(_view.port);
 	_title.setMarkedText(
 		st::proxyRowTitleStyle,
-		TextWithEntities()
+		title.isEmpty() ? TextWithEntities()
 			.append(_view.type)
 			.append(' ')
-			.append(tr::link(endpoint, QString())),
+			.append(tr::link(endpoint, QString())) : TextWithEntities{ title },
 		Ui::ItemTextDefaultOptions());
 
 	const auto state = _view.state;
@@ -999,6 +1021,7 @@ void ProxyRow::paintEvent(QPaintEvent *e) {
 		}
 	}();
 	const auto status = [&] {
+		if (!_customStatus.isEmpty()) return _customStatus;
 		switch (_view.state) {
 		case State::Available:
 			return tr::lng_proxy_available(
@@ -1198,6 +1221,10 @@ void ProxyRow::showMenu() {
 }
 
 void ProxyRow::fillMenu(const AddAction &addAction) {
+	if (_customMenu) {
+		_customMenu(addAction);
+		return;
+	}
 	addAction(tr::lng_proxy_menu_edit(tr::now), [=] {
 		_editClicks.fire({});
 	}, &st::menuIconEdit);
@@ -1251,10 +1278,12 @@ ProxiesBox::ProxiesBox(
 	QWidget*,
 	not_null<ProxiesBoxController*> controller,
 	Core::SettingsProxy &settings,
+	Fn<bool()> connected,
 	const QString &highlightId)
 : _controller(controller)
 , _settings(settings)
 , _initialWrap(this)
+, _connected(std::move(connected))
 , _highlightId(highlightId) {
 	_controller->views(
 	) | rpl::on_next([=](View &&view) {
@@ -1317,6 +1346,18 @@ void ProxiesBox::setupTopButton() {
 			.handler = [=] { AddProxyFromClipboard(_controller, uiShow()); },
 			.icon = &st::menuIconImportTheme,
 		});
+		if (Unigram::Xray::Supported()) {
+			addAction({
+				.text = Unigram::Settings::XrayLabel(u"Настройки Xray"_q, u"Xray settings"_q),
+				.handler = [=] { Unigram::Settings::ShowXraySubscriptions(uiShow()); },
+				.icon = &st::menuIconLink,
+			});
+			addAction({
+				.text = Unigram::Settings::XrayLabel(u"Проверить прокси Xray"_q, u"Test Xray proxies"_q),
+				.handler = [=] { Unigram::Settings::CheckXrayNodes(uiShow()); },
+				.icon = &st::menuIconSettings,
+			});
+		}
 		if (!_rows.empty()) {
 			addAction({
 				.text = tr::lng_group_invite_context_delete_all(tr::now),
@@ -1378,6 +1419,22 @@ void ProxiesBox::setupContent() {
 			ProxyData::Settings::Enabled,
 			tr::lng_proxy_use_custom(tr::now)),
 		st::proxyUsePadding);
+	_proxyForCalls = inner->add(
+		object_ptr<Ui::SlideWrap<Ui::Checkbox>>(
+			inner,
+			object_ptr<Ui::Checkbox>(
+				inner,
+				tr::lng_proxy_use_for_calls(tr::now),
+				_settings.useProxyForCalls())),
+		st::proxyTryIPv6Padding);
+	_proxyForCalls->entity()->checkedChanges(
+	) | rpl::on_next([=](bool checked) {
+		if (_settings.useProxyForCalls() != checked) {
+			_settings.setUseProxyForCalls(checked);
+			_settings.connectionTypeChangesNotify();
+			Core::App().saveSettingsDelayed();
+		}
+	}, _proxyForCalls->lifetime());
 	_proxyRotation = inner->add(
 		object_ptr<Ui::SlideWrap<Ui::Checkbox>>(
 			inner,
@@ -1431,11 +1488,31 @@ void ProxiesBox::setupContent() {
 		style::margins(0, 0, 0, st::proxyRowPadding.top()));
 
 	_wrap = inner->add(std::move(_initialWrap));
+	_xrayWrap = inner->add(object_ptr<Ui::VerticalLayout>(inner));
+	if (Unigram::Xray::Supported()) {
+		const auto subscriptions = Settings::AddButtonWithIcon(inner,
+			rpl::single(Unigram::Settings::XrayLabel(u"Настройки Xray"_q, u"Xray settings"_q)),
+			st::settingsButton, { &st::menuIconLink });
+		subscriptions->setClickedCallback([=] { Unigram::Settings::ShowXraySubscriptions(uiShow()); });
+	}
+	Unigram::Xray::Changes() | rpl::on_next([=] { scheduleXrayRefresh(); }, inner->lifetime());
+	_settings.connectionTypeChanges() | rpl::on_next([=] { scheduleXrayRefresh(); }, inner->lifetime());
+	refreshXrayRows();
 	inner->add(object_ptr<Ui::FixedHeightWidget>(
 		inner,
 		st::proxyRowPadding.bottom()));
 
 	_proxySettings->setChangedCallback([=](ProxyData::Settings value) {
+		if (_syncingProxySettings) return;
+		if (value != ProxyData::Settings::Enabled
+			&& (Unigram::Xray::Enabled() || Unigram::Xray::Active() || Unigram::Xray::Automatic())) {
+			Unigram::Xray::SetEnabled(false);
+		}
+		if (value == ProxyData::Settings::Enabled && _settings.list().empty()
+			&& !Unigram::Xray::Selected().isEmpty()) {
+			Unigram::Xray::SetEnabled(true);
+			return;
+		}
 		if (!_controller->setProxySettings(value)) {
 			_proxySettings->setValue(_settings.settings());
 			addNewProxy();
@@ -1448,8 +1525,9 @@ void ProxiesBox::setupContent() {
 	}, _tryIPv6->lifetime());
 
 	_controller->proxySettingsValue(
-	) | rpl::on_next([=](ProxyData::Settings value) {
-		_proxySettings->setValue(value);
+	) | rpl::on_next([=](ProxyData::Settings) {
+		syncProxySettings();
+		refreshProxyForCalls();
 		refreshProxyRotation();
 	}, inner->lifetime());
 
@@ -1464,10 +1542,11 @@ void ProxiesBox::setupContent() {
 			Core::SettingsProxy::kProxyRotationTimeouts[section]);
 	}, _proxyRotationTimeout->lifetime());
 
-	if (_rows.empty()) {
+	if (_rows.empty() && _xrayRows.empty() && !_noRows) {
 		createNoRowsLabel();
 	}
 	refreshProxyRotation();
+	_proxyForCalls->finishAnimating();
 	_proxyRotation->finishAnimating();
 	_proxyRotationOptions->finishAnimating();
 
@@ -1504,6 +1583,16 @@ void ProxiesBox::setupContent() {
 	}, inner->lifetime());
 }
 
+void ProxiesBox::refreshProxyForCalls() {
+	_proxyForCalls->entity()->setChecked(
+		_settings.useProxyForCalls(),
+		Ui::Checkbox::NotifyAboutChange::DontNotify);
+	_proxyForCalls->toggle(
+		_proxySettings->current() == ProxyData::Settings::Enabled
+			&& (_settings.selected().supportsCalls() || Unigram::Xray::Active()),
+		anim::type::normal);
+}
+
 void ProxiesBox::refreshProxyRotation() {
 	if (!_proxyRotation || !_proxyRotationOptions) {
 		return;
@@ -1511,6 +1600,7 @@ void ProxiesBox::refreshProxyRotation() {
 	const auto visible = (_proxySettings->current()
 			== ProxyData::Settings::Enabled)
 		&& _settings.selected()
+		&& !Unigram::Xray::Enabled() && !Unigram::Xray::Active()
 		&& (_settings.list().size() > 1);
 	_proxyRotation->toggle(visible, anim::type::normal);
 	_proxyRotationOptions->toggle(
@@ -1527,7 +1617,125 @@ int ProxiesBox::rowHeight() const {
 }
 
 void ProxiesBox::addNewProxy() {
-	getDelegate()->show(_controller->addNewItemBox());
+	if (!Unigram::Xray::Supported()) {
+		getDelegate()->show(_controller->addNewItemBox());
+		return;
+	}
+	const auto show = uiShow();
+	const auto weak = base::make_weak(this);
+	show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(tr::lng_proxy_add());
+		const auto content = box->addRow(object_ptr<Ui::VerticalLayout>(box), style::margins());
+		const auto standard = Settings::AddButtonWithIcon(content,
+			rpl::single(u"SOCKS5 / HTTP / MTProto / Web"_q), st::settingsButton);
+		standard->setClickedCallback([=] {
+			box->closeBox();
+			if (weak) show->showBox(weak->_controller->addNewItemBox());
+		});
+		const auto xray = Settings::AddButtonWithIcon(content,
+			rpl::single(Unigram::Settings::XrayLabel(u"Xray / подписка"_q, u"Xray / subscription"_q)), st::settingsButton);
+		xray->setClickedCallback([=] {
+			box->closeBox(); Unigram::Settings::ShowXrayInput(show, 0);
+		});
+		const auto qr = Settings::AddButtonWithIcon(content,
+			rpl::single(Unigram::Settings::XrayLabel(u"Добавить по QR-коду"_q, u"Add from QR code"_q)), st::settingsButton);
+		qr->setClickedCallback([=] {
+			box->closeBox(); Unigram::Settings::ShowXrayQrImport(show);
+		});
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	}));
+}
+
+void ProxiesBox::scheduleXrayRefresh() {
+	if (_xrayRefreshPending) return;
+	_xrayRefreshPending = true;
+	crl::on_main(this, [=] {
+		_xrayRefreshPending = false;
+		refreshXrayRows();
+	});
+}
+
+void ProxiesBox::syncProxySettings() {
+	if (!_proxySettings) return;
+	_syncingProxySettings = true;
+	_proxySettings->setValue((Unigram::Xray::Enabled() || Unigram::Xray::Active())
+		? ProxyData::Settings::Enabled : _settings.settings());
+	_syncingProxySettings = false;
+}
+
+void ProxiesBox::refreshXrayRows() {
+	if (!_xrayWrap) return;
+	const auto top = scrollTop();
+	auto entries = std::vector<std::pair<QString, QJsonObject>>();
+	auto order = QStringList();
+	for (const auto &item : Unigram::Xray::Sources()) {
+		const auto source = item.toObject();
+		for (const auto &entry : source.value(u"nodes"_q).toArray()) {
+			const auto node = entry.toObject();
+			const auto key = source.value(u"id"_q).toString() + u":"_q + node.value(u"id"_q).toString();
+			order.push_back(key);
+			entries.emplace_back(key, node);
+		}
+	}
+	if (_xrayOrder != order) {
+		_xrayRows.clear();
+		_xrayOrder = order;
+	}
+	for (const auto &[key, node] : entries) {
+		auto view = View();
+		view.host = node.value(u"name"_q).toString();
+		view.selected = key == Unigram::Xray::Selected() && (Unigram::Xray::Enabled() || Unigram::Xray::Active());
+		const auto ping = Unigram::Xray::Delay(key);
+		using State = ProxiesBoxController::ItemState;
+		view.ping = ping.value_or(0);
+		view.state = !ping ? State::NotTested : *ping >= 0 ? State::Available
+			: *ping == -3 ? State::Checking : State::Unavailable;
+		if (view.selected && !Unigram::Xray::Checking()) {
+			view.state = Unigram::Xray::Active() ? (_connected() ? State::Online : State::Connecting)
+				: Unigram::Xray::Status() == u"start_failed"_q ? State::Unavailable : State::Connecting;
+		}
+		const auto title = u"Xray "_q + view.host + (node.value(u"edited"_q).toBool()
+			? Unigram::Settings::XrayLabel(u" · изменён"_q, u" · edited"_q) : QString());
+		auto i = _xrayRows.find(key);
+		if (i == _xrayRows.end()) {
+			const auto [added, ok] = _xrayRows.emplace(key, nullptr);
+			i = added;
+			i->second.reset(_xrayWrap->add(object_ptr<ProxyRow>(_xrayWrap, View(view))));
+			const auto row = i->second.get();
+			const auto show = uiShow();
+			row->clicks() | rpl::on_next([=] {
+				if (key == Unigram::Xray::Selected()
+					&& (Unigram::Xray::Active() || Unigram::Xray::Status() == u"starting"_q)) return;
+				const auto running = Unigram::Xray::Enabled() || Unigram::Xray::Active();
+				Unigram::Xray::Select(key);
+				if (!running && Unigram::Xray::Selected() == key) Unigram::Xray::SetEnabled(true);
+			}, row->lifetime());
+			row->setMenuCallback([=](const ProxyRow::AddAction &addAction) {
+				addAction(tr::lng_proxy_menu_edit(tr::now), [=] {
+					Unigram::Settings::ShowXrayInput(show, 3, key);
+				}, &st::menuIconEdit);
+				addAction(Unigram::Settings::XrayLabel(u"Дополнительно: JSON"_q, u"Advanced: JSON"_q), [=] {
+					Unigram::Settings::ShowXrayInput(show, 5, key);
+				}, &st::menuIconEdit);
+				addAction(Unigram::Settings::XrayLabel(u"Проверить"_q, u"Test"_q), [=] {
+					Unigram::Settings::CheckXrayNodes(show, key);
+				}, &st::menuIconSettings);
+				addAction(Unigram::Settings::XrayLabel(u"Сбросить локальные правки"_q, u"Reset local edits"_q), [=] {
+					Unigram::Xray::ResetEdit(key);
+				}, &st::menuIconRestore);
+			});
+		}
+		const auto status = (view.state == State::Online && ping && *ping >= 0)
+			? tr::lng_proxy_online(tr::now) + u" · "_q + QString::number(*ping)
+				+ Unigram::Settings::XrayLabel(u" мс"_q, u" ms"_q) : QString();
+		i->second->updateFields(std::move(view), title, status);
+	}
+	if (!_xrayRows.empty() && _noRows) _noRows.reset();
+	else if (_xrayRows.empty() && _rows.empty() && !_noRows) createNoRowsLabel();
+	syncProxySettings();
+	refreshProxyForCalls();
+	refreshProxyRotation();
+	scrollToY(top);
 }
 
 void ProxiesBox::applyView(View &&view) {
@@ -2210,10 +2418,10 @@ ProxiesBoxController::ProxiesBoxController(not_null<Main::Account*> account)
 	_settings.connectionTypeChanges(
 	) | rpl::on_next([=] {
 		_proxySettingsChanges.fire_copy(_settings.settings());
-		const auto i = findByProxy(_settings.selected());
-		if (i != end(_list)) {
-			updateView(*i);
-		}
+		for (const auto &item : _list) updateView(item);
+	}, _lifetime);
+	Unigram::Xray::Changes() | rpl::on_next([=] {
+		for (const auto &item : _list) updateView(item);
 	}, _lifetime);
 
 	MTP::WebProxy::Transport::StateChanges(
@@ -2586,7 +2794,9 @@ object_ptr<Ui::BoxContent> ProxiesBoxController::CreateOwningBox(
 
 object_ptr<Ui::BoxContent> ProxiesBoxController::create(
 		const QString &highlightId) {
-	auto result = Box<ProxiesBox>(this, _settings, highlightId);
+	auto result = Box<ProxiesBox>(this, _settings, [=] {
+		return _account->mtp().dcstate() == MTP::ConnectedState;
+	}, highlightId);
 	_show = result->uiShow();
 	for (const auto &item : _list) {
 		updateView(item);
@@ -2667,6 +2877,7 @@ void ProxiesBoxController::shareItems(const base::flat_set<int> &ids) {
 }
 
 void ProxiesBoxController::applyItem(int id) {
+	if (Unigram::Xray::Enabled() || Unigram::Xray::Active() || Unigram::Xray::Automatic()) Unigram::Xray::SetEnabled(false);
 	auto item = findById(id);
 	if (_settings.isEnabled() && (_settings.selected() == item->data)) {
 		return;
@@ -2914,7 +3125,7 @@ rpl::producer<bool> ProxiesBoxController::listShareableChanges() const {
 }
 
 void ProxiesBoxController::updateView(const Item &item) {
-	const auto selected = (_settings.selected() == item.data);
+	const auto selected = (_settings.selected() == item.data) && !Unigram::Xray::Enabled() && !Unigram::Xray::Active();
 	const auto deleted = item.deleted;
 	const auto type = [&] {
 		switch (item.data.type) {

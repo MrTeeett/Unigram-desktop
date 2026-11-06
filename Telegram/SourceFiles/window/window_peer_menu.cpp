@@ -5,7 +5,12 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "unigram/settings/ghost_settings_section.h"
+#include "unigram/history/message_history.h"
 #include "window/window_peer_menu.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/general_settings.h"
 
 #include "base/call_delayed.h"
 #include "menu/menu_check_item.h"
@@ -66,6 +71,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "unigram/translation/automatic_translation_consent.h"
+#include "unigram/translation/translation_settings.h"
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
 #include "apiwrap.h"
@@ -124,8 +131,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/ui_integration.h"
 #include "export/export_manager.h"
-#include "boxes/peers/edit_participants_box.h"
 #include "boxes/peers/edit_peer_info_box.h"
+#include "boxes/peers/edit_participants_box.h"
+#include "history/admin_log/history_admin_log_section.h"
 #include "boxes/peers/manage_community_box.h"
 #include "boxes/premium_preview_box.h"
 #include "styles/style_chat.h"
@@ -136,6 +144,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_share_box.h"
 #include "styles/style_window.h" // st::windowMinWidth
 #include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
 #include "styles/style_premium.h"
 #include "styles/style_wallet.h"
 
@@ -321,6 +330,7 @@ private:
 	void addTopicLink();
 	void addManageTopic();
 	void addManageChat();
+	void addChatShortcuts();
 	void addCreatePoll();
 	void addCreateTodoList();
 	void addThemeEdit();
@@ -426,6 +436,10 @@ bool PinnedLimitReached(
 	if (owner->pinnedCanPin(filterId, history)) {
 		return false;
 	}
+	if (Unigram::LocalFolders::Enabled(&history->session())) {
+		controller->showToast(Unigram::General::Localized({ { u"ru"_q, u"Достигнут локальный лимит: 200 чатов"_q }, { u"en"_q, u"Local limit reached: 200 chats"_q } }));
+		return true;
+	}
 	controller->show(
 		Box(FilterPinsLimitBox, &history->session(), filterId));
 	return true;
@@ -440,6 +454,16 @@ void TogglePinnedThread(
 	}
 	const auto owner = &entry->owner();
 	const auto isPinned = !entry->isPinnedDialog(FilterId());
+	if (Unigram::LocalFolders::Enabled(&owner->session()) && (entry->asHistory() || entry->asFolder())) {
+		if (Unigram::LocalFolders::TogglePin(&owner->session(), entry, isPinned)) {
+			owner->notifyPinnedDialogsOrderUpdated();
+			if (onToggled) onToggled();
+			if (isPinned) controller->content()->dialogsToUp();
+		} else {
+			controller->showToast(Unigram::General::Localized({ { u"ru"_q, u"Не удалось изменить закрепления. Локальный лимит — 200 чатов."_q }, { u"en"_q, u"Could not change pins. The local limit is 200 chats."_q } }));
+		}
+		return;
+	}
 	if (isPinned && PinnedLimitReached(controller, entry)) {
 		return;
 	}
@@ -1024,6 +1048,9 @@ void Filler::addBanFromChannel() {
 }
 
 void Filler::addViewDiscussion() {
+	if (!Unigram::Chats::Bool(u"ChatMenuItemLinkedChat"_q)) {
+		return;
+	}
 	const auto channel = _peer->asBroadcast();
 	if (!channel) {
 		return;
@@ -1082,8 +1109,10 @@ void Filler::addExportChat() {
 }
 
 void Filler::addTranslate() {
+	const auto automatic = Unigram::Translation::SelectedProvider();
+	const auto cloudAutomatic = Unigram::Translation::IsCloudProvider(automatic);
 	if (_peer->translationFlag() != PeerData::TranslationFlag::Disabled
-		|| !_peer->session().premium()
+		|| (!_peer->session().premium() && !cloudAutomatic)
 		|| !Core::App().settings().translateChatEnabled()) {
 		return;
 	}
@@ -1094,7 +1123,15 @@ void Filler::addTranslate() {
 		return;
 	}
 	_addAction(tr::lng_context_translate(tr::now), [=] {
-		history->peer->saveTranslationDisabled(false);
+		const auto weak = base::make_weak(history);
+		Unigram::Translation::EnableChatTranslation(
+			_controller,
+			history->peer,
+			[=] {
+				if (weak) {
+					weak->peer->saveTranslationDisabled(false);
+				}
+			});
 	}, &st::menuIconTranslate);
 }
 
@@ -1279,6 +1316,60 @@ void Filler::addManageTopic() {
 	}, &st::menuIconEdit);
 }
 
+void Filler::addChatShortcuts() {
+	if (!_peer) return;
+	const auto peer = not_null(_peer);
+	const auto controller = _controller;
+	_addAction(Unigram::Chats::Localized({ { u"ru"_q, u"Режим призрака"_q }, { u"en"_q, u"Ghost mode"_q } }),
+		crl::guard(controller, [=] { Unigram::Settings::ShowGhostChatExceptions(controller, peer); }), &st::unigramGhostMenuIcon);
+	const auto channel = peer->asChannel();
+	const auto chat = peer->asChat();
+	const auto unigramTopic = _topic ? _topic->rootId() : MsgId();
+	const auto add = [&](const QString &key, Fn<void()> callback) {
+		if (Unigram::Chats::Bool(key)) _addAction(
+			Unigram::Chats::Localized(Unigram::Chats::Metadata(key)[u"title"_q].toObject()),
+			crl::guard(controller, std::move(callback)), nullptr);
+	};
+	if ((channel && channel->canViewAdmins()) || (chat && chat->amIn())) {
+		add(u"ChannelAdministrators"_q, [=] { ParticipantsBoxController::Start(controller, peer, ParticipantsBoxController::Role::Admins); });
+	}
+	if ((channel && channel->canViewMembers()) || (chat && chat->amIn())) {
+		add(u"GroupMembers"_q, [=] { ParticipantsBoxController::Start(controller, peer, ParticipantsBoxController::Role::Members); });
+	}
+	if (channel && (channel->hasAdminRights() || channel->amCreator())) {
+		add(u"EventLog"_q, [=] { controller->showSection(std::make_shared<AdminLog::SectionMemento>(channel)); });
+	}
+	if ((channel && channel->canEditPermissions()) || (chat && chat->canEditPermissions())) {
+		add(u"ChannelPermissions"_q, [=] { ShowEditChatPermissions(controller, peer); });
+	}
+	add(u"ChatMenuItemViewDeleted"_q, [=] { Unigram::History::Show(controller, peer, Unigram::History::Kind::Deleted, MsgId(), unigramTopic); });
+	add(u"ChatMenuItemClearDeleted"_q, [=] { Unigram::History::ClearDeleted(controller, peer); });
+	if (peer->isChat() || peer->isMegagroup()) {
+		add(u"ChatMenuItemDeleteOwnMessages"_q, [=] { Unigram::History::DeleteOwn(controller, peer, unigramTopic); });
+	}
+	if (Unigram::Chats::Bool(u"ShowAddToBookmark"_q)) _addAction(
+		Unigram::Chats::Localized({ { u"ru"_q, u"Закладки"_q }, { u"en"_q, u"Bookmarks"_q } }),
+		crl::guard(controller, [=] { Unigram::History::Show(controller, peer, Unigram::History::Kind::Bookmark, MsgId(), unigramTopic); }), nullptr);
+	add(u"ChatMenuItemToBeginning"_q, [=] { controller->showPeerHistory(peer, SectionShow::Way::Forward, MsgId(1)); });
+	add(u"ChatMenuItemGoToMessage"_q, [=] {
+		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(Unigram::Chats::Localized(Unigram::Chats::Metadata(u"ChatMenuItemGoToMessage"_q)[u"title"_q].toObject()));
+			const auto field = box->addRow(object_ptr<Ui::InputField>(box,
+				st::defaultInputField, Ui::InputField::Mode::SingleLine,
+				rpl::single(u"ID"_q)));
+			box->setFocusCallback([=] { field->setFocusFast(); });
+			box->addButton(tr::lng_box_ok(), crl::guard(controller, [=] {
+				auto valid = false;
+				const auto id = field->getLastText().toLongLong(&valid);
+				if (!valid || id <= 0 || id > 2147483647) { field->showError(); return; }
+				box->closeBox();
+				controller->showPeerHistory(peer, SectionShow::Way::Forward, MsgId(id));
+			}));
+			box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+		}));
+	});
+}
+
 void Filler::addManageChat() {
 	if (!EditPeerInfoBox::Available(_peer)) {
 		return;
@@ -1296,6 +1387,9 @@ void Filler::addManageChat() {
 }
 
 void Filler::addBoostChat() {
+	if (!Unigram::Chats::Bool(u"ChatMenuItemBoostGroup"_q)) {
+		return;
+	}
 	if (const auto channel = _peer->asChannel()) {
 		if (channel->isMonoforum()) {
 			return;
@@ -1325,7 +1419,7 @@ void Filler::addViewStatistics() {
 		const auto canViewEarn = (channel->flags() & Flag::CanViewRevenue);
 		const auto canViewCreditsEarn
 			= (channel->flags() & Flag::CanViewCreditsRevenue);
-		if (canGetStats) {
+		if (canGetStats && Unigram::Chats::Bool(u"Statistics"_q)) {
 			_addAction(tr::lng_stats_title(tr::now), [=] {
 				if ([[maybe_unused]] const auto strong = weak.get()) {
 					using namespace Info;
@@ -1936,6 +2030,7 @@ void Filler::fillContextMenuActions() {
 }
 
 void Filler::fillHistoryActions() {
+	addChatShortcuts();
 	addToggleMuteSubmenu(true);
 	addCreateTopic();
 	addInfo();

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "ui/effects/animations.h"
+#include <QtCore/QRect>
 
 namespace Ui {
 struct ChatPaintContext;
@@ -32,6 +33,8 @@ public:
 	void setOpened(bool opened, Fn<void()> update);
 	void setLoading(bool loading);
 	[[nodiscard]] bool loading() const;
+	[[nodiscard]] float64 loadingOpacity() const;
+	[[nodiscard]] crl::time loadingElapsed() const;
 	void paint(QPainter &p, int x, int y, const PaintContext &context);
 	void addRipple(Fn<void()> callback);
 	void stopRipple() const;
@@ -51,6 +54,8 @@ private:
 	std::unique_ptr<Ui::InfiniteRadialAnimation> _animation;
 	std::unique_ptr<Ui::RippleAnimation> _ripple;
 	Ui::Animations::Simple _openedAnimation;
+	Ui::Animations::Simple _loadingFade;
+	crl::time _loadingStarted = 0;
 	QString _text;
 	QPoint _lastPaintedPoint;
 	QPoint _lastStatePoint;

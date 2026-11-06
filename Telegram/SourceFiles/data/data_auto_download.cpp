@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_auto_download.h"
+#include "unigram/settings/general_settings.h"
 
 #include "data/data_peer.h"
 #include "data/data_photo.h"
@@ -353,6 +354,7 @@ bool Should(
 		const Full &data,
 		Source source,
 		not_null<DocumentData*> document) {
+	if (Unigram::General::BlockAutomaticDownload(document->filename(), document->mimeString())) return false;
 	if (document->sticker() || document->isGifv()) {
 		return true;
 	} else if (document->isVoiceMessage()
@@ -368,6 +370,7 @@ bool Should(
 		const Full &data,
 		not_null<PeerData*> peer,
 		not_null<DocumentData*> document) {
+	if (Unigram::General::BlockAutomaticDownload(document->filename(), document->mimeString())) return false;
 	if (document->sticker()) {
 		return true;
 	}

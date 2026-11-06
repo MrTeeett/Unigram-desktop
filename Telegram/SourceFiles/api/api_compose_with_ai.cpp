@@ -9,12 +9,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
+#include "boxes/compose_ai_box.h"
 #include "base/options.h"
 #include "core/shortcuts.h"
 #include "data/data_ai_compose_tones.h"
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "unigram/settings/local_premium.h"
 #include "ui/layers/show.h"
 #include "ui/widgets/fields/input_field.h"
 
@@ -204,6 +206,18 @@ void TriggerAiApplyInPlace(
 		not_null<Ui::InputField*> field,
 		TextWithEntities fullFieldText,
 		Fn<void(TextWithTags textWithTags, int cursor)> applyToField) {
+	if (Unigram::Premium::AiEditor(session)) {
+		const auto position = field->textCursor().position();
+		HistoryView::Controls::ShowComposeAiBox(show, {
+			.session = session,
+			.text = std::move(fullFieldText),
+			.apply = crl::guard(guard.get(), crl::guard(field.get(), [=](TextWithEntities result) {
+				const auto cursor = std::clamp(position, 0, int(result.text.size()));
+				applyToField({ result.text, TextUtilities::ConvertEntitiesToTextTags(result.entities) }, cursor);
+			})),
+		});
+		return;
+	}
 	const auto slug = AiApplyBoundSlug();
 	if (slug.isEmpty()) {
 		show->showToast(tr::lng_ai_compose_apply_unbound(tr::now));

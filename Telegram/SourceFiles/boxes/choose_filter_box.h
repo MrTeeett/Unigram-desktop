@@ -44,6 +44,7 @@ private:
 	[[nodiscard]] bool communityAddBlocked() const;
 
 	const not_null<History*> _history;
+	bool _local = false;
 
 };
 

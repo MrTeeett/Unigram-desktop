@@ -1,0 +1,163 @@
+--- a/include/whisper.h
++++ b/include/whisper.h
+@@ -393,6 +393,8 @@
+     WHISPER_API int whisper_n_vocab         (struct whisper_context * ctx);
+     WHISPER_API int whisper_n_text_ctx      (struct whisper_context * ctx);
+     WHISPER_API int whisper_n_audio_ctx     (struct whisper_context * ctx);
++    WHISPER_API bool whisper_ctx_uses_gpu(struct whisper_context * ctx);
++
+     WHISPER_API int whisper_is_multilingual (struct whisper_context * ctx);
+ 
+     WHISPER_API int whisper_model_n_vocab      (struct whisper_context * ctx);
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -4250,6 +4250,15 @@
+     return ctx->model.hparams.n_audio_ctx;
+ }
+ 
++bool whisper_ctx_uses_gpu(struct whisper_context * ctx) {
++    if (!ctx || !ctx->state) return false;
++    for (auto backend : ctx->state->backends) {
++        const auto type = ggml_backend_dev_type(ggml_backend_get_device(backend));
++        if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) return true;
++    }
++    return false;
++}
++
+ int whisper_is_multilingual(struct whisper_context * ctx) {
+     return ctx->vocab.is_multilingual() ? 1 : 0;
+ }
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1,3 +1,4 @@
++#define VK_NO_PROTOTYPES
+ #include "ggml-vulkan.h"
+ #include <vulkan/vulkan_core.h>
+ #if defined(GGML_VULKAN_RUN_TESTS) || defined(GGML_VULKAN_CHECK_RESULTS)
+@@ -6820,7 +6821,7 @@
+             std::vector<VkCooperativeMatrixPropertiesKHR> cm_props;
+ 
+             PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR pfn_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR =
+-                (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)vkGetInstanceProcAddr(vk_instance.instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR");
++                (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR");
+ 
+             uint32_t cm_props_num;
+ 
+@@ -7348,7 +7349,17 @@
+     VK_LOG_DEBUG("ggml_vk_instance_init()");
+ 
+     // See https://github.com/KhronosGroup/Vulkan-Hpp?tab=readme-ov-file#extensions--per-device-function-pointers-
+-    ggml_vk_default_dispatcher_instance.init(vkGetInstanceProcAddr);
++// The loader must outlive cached models and backend globals during process teardown.
++#if VK_HEADER_VERSION >= 301
++    static const auto loader = new vk::detail::DynamicLoader();
++#else
++    static const auto loader = new vk::DynamicLoader();
++#endif
++    const auto get_instance_proc_addr = loader->getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
++    if (!get_instance_proc_addr || !get_instance_proc_addr(nullptr, "vkEnumerateInstanceVersion")) {
++        throw std::runtime_error("Vulkan 1.2 loader unavailable");
++    }
++    ggml_vk_default_dispatcher_instance.init(get_instance_proc_addr);
+ 
+     uint32_t api_version = vk::enumerateInstanceVersion();
+ 
+@@ -7405,12 +7416,12 @@
+ 
+     if (debug_utils_ext) {
+         vk_instance.debug_utils_support              = true;
+-        vk_instance.pfn_vkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkSetDebugUtilsObjectNameEXT");
+-        vk_instance.pfn_vkQueueBeginDebugUtilsLabelEXT = (PFN_vkQueueBeginDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkQueueBeginDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkQueueEndDebugUtilsLabelEXT = (PFN_vkQueueEndDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkQueueEndDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdBeginDebugUtilsLabelEXT = (PFN_vkCmdBeginDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdBeginDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdEndDebugUtilsLabelEXT =   (PFN_vkCmdEndDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdEndDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdInsertDebugUtilsLabelEXT = (PFN_vkCmdInsertDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdInsertDebugUtilsLabelEXT");
++        vk_instance.pfn_vkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkSetDebugUtilsObjectNameEXT");
++        vk_instance.pfn_vkQueueBeginDebugUtilsLabelEXT = (PFN_vkQueueBeginDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkQueueBeginDebugUtilsLabelEXT");
++        vk_instance.pfn_vkQueueEndDebugUtilsLabelEXT = (PFN_vkQueueEndDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkQueueEndDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdBeginDebugUtilsLabelEXT = (PFN_vkCmdBeginDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdBeginDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdEndDebugUtilsLabelEXT =   (PFN_vkCmdEndDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdEndDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdInsertDebugUtilsLabelEXT = (PFN_vkCmdInsertDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdInsertDebugUtilsLabelEXT");
+     }
+ 
+     vk_perf_logger_enabled = getenv("GGML_VK_PERF_LOGGER") != nullptr;
+--- a/ggml/src/ggml-vulkan/CMakeLists.txt
++++ b/ggml/src/ggml-vulkan/CMakeLists.txt
+@@ -6,12 +6,16 @@
+     cmake_policy(SET CMP0147 NEW)
+ endif()
+ 
+-find_package(Vulkan COMPONENTS glslc REQUIRED)
++find_path(Vulkan_INCLUDE_DIR NAMES vulkan/vulkan.hpp
++    HINTS "$ENV{VULKAN_SDK}/include" "$ENV{VULKAN_SDK}/Include" NO_CMAKE_FIND_ROOT_PATH REQUIRED)
++find_program(Vulkan_GLSLC_EXECUTABLE NAMES glslc
++    HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin" NO_CMAKE_FIND_ROOT_PATH REQUIRED)
++set(Vulkan_FOUND TRUE)
+ 
+ if (DEFINED ENV{VULKAN_SDK})
+     list(APPEND CMAKE_PREFIX_PATH "$ENV{VULKAN_SDK}")
+ endif()
+-find_package(SPIRV-Headers CONFIG REQUIRED)
++find_package(SPIRV-Headers CONFIG REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+ 
+ if (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+     # Parallel build object files
+@@ -109,7 +113,23 @@
+         "GGML_VULKAN_FLOAT_E4M3_GLSLC_SUPPORT"
+     )
+ 
+-    target_link_libraries(ggml-vulkan PRIVATE Vulkan::Vulkan)
++    target_link_libraries(ggml-vulkan PRIVATE ${CMAKE_DL_LIBS})
++    if (CMAKE_CROSSCOMPILING)
++        # Never put the host's /usr/include on an Android compiler search path.
++        get_target_property(spirv_include_dirs SPIRV-Headers::SPIRV-Headers INTERFACE_INCLUDE_DIRECTORIES)
++        set(vulkan_target_headers "${CMAKE_CURRENT_BINARY_DIR}/target-headers")
++        foreach(include_dir IN ITEMS ${Vulkan_INCLUDE_DIR} ${spirv_include_dirs})
++            foreach(header_dir IN ITEMS vulkan vk_video spirv spirv-headers)
++                if (IS_DIRECTORY "${include_dir}/${header_dir}")
++                    file(COPY "${include_dir}/${header_dir}" DESTINATION "${vulkan_target_headers}")
++                endif()
++            endforeach()
++        endforeach()
++        target_include_directories(ggml-vulkan SYSTEM PRIVATE "${vulkan_target_headers}")
++    else()
++        target_link_libraries(ggml-vulkan PRIVATE SPIRV-Headers::SPIRV-Headers)
++        target_include_directories(ggml-vulkan SYSTEM PRIVATE ${Vulkan_INCLUDE_DIR})
++    endif()
+     target_include_directories(ggml-vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+ 
+     # Workaround to the "can't dereference invalidated vector iterator" bug in clang-cl debug build
+@@ -182,7 +202,7 @@
+                    -DCMAKE_BUILD_TYPE=$<CONFIG>
+                    ${VULKAN_SHADER_GEN_CMAKE_ARGS}
+ 
+-        BUILD_COMMAND ${CMAKE_COMMAND} --build . --config $<CONFIG>
++        BUILD_COMMAND ${CMAKE_COMMAND} --build . --config $<CONFIG> --parallel 1
+         BUILD_ALWAYS  TRUE
+ 
+         # NOTE: When DESTDIR is set using Makefile generators and
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -326,9 +326,8 @@
+ using compile_count_guard = std::unique_ptr<uint32_t, decltype(&decrement_compile_count)>;
+ 
+ compile_count_guard acquire_compile_slot() {
+-    // wait until fewer than N compiles are in progress.
+-    // 16 is an arbitrary limit, the goal is to avoid "failed to create pipe" errors.
+-    uint32_t N = std::max(1u, std::min(16u, std::thread::hardware_concurrency()));
++    // Outer build parallelism must also bound child shader compiler processes.
++    constexpr uint32_t N = 1;
+     std::unique_lock<std::mutex> guard(compile_count_mutex);
+     compile_count_cond.wait(guard, [N] { return compile_count < N; });
+     compile_count++;
+--- a/UPSTREAM.md
++++ b/UPSTREAM.md
+@@ -22,3 +22,8 @@
+ `.fork/transcription/whisper-cancellation.patch`; its hash and the original source
+ hash are recorded in `.fork/donor-transcription.json`. The base revision above
+ is unchanged; runtime-files.sha256 covers the patched sources.
++
++NX also carries `.fork/transcription/whisper-vulkan.patch`: optional Vulkan with
++runtime loader discovery (no hard Vulkan shared-library dependency on Android
++API 21 or CPU-only systems), an active GPU context query, and serialized shader
++compiler children. Build dependencies are host Vulkan-Hpp, glslc and SPIRV-Headers.

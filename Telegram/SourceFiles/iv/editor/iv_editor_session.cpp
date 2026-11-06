@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "iv/editor/iv_editor_session.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/message_formatting.h"
+
 #include <QtCore/QFileInfo>
 #include <QtCore/QPointer>
 #include <QtGui/QMouseEvent>
@@ -633,6 +636,11 @@ public:
 		}
 		if (!fieldText.empty()) {
 			auto migrated = SplitTextIntoRichPage(fieldText);
+			if (Unigram::Premium::Editor(session)) {
+				if (auto formatted = Unigram::MessageFormatting::ParseMarkdown(session, fieldText)) {
+					migrated = std::move(*formatted);
+				}
+			}
 			if (!migrated.blocks.empty()) {
 				if (hasRichDraft) {
 					page->blocks.insert(
@@ -970,6 +978,14 @@ private:
 		}
 	}
 
+	std::optional<TextWithEntities> simpleTextForSend() const {
+		const auto page = _state->richPage();
+		if (!Unigram::Premium::Editor(_session)) return SerializeAsSimple(page, _session);
+		if (!CanSerializeAsSimple(page, _session)) return std::nullopt;
+		return Unigram::MessageFormatting::ToSimple(page,
+			::Data::PremiumLimits(_session).messageLengthCurrent());
+	}
+
 	bool deliverDetachedReturnText() {
 		Expects(detachedCompose());
 
@@ -978,7 +994,7 @@ private:
 		}
 		auto result = TextWithTags();
 		if (!_state->articleEmpty()) {
-			const auto simple = SerializeAsSimple(_state->richPage(), _session);
+			const auto simple = simpleTextForSend();
 			if (!simple) {
 				return false;
 			}
@@ -1086,7 +1102,7 @@ private:
 		if (showDetachedScheduleBox()) {
 			return false;
 		}
-		auto simple = SerializeAsSimple(_state->richPage(), _session);
+		auto simple = simpleTextForSend();
 		const auto weak = base::make_weak(this);
 		const auto withPaymentApproved = [weak](int approved) {
 			if (const auto strong = weak.get()) {
@@ -1103,8 +1119,14 @@ private:
 		}
 		if (!CanUseRichMessages(_session)) {
 			const auto page = _state->richPage();
-			if (!RichPageIsFlattenSafe(page)) {
+			if (!(Unigram::Premium::Editor(_session)
+				? Unigram::MessageFormatting::ToOrdinary(page).has_value()
+				: RichPageIsFlattenSafe(page))) {
 				ShowRichMessagesPremiumToast(resolveShow());
+				return false;
+			}
+			if (Unigram::Premium::Get(_session).autoConvert(_session->premium())) {
+				submitWithoutFormatting(page);
 				return false;
 			}
 			OfferRichMessagePremiumChoice(
@@ -1220,7 +1242,14 @@ private:
 	}
 
 	void submitWithoutFormatting(RichPage page) {
-		auto plain = FlattenRichPageToSimpleText(page);
+		const auto lengthLimit = ::Data::PremiumLimits(_session).messageLengthCurrent();
+		auto plain = Unigram::Premium::Editor(_session)
+			? Unigram::MessageFormatting::ToSimple(page, lengthLimit)
+			: std::make_optional(FlattenRichPageToSimpleText(page));
+		if (!plain || plain->text.size() > lengthLimit) {
+			showRichMessageLimitToast(RichMessageLimitError::Length);
+			return;
+		}
 		const auto weak = base::make_weak(this);
 		const auto withPaymentApproved = [weak, page](int approved) {
 			if (const auto strong = weak.get()) {
@@ -1235,7 +1264,7 @@ private:
 		if (!submitPaymentChecked(plain, withPaymentApproved)) {
 			return;
 		}
-		if (submitSimpleText(std::move(plain)) && _windowHost) {
+		if (submitSimpleText(std::move(*plain)) && _windowHost) {
 			_windowHost->close();
 		}
 	}
@@ -4354,6 +4383,16 @@ void ArticleSession::applyInitialPaste() {
 		imported = BlocksFromMarkdown(data->text(), limits, used);
 	}
 	if (imported && !imported->blocks.empty()) {
+		if (Unigram::Premium::Editor(_session) && !imported->truncated && imported->localMedia.empty()) {
+			auto page = RichPage();
+			page.blocks = imported->blocks;
+			if (auto ordinary = Unigram::MessageFormatting::ToOrdinary(page)) {
+				if (CountRichPageBlocks(*ordinary) + used <= limits.maxBlocks
+					&& !ValidateRichMessage(*ordinary, limits)) {
+					imported->blocks = std::move(ordinary->blocks);
+				}
+			}
+		}
 		const auto editor = _editor.data();
 		if (imported->localMedia.empty()) {
 			editor->pasteImportedBlocks(std::move(*imported));
@@ -4839,7 +4878,9 @@ void OfferRichMessagePremiumChoice(
 	if (!show) {
 		return;
 	}
-	const auto flattened = FlattenRichPageToSimpleText(page);
+	const auto flattened = Unigram::Premium::Editor(session)
+		? Unigram::MessageFormatting::ToSimple(page)
+		: FlattenRichPageToSimpleText(page);
 	const auto lengthLimit = ::Data::PremiumLimits(session)
 		.messageLengthCurrent();
 	const auto sendable = (CountRichPageMedia(page) == 0)
@@ -4948,15 +4989,18 @@ void OfferRichMessagePremiumChoice(
 }
 
 bool CanAuthorRichMessages(not_null<Main::Session*> session) {
-	return RichMessagePostingMode(session) != RichMessagePosting::Disabled;
+	return Unigram::Premium::Editor(session) || RichMessagePostingMode(session) != RichMessagePosting::Disabled;
 }
 
 bool SessionPremium(not_null<Main::Session*> session) {
-	return session->premium();
+	return session->premium() || Unigram::Premium::Editor(session);
 }
 
 rpl::producer<bool> AmPremiumValue(not_null<Main::Session*> session) {
-	return ::Data::AmPremiumValue(session);
+	return rpl::combine(
+		::Data::AmPremiumValue(session),
+		rpl::single(false) | rpl::then(Unigram::Premium::Changes() | rpl::map([] { return true; })),
+		[=](bool premium, bool) { return premium || Unigram::Premium::Editor(session); });
 }
 
 rpl::producer<int> StarsPerMessageValue(

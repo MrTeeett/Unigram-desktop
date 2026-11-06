@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/history/message_history.h"
 
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_item_preview.h"
@@ -2660,7 +2662,8 @@ void History::applyPinnedUpdate(const MTPDupdateDialogPinned &data) {
 			clearFolder();
 		}
 	}
-	owner().setChatPinned(this, FilterId(), data.is_pinned());
+	owner().setChatPinned(this, FilterId(), Unigram::LocalFolders::Enabled(&session())
+		? Unigram::LocalFolders::Pinned(&session(), this) : data.is_pinned());
 }
 
 TimeId History::adjustedChatListTimeId() const {
@@ -4239,11 +4242,15 @@ void History::insertMessageToBlocks(not_null<HistoryItem*> item) {
 	for (auto blockIndex = blocks.size(); blockIndex > 0;) {
 		const auto &block = blocks[--blockIndex];
 		for (auto itemIndex = block->messages.size(); itemIndex > 0;) {
-			if (block->messages[--itemIndex]->data()->date() <= itemDate) {
+			const auto previous = block->messages[--itemIndex]->data();
+			if (previous->date() < itemDate
+				|| (previous->date() == itemDate
+					&& ((!Unigram::History::IsDeleted(previous) && !Unigram::History::IsDeleted(item))
+						|| Unigram::History::OriginalMessageId(previous) <= Unigram::History::OriginalMessageId(item)))) {
 				++itemIndex;
 				addNewInTheMiddle(item, blockIndex, itemIndex);
 				const auto lastDate = chatListTimeId();
-				if (!lastDate || itemDate >= lastDate) {
+				if ((!lastDate || itemDate >= lastDate) && !Unigram::History::IsDeleted(item)) {
 					setLastMessage(item);
 					owner().notifyHistoryChangeDelayed(this);
 				}
@@ -4258,6 +4265,7 @@ void History::insertMessageToBlocks(not_null<HistoryItem*> item) {
 }
 
 void History::checkLocalMessages() {
+	Unigram::History::RestoreInline(this);
 	if (isEmpty() && (!loadedAtTop() || !loadedAtBottom())) {
 		return;
 	}
@@ -4283,6 +4291,11 @@ void History::checkLocalMessages() {
 	} else {
 		checkNewPeerMessages();
 	}
+}
+
+void History::insertLocalMessage(not_null<HistoryItem*> item) {
+	Expects(item->history() == this && item->isLocal());
+	if (!item->mainView()) insertMessageToBlocks(item);
 }
 
 HistoryStreamedDrafts &History::streamedDrafts() {

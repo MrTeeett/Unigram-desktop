@@ -5,7 +5,9 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "boxes/moderate_messages_box.h"
+#include "unigram/settings/local_folders.h"
 
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_participants.h"
@@ -241,6 +243,7 @@ void FillMenuModerateCommonGroups(
 		Fn<void()> onDestroyedCallback) {
 	const auto resultList
 		= menu->lifetime().make_state<base::flat_set<PeerId>>();
+	for (const auto id : *collectCommon) resultList->insert(id);
 	const auto rememberCheckbox = Ui::CreateChild<Ui::Checkbox>(
 		menu,
 		QString());
@@ -378,7 +381,7 @@ void ProccessCommonGroups(
 		Fn<void(CommonGroups, not_null<UserData*>)> processHas) {
 	const auto moderateOptions = CalculateModerateOptions(items);
 	if (moderateOptions.participants.size() != 1
-		|| !moderateOptions.banOrRestrict) {
+		|| (!moderateOptions.banOrRestrict && !moderateOptions.deleteAllMessages)) {
 		return;
 	}
 	const auto participant = moderateOptions.participants.front();
@@ -399,8 +402,11 @@ void ProccessCommonGroups(
 				continue;
 			}
 			const auto channel = group->asChannel();
-			if (channel && channel->canRestrictParticipant(user)) {
-				if (channel->isGroupAdmin(user) && !channel->amCreator()) {
+			if (channel && channel->isMegagroup()
+				&& ((moderateOptions.banOrRestrict && channel->canRestrictParticipant(user))
+					|| (moderateOptions.deleteAllMessages && channel->canDeleteMessages()))) {
+				if (!channel->canDeleteMessages()
+					&& channel->isGroupAdmin(user) && !channel->amCreator()) {
 					continue;
 				}
 				filtered.push_back(group);
@@ -443,6 +449,12 @@ void RemoveChatFromFilters(not_null<PeerData*> peer) {
 			continue;
 		}
 		const auto tl = result.tl();
+		if (Unigram::LocalFolders::Enabled(&peer->session())) {
+			if (!Unigram::LocalFolders::Save(&peer->session(), result)) {
+				LOG(("Unigram: Could not remove chat from local folder."));
+			}
+			continue;
+		}
 		peer->owner().chatsFilters().apply(MTP_updateDialogFilter(
 			MTP_flags(MTPDupdateDialogFilter::Flag::f_filter),
 			MTP_int(filter.id()),
@@ -556,12 +568,14 @@ void CreateModerateMessagesBox(
 		}, box->lifetime());
 	}
 
-	if (hasItems
-		&& (ModerateCommonGroups.value() || session->supportMode())) {
+	if (hasItems) {
 	ProccessCommonGroups(
 		items,
 		crl::guard(box, [=](CommonGroups groups, not_null<UserData*> user) {
 			using namespace Ui;
+			if (Unigram::Chats::Bool(u"DoActionsInCommonGroups"_q)) {
+				for (const auto &group : groups) collectCommon->push_back(group->id);
+			}
 			const auto top = box->addTopButton(st::infoTopBarMenu);
 			auto &lifetime = top->lifetime();
 			const auto menu
@@ -579,7 +593,7 @@ void CreateModerateMessagesBox(
 					user,
 					[]{});
 				*menu = nullptr;
-				if (was != collectCommon->size()) {
+				if (was != collectCommon->size() || !collectCommon->empty()) {
 					top->setIconOverride(
 						&st::infoTopBarMenuActive,
 						&st::infoTopBarMenuActive);
@@ -682,10 +696,13 @@ void CreateModerateMessagesBox(
 	const auto handleConfirmation = [=](
 			not_null<Ui::Checkbox*> checkbox,
 			not_null<Controller*> controller,
-			Request request) {
+			Request request,
+			bool includeCommon = false) {
 		confirms->events() | rpl::on_next([=] {
 			if (checkbox->checked() && controller->collectRequests) {
-				sequentiallyRequest(request, controller->collectRequests());
+				auto channels = std::vector<PeerId>{ historyPeerId };
+				if (includeCommon) channels.insert(channels.end(), collectCommon->begin(), collectCommon->end());
+				sequentiallyRequest(request, controller->collectRequests(), std::move(channels));
 			}
 		}, checkbox->lifetime());
 	};
@@ -956,8 +973,8 @@ void CreateModerateMessagesBox(
 				[=](
 					not_null<PeerData*> p,
 					not_null<ChannelData*> c) {
-					p->session().api().deleteAllFromParticipant(c, p);
-			});
+					if (c->canDeleteMessages()) p->session().api().deleteAllFromParticipant(c, p);
+			}, true);
 			confirms->events() | rpl::on_next([=] {
 				if (deleteReactions->checked()
 					&& deleteReactionsController->collectRequests
@@ -1018,8 +1035,8 @@ void CreateModerateMessagesBox(
 					[=](
 						not_null<PeerData*> p,
 						not_null<ChannelData*> c) {
-						p->session().api().deleteAllFromParticipant(c, p);
-				});
+						if (c->canDeleteMessages()) p->session().api().deleteAllFromParticipant(c, p);
+				}, true);
 			}
 
 			if (deleteMessages && showReactionsCheckbox) {
@@ -1520,17 +1537,32 @@ void CreateModerateMessagesBox(
 				const auto request = [=](
 						not_null<PeerData*> peer,
 						not_null<ChannelData*> channel) {
+					if (!channel->canRestrictParticipant(peer)) return;
 					if (base::IsAltPressed() || base::IsCtrlPressed()) {
 						return;
 					}
 					if (!kick) {
-						Api::ChatParticipants::Restrict(
-							channel,
-							peer,
-							ChatRestrictionsInfo(), // Unused.
-							ChatRestrictionsInfo(restrictions, 0),
-							nullptr,
-							nullptr);
+						channel->session().api().request(MTPchannels_GetParticipant(
+							channel->inputChannel(),
+							peer->input()
+						)).done([=](const MTPchannels_ChannelParticipant &result) {
+							if (!channel->canRestrictParticipant(peer)) {
+								return;
+							}
+							const auto &data = result.data();
+							const auto participant = Api::ChatParticipant(data.vparticipant(), channel);
+							if (participant.isCreatorOrAdmin()) {
+								return;
+							}
+							const auto old = participant.restrictions();
+							Api::ChatParticipants::Restrict(
+								channel,
+								peer,
+								old,
+								ChatRestrictionsInfo(restrictions | old.flags, 0),
+								nullptr,
+								nullptr);
+						}).send();
 					} else {
 						const auto block = channel->isMonoforum()
 							? channel->monoforumBroadcast()
@@ -1544,10 +1576,12 @@ void CreateModerateMessagesBox(
 					}
 				};
 				if (collectCommon && !collectCommon->empty()) {
+					auto channels = *collectCommon;
+					channels.push_back(historyPeerId);
 					sequentiallyRequest(
 						request,
 						controller->collectRequests(),
-						*collectCommon);
+						std::move(channels));
 				} else {
 					sequentiallyRequest(
 						request,
@@ -1827,5 +1861,9 @@ ModerateMessagesBoxOptions DefaultModerateMessagesBoxOptions() {
 			.deleteAll = true,
 			.banUser = true,
 		}
-		: ModerateMessagesBoxOptions{};
+		: ModerateMessagesBoxOptions{
+			.reportSpam = Unigram::Chats::Bool(u"DeleteReportSpam"_q),
+			.deleteAll = Unigram::Chats::Bool(u"DeleteAll"_q),
+			.banUser = Unigram::Chats::Bool(u"DeleteBanUsers"_q),
+		};
 }

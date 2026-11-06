@@ -1,0 +1,157 @@
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -935,6 +935,36 @@
+     std::vector<vad_time_mapping> vad_mapping_table;
+ };
+ 
++// NX: register cancellation on the actual compute backends for the full call,
++// including language detection. Never retain the caller's user_data afterwards.
++class whisper_abort_scope {
++public:
++    whisper_abort_scope(const std::vector<ggml_backend_t> & backends,
++                       ggml_abort_callback callback, void * user_data)
++        : backends_(backends) {
++        set(callback, user_data);
++    }
++
++    ~whisper_abort_scope() { set(nullptr, nullptr); }
++    whisper_abort_scope(const whisper_abort_scope &) = delete;
++    whisper_abort_scope & operator=(const whisper_abort_scope &) = delete;
++
++private:
++    void set(ggml_abort_callback callback, void * user_data) {
++        for (auto backend : backends_) {
++            auto dev = ggml_backend_get_device(backend);
++            auto reg = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
++            auto fn = reg ? (ggml_backend_set_abort_callback_t)
++                ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_abort_callback") : nullptr;
++            if (fn) {
++                fn(backend, callback, user_data);
++            }
++        }
++    }
++
++    const std::vector<ggml_backend_t> & backends_;
++};
++
+ struct whisper_context {
+     int64_t t_load_us  = 0;
+     int64_t t_start_us = 0;
+@@ -1003,6 +1033,7 @@
+     cache.buffer = ggml_backend_alloc_ctx_tensors(ctx, backend);
+     if (!cache.buffer) {
+         WHISPER_LOG_ERROR("%s: failed to allocate memory for the kv cache\n", __func__);
++        ggml_free(ctx);
+         return false;
+     }
+ 
+@@ -1015,6 +1046,7 @@
+ 
+ static void whisper_kv_cache_free(struct whisper_kv_cache & cache) {
+     ggml_backend_buffer_free(cache.buffer);
++    cache.buffer = nullptr;
+ }
+ 
+ static bool whisper_kv_cache_find_slot(
+@@ -3110,7 +3142,8 @@
+ 
+ static void log_mel_spectrogram_worker_thread(int ith, const float * hann, const std::vector<float> & samples,
+                                               int n_samples, int frame_size, int frame_step, int n_threads,
+-                                              const whisper_filters & filters, whisper_mel & mel) {
++                                              const whisper_filters & filters, whisper_mel & mel,
++                                              ggml_abort_callback abort_callback, void * abort_callback_data) {
+     std::vector<float> fft_in(frame_size * 2, 0.0);
+     std::vector<float> fft_out(frame_size * 2 * 2 * 2);
+ 
+@@ -3122,6 +3155,9 @@
+ 
+     // calculate FFT only when fft_in are not all zero
+     for (; i < std::min(n_samples / frame_step + 1, mel.n_len); i += n_threads) {
++        if ((i / n_threads) % 32 == 0 && abort_callback && abort_callback(abort_callback_data)) {
++            return;
++        }
+         const int offset = i * frame_step;
+ 
+         // apply Hann window (~10% faster)
+@@ -3185,7 +3221,9 @@
+               const int   n_threads,
+               const whisper_filters & filters,
+               const bool   debug,
+-              whisper_mel & mel) {
++              whisper_mel & mel,
++      ggml_abort_callback   abort_callback = nullptr,
++                     void * abort_callback_data = nullptr) {
+     const int64_t t_start_us = ggml_time_us();
+ 
+     // Hann window
+@@ -3225,15 +3263,19 @@
+             workers[iw] = std::thread(
+                     log_mel_spectrogram_worker_thread, iw + 1, hann, std::cref(samples_padded),
+                     n_samples + stage_2_pad, frame_size, frame_step, n_threads,
+-                    std::cref(filters), std::ref(mel));
++                    std::cref(filters), std::ref(mel), abort_callback, abort_callback_data);
+         }
+ 
+         // main thread
+-        log_mel_spectrogram_worker_thread(0, hann, samples_padded, n_samples + stage_2_pad, frame_size, frame_step, n_threads, filters, mel);
++        log_mel_spectrogram_worker_thread(0, hann, samples_padded, n_samples + stage_2_pad, frame_size, frame_step, n_threads, filters, mel, abort_callback, abort_callback_data);
+ 
+         for (int iw = 0; iw < n_threads - 1; ++iw) {
+             workers[iw].join();
+         }
++    }
++
++    if (abort_callback && abort_callback(abort_callback_data)) {
++        return false;
+     }
+ 
+     // clamping and normalization
+@@ -6835,9 +6877,17 @@
+ 
+     result_all.clear();
+ 
++    const whisper_abort_scope abort_scope(state->backends, params.abort_callback, params.abort_callback_user_data);
++    if (params.abort_callback && params.abort_callback(params.abort_callback_user_data)) {
++        return -2;
++    }
++
+     if (n_samples > 0) {
+-        // compute log mel spectrogram
+-        if (whisper_pcm_to_mel_with_state(ctx, state, samples, n_samples, params.n_threads) != 0) {
++        // compute log mel spectrogram, with the same cancellation as inference
++        if (!log_mel_spectrogram(*state, samples, n_samples, WHISPER_SAMPLE_RATE,
++                WHISPER_N_FFT, WHISPER_HOP_LENGTH, ctx->model.filters.n_mel,
++                params.n_threads, ctx->model.filters, false, state->mel,
++                params.abort_callback, params.abort_callback_user_data)) {
+             WHISPER_LOG_ERROR("%s: failed to compute log mel spectrogram\n", __func__);
+             return -2;
+         }
+@@ -7167,7 +7217,7 @@
+                                 ctx->model.hparams.n_text_layer,
+                                 GGML_PAD(ctx->model.hparams.n_text_ctx, 256)*factor)) {
+                         WHISPER_LOG_ERROR("%s: whisper_kv_cache_init() failed for self-attention cache\n", __func__);
+-                        whisper_free_state(state);
++                        // The state is owned by the caller, including its abort scope.
+                         return -7;
+                     }
+ 
+--- a/UPSTREAM.md
++++ b/UPSTREAM.md
+@@ -8,3 +8,17 @@
+ - Local patches: `whisper_init_state()` uses RAII and catches allocation/backend exceptions so partially initialized state is freed and no C++ exception crosses the C API; its `size_t` log format is also portable on 32-bit ABIs.
+ 
+ Only the Whisper target is linked by NagramX. Model weights are not bundled in the APK. The application downloads only a user-selected model from a pinned official Hugging Face revision and verifies its SHA-256 before installation.
++
++## NX cancellation patch (2026-09-24)
++
++`src/whisper.cpp` additionally installs the per-call abort callback on GGML
++backends, including automatic language detection, and checks cancellation while
++computing the mel spectrogram. An RAII scope clears the callback before the
++caller's cancellation token can expire. The KV-cache failure path leaves the
++state owned by its caller, clears freed buffer pointers and frees temporary
++ggml contexts on allocation failure.
++
++The exact diff against the donor snapshot is recorded in the client's
++`.fork/transcription/whisper-cancellation.patch`; its hash and the original source
++hash are recorded in `.fork/donor-transcription.json`. The base revision above
++is unchanged; runtime-files.sha256 covers the patched sources.

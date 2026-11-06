@@ -48,6 +48,7 @@ public:
 			Ephemeral      = 0x1000,
 			Updated        = 0x2000,
 			FullDate       = 0x4000,
+			DeletedLocal   = 0x8000,
 			//Unread, // We don't want to pass and update it in Date for now.
 		};
 		friend inline constexpr bool is_flag_type(Flag) { return true; };
@@ -56,6 +57,7 @@ public:
 		QDateTime date;
 		QDateTime editedDate;
 		QString author;
+		int64 messageId = 0;
 		EffectId effectId = 0;
 		int64 tonStake = 0;
 		int stars = 0;

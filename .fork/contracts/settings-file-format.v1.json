@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "extension": ".nxsettings",
+  "encoding": "binary-big-endian",
+  "encryptedOnly": true,
+  "crypto": {
+    "library": "libsodium",
+    "version": "1.0.22",
+    "aead": "XChaCha20-Poly1305-IETF",
+    "kdf": "Argon2id13",
+    "keyBytes": 32,
+    "nonceBytes": 24,
+    "saltBytes": 16,
+    "tagBytes": 16,
+    "defaultOps": 2,
+    "defaultMemoryKiB": 65536,
+    "minOps": 2,
+    "maxOps": 4,
+    "minMemoryKiB": 65536,
+    "maxMemoryKiB": 262144,
+    "memoryMultipleKiB": 1024,
+    "passwordMaxUtf8Bytes": 1024
+  },
+  "limits": {
+    "payloadBytes": 2097152,
+    "fileBytes": 2097312,
+    "entries": 512,
+    "idUtf8Bytes": 128,
+    "valueUtf8Bytes": 16384
+  },
+  "header": {
+    "bytes": 144,
+    "magic": "NXSET001",
+    "versionOffset": 8,
+    "encryptedFlagsOffset": 10,
+    "kdfOffset": 12,
+    "aeadOffset": 14,
+    "opsOffset": 16,
+    "memoryKiBOffset": 20,
+    "payloadBytesOffset": 24,
+    "reservedOffset": 28,
+    "saltOffset": 32,
+    "wrappingNonceOffset": 48,
+    "dataNonceOffset": 72,
+    "wrappedKeyOffset": 96,
+    "wrappingAadBytes": 96,
+    "dataAadBytes": 144
+  },
+  "payload": {
+    "magic": "NXP1",
+    "account": "positive-int64-telegram-user-id-and-test-byte",
+    "platform": {"android": 1, "desktop": 2},
+    "sections": ["preferences", "secrets"],
+    "sectionCountBytes": 2,
+    "idLengthBytes": 2,
+    "stringLengthBytes": 4,
+    "valueTags": {"boolean": 1, "int64": 2, "float64": 3, "utf8": 4},
+    "order": "ascending-canonical-field-id",
+    "unknownFields": "reject",
+    "revisionsAndDeviceIdentity": "excluded"
+  }
+}

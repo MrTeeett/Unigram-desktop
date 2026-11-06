@@ -16,6 +16,10 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Unigram::Transcription {
+class LocalTranscriber;
+} // namespace Unigram::Transcription
+
 namespace Api {
 
 struct SummaryEntry {
@@ -30,14 +34,20 @@ struct SummaryEntry {
 class Transcribes final {
 public:
 	explicit Transcribes(not_null<ApiWrap*> api);
+	~Transcribes();
+	[[nodiscard]] bool localFor(not_null<HistoryItem*> item) const;
 
 	struct Entry {
 		QString result;
+		uint64 localGeneration = 0;
 		bool shown = false;
 		bool failed = false;
 		bool toolong = false;
 		bool pending = false;
 		bool roundview = false;
+		bool local = false;
+		bool localFailed = false;
+		bool localCancelling = false;
 		mtpRequestId requestId = 0;
 	};
 
@@ -62,10 +72,14 @@ public:
 
 private:
 	void load(not_null<HistoryItem*> item);
+	void loadLocal(not_null<HistoryItem*> item);
 	void summarize(not_null<HistoryItem*> item);
 
 	const not_null<Main::Session*> _session;
 	MTP::Sender _api;
+	std::unique_ptr<Unigram::Transcription::LocalTranscriber> _local;
+	FullMsgId _localId;
+	uint64 _localGeneration = 0;
 
 	int _trialsCount = -1;
 	std::optional<bool> _trialsSupport;

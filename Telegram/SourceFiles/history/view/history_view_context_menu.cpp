@@ -5,9 +5,20 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
+#include "unigram/history/message_history.h"
+#include "unigram/settings/chat_forward.h"
+#include "unigram/settings/chat_media.h"
+#include "boxes/peers/edit_participant_box.h"
+#include "boxes/peers/edit_participants_box.h"
+#include "data/data_drafts.h"
+#include "unigram/translation/message_translation.h"
 #include "history/view/history_view_context_menu.h"
+#include "data/data_changes.h"
+#include "unigram/settings/download_folders.h"
 
 #include "api/api_attached_stickers.h"
+#include "api/api_chat_participants.h"
 #include "api/api_editing.h"
 #include "api/api_global_privacy.h"
 #include "api/api_polls.h"
@@ -31,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_text.h"
 #include "history/view/history_view_schedule_box.h"
 #include "history/view/media/history_view_media.h"
+#include "history/view/media/history_view_gif.h"
 #include "history/view/media/menu/history_view_poll_menu.h"
 #include "history/view/media/history_view_save_document_action.h"
 #include "history/view/media/history_view_web_page.h"
@@ -324,7 +336,7 @@ bool HasEditMessageAction(
 	return true;
 }
 
-void SavePhotoToFile(not_null<PhotoData*> photo) {
+void SavePhotoToFile(not_null<PhotoData*> photo, FullMsgId contextId) {
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;
@@ -335,7 +347,8 @@ void SavePhotoToFile(not_null<PhotoData*> photo) {
 		Core::App().getFileDialogParent(),
 		tr::lng_save_photo(tr::now),
 		u"JPEG Image (*.jpg);;"_q + FileDialog::AllFilesFilter(),
-		filedialogDefaultName(u"photo"_q, u".jpg"_q),
+		filedialogDefaultName(u"photo"_q, u".jpg"_q,
+			Unigram::General::DownloadDirectory(&photo->session(), contextId)),
 		crl::guard(&photo->session(), [=](const QString &result) {
 			if (!result.isEmpty()) {
 				media->saveToFile(result);
@@ -376,14 +389,28 @@ void AddPhotoActions(
 			base::fn_delayed(
 				st::defaultDropdownMenu.menu.ripple.hideDuration,
 				&photo->session(),
-				[=] { SavePhotoToFile(photo); }),
+				[=] { SavePhotoToFile(photo, contextId); }),
 			&st::menuIconSaveImage);
-		menu->addAction(tr::lng_context_copy_image(tr::now), [=] {
-			const auto item = photo->owner().message(contextId);
-			if (item && !list->showCopyMediaRestriction(item)) {
-				CopyImage(photo);
-			}
-		}, &st::menuIconCopy);
+		if (Unigram::Chats::Bool(u"CopyPhoto"_q)) {
+			menu->addAction(tr::lng_context_copy_image(tr::now), [=] {
+				const auto item = photo->owner().message(contextId);
+				if (item && !list->showCopyMediaRestriction(item)) {
+					CopyImage(photo);
+				}
+			}, &st::menuIconCopy);
+		}
+		if (Unigram::Chats::Bool(u"CopyPhotoAsSticker"_q)) {
+			menu->addAction(Unigram::Chats::Localized(Unigram::Chats::Metadata(
+				u"CopyPhotoAsSticker"_q)[u"title"_q].toObject()), crl::guard(list, [=] {
+				const auto item = photo->owner().message(contextId);
+				if (!item || list->showCopyMediaRestriction(item)) return;
+				const auto media = photo->activeMediaView();
+				const auto image = media ? media->image(Data::PhotoSize::Large) : nullptr;
+				if (!image || !Unigram::Chats::CopyPhotoAsSticker(image->original())) {
+					list->controller()->showToast(tr::lng_bad_photo(tr::now));
+				}
+			}), &st::menuIconCopy);
+		}
 	}
 	if (photo->hasAttachedStickers()) {
 		const auto controller = list->controller();
@@ -428,7 +455,7 @@ void OpenGif(not_null<ListWidget*> list, FullMsgId itemId) {
 void ShowInFolder(not_null<DocumentData*> document) {
 	const auto filepath = document->filepath(true);
 	if (!filepath.isEmpty()) {
-		File::ShowInFolder(filepath);
+		::File::ShowInFolder(filepath);
 	}
 }
 
@@ -465,7 +492,7 @@ void AddDocumentActions(
 			}, &st::menuIconGif);
 		}
 	}
-	if (document->sticker() && document->sticker()->set) {
+	if (Unigram::Chats::Bool(u"AddToStickers"_q) && document->sticker() && document->sticker()->set) {
 		menu->addAction(
 			(document->isStickerSetInstalled()
 				? tr::lng_context_pack_info(tr::now)
@@ -474,13 +501,13 @@ void AddDocumentActions(
 			&st::menuIconStickers);
 	}
 	const auto sending = item && item->isSending();
-	if (!sending && document->sticker() && !document->sticker()->set) {
+	if (Unigram::Chats::Bool(u"AddToStickers"_q) && !sending && document->sticker() && !document->sticker()->set) {
 		Api::AddAddToOwnedSetAction(
 			Ui::Menu::CreateAddActionCallback(menu),
 			controller->uiShow(),
 			document);
 	}
-	if (!sending && document->sticker()) {
+	if (Unigram::Chats::Bool(u"AddToFavorites"_q) && !sending && document->sticker()) {
 		const auto isFaved = document->owner().stickers().isFaved(document);
 		menu->addAction(
 			(isFaved
@@ -532,6 +559,10 @@ void AddDocumentActions(
 void AddPostLinkAction(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request) {
+	if (!Unigram::Chats::Bool(u"CopyLink"_q)) {
+		return;
+	}
+
 	const auto item = request.item;
 	if (!item
 		|| !item->hasDirectLink()
@@ -596,7 +627,8 @@ bool AddForwardMessageAction(
 		return false;
 	}
 	const auto owner = &item->history()->owner();
-	const auto asGroup = (request.pointState != PointState::GroupPart);
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& (request.pointState != PointState::GroupPart);
 	if (asGroup) {
 		if (const auto group = owner->groups().find(item)) {
 			if (!ranges::all_of(group->items, &HistoryItem::allowsForward)) {
@@ -621,8 +653,11 @@ void AddForwardAction(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
-	AddForwardSelectedAction(menu, request, list);
-	AddForwardMessageAction(menu, request, list);
+	const auto selected = AddForwardSelectedAction(menu, request, list);
+	const auto single = AddForwardMessageAction(menu, request, list);
+	if (selected || single) {
+		Unigram::Chats::AddNoAuthorForwardAction(menu, request, list);
+	}
 }
 
 void AddOfferAction(
@@ -693,7 +728,8 @@ bool AddSendNowMessageAction(
 		return false;
 	}
 	const auto owner = &item->history()->owner();
-	const auto asGroup = (request.pointState != PointState::GroupPart);
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& (request.pointState != PointState::GroupPart);
 	if (asGroup) {
 		if (const auto group = owner->groups().find(item)) {
 			if (!ranges::all_of(group->items, &HistoryItem::allowsSendNow)) {
@@ -1133,7 +1169,8 @@ bool AddDeleteMessageAction(
 		return false;
 	}
 	const auto owner = &item->history()->owner();
-	const auto asGroup = (request.pointState != PointState::GroupPart);
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& (request.pointState != PointState::GroupPart);
 	if (asGroup) {
 		if (const auto group = owner->groups().find(item)) {
 			if (ranges::any_of(group->items, [](auto item) {
@@ -1240,6 +1277,10 @@ void AddReportAction(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
+	if (!Unigram::Chats::Bool(u"showReport"_q)) {
+		return;
+	}
+
 	const auto item = request.item;
 	if (!request.selectedItems.empty()) {
 		return;
@@ -1321,7 +1362,8 @@ bool AddSelectMessageAction(
 	}
 	const auto owner = &item->history()->owner();
 	const auto itemId = item->fullId();
-	const auto asGroup = (request.pointState != PointState::GroupPart);
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& (request.pointState != PointState::GroupPart);
 	menu->addAction(tr::lng_context_select_msg(tr::now), [=] {
 		if (const auto item = owner->message(itemId)) {
 			if (asGroup) {
@@ -1411,6 +1453,9 @@ void AddMessageActions(
 			menu,
 			list->controller()->uiShow(),
 			request.item);
+	}
+	if (request.overSelection && !request.selectedItems.empty()) {
+		Unigram::Translation::AddSelectedTranslationAction(menu, list->controller(), ExtractIdsList(request.selectedItems));
 	}
 	AddSelectionAction(menu, request, list);
 	if (request.item && request.selectedItems.empty()) {
@@ -1762,6 +1807,289 @@ ContextMenuRequest::ContextMenuRequest(
 : navigation(navigation) {
 }
 
+QString ChatActionTitle(const QString &key) {
+	return Unigram::Chats::Localized(Unigram::Chats::Metadata(key)[u"title"_q].toObject());
+}
+
+void ForwardChatMessage(
+		not_null<ListWidget*> list,
+		FullMsgId id,
+		bool self,
+		bool noAuthor,
+		bool asGroup,
+		Api::SendOptions options = {},
+		SendPaymentHelper *payment = nullptr) {
+	const auto item = list->session().data().message(id);
+	if (!item || !item->allowsForward()) {
+		return;
+	}
+	const auto owner = &item->history()->owner();
+	const auto ids = asGroup ? owner->itemOrItsGroup(item) : MessageIdsList{ id };
+	const auto items = owner->idsToItems(ids);
+	if (items.size() != ids.size()
+		|| !ranges::all_of(items, &HistoryItem::allowsForward)) {
+		return;
+	}
+	const auto thread = self
+		? static_cast<Data::Thread*>(owner->history(list->session().user()))
+		: item->topic()
+		? static_cast<Data::Thread*>(item->topic())
+		: static_cast<Data::Thread*>(item->history().get());
+	const auto error = GetErrorForSending(thread, { .forward = &items });
+	if (error) {
+		Data::ShowSendErrorToast(list->controller(), thread->peer(), error);
+		return;
+	}
+	if (!payment) {
+		payment = list->lifetime().make_state<SendPaymentHelper>();
+	}
+	if (!payment->check(list->controller(), thread->peer(), options,
+			int(items.size()), crl::guard(list, [=](int stars) {
+				auto approved = options;
+				approved.starsApproved = stars;
+				ForwardChatMessage(list, id, self, noAuthor, asGroup, approved, payment);
+			}))) {
+		return;
+	}
+	auto action = Api::SendAction(thread, options);
+	action.clearDraft = false;
+	list->session().api().forwardMessages({
+		.items = items,
+		.options = noAuthor
+			? Data::ForwardOptions::NoSenderNames
+			: Data::ForwardOptions::PreserveInfo,
+	}, std::move(action));
+}
+
+void RepeatChatMessage(
+		not_null<ListWidget*> list,
+		FullMsgId id,
+		bool noAuthor,
+		bool asGroup) {
+	const auto send = crl::guard(list, [=] {
+		ForwardChatMessage(list, id, false, noAuthor, asGroup);
+	});
+	if (Unigram::Chats::Bool(u"repeatConfirm"_q)) {
+		list->controller()->show(Ui::MakeConfirmBox({
+			.text = ChatActionTitle(noAuthor ? u"RepeatAsCopy"_q : u"showRepeat"_q) + '?',
+			.confirmed = [=](Fn<void()> close) { close(); send(); },
+			.confirmText = tr::lng_send_button(),
+		}));
+	} else {
+		send();
+	}
+}
+
+void TranslateChatMessage(not_null<ListWidget*> list, FullMsgId id, bool ai) {
+	if (const auto item = list->session().data().message(id)) {
+		const auto saved = Unigram::Translation::Option(u"TransToLang"_q).toString();
+		Unigram::Translation::TranslateMessage(item,
+			saved.isEmpty() ? Ui::ChooseTranslateTo(item->history()) : LanguageId::FromName(saved),
+			ai ? Unigram::Translation::Provider::kAI : Unigram::Translation::SelectedProvider(), true,
+			crl::guard(list, [=](bool success) {
+				if (!success) list->controller()->showToast(Unigram::Translation::String(u"TranslateFailed"_q));
+			}));
+	}
+}
+
+void PerformChatQuickAction(
+		not_null<ListWidget*> list,
+		not_null<Element*> view,
+		int action) {
+	const auto item = view->data();
+	const auto id = item->fullId();
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q);
+	auto request = ContextMenuRequest(list->controller());
+	request.item = item;
+	request.view = view;
+	request.pointState = asGroup ? PointState::Inside : PointState::GroupPart;
+	// Native actions enforce the same permissions as the context menu.
+	auto menu = base::make_unique_q<Ui::PopupMenu>(list, st::popupMenuWithIcons);
+	switch (action) {
+	case 3: case 9: TranslateChatMessage(list, id, action == 9); break;
+	case 4: AddReplyToMessageAction(menu.get(), request, list); break;
+	case 5: ForwardChatMessage(list, id, true, false, asGroup); break;
+	case 6: case 7: RepeatChatMessage(list, id, action == 7, asGroup); break;
+	case 8: AddEditMessageAction(menu.get(), request, list); break;
+	case 10: AddDeleteMessageAction(menu.get(), request, list); break;
+	default: break;
+	}
+	if (!menu->actions().empty()) menu->actions().front()->trigger();
+}
+
+void ShowChatRights(
+		not_null<ListWidget*> list,
+		FullMsgId id,
+		bool admin,
+		std::optional<Api::ChatParticipant> participant = std::nullopt) {
+	const auto item = list->session().data().message(id);
+	const auto user = item && item->from() ? item->from()->asUser() : nullptr;
+	if (!item || !user || user->isSelf()) return;
+	const auto peer = item->history()->peer;
+	auto data = ParticipantsAdditionalData(peer, ParticipantsRole::Members);
+	data.fillFromPeer();
+	if (participant) {
+		data.applyParticipant(*participant);
+	}
+	const auto show = list->controller()->uiShow();
+	if (admin && data.canAddOrEditAdmin(user)) {
+		auto box = Box<EditAdminBox>(peer, user,
+			data.adminRights(user).value_or(ChatAdminRightsInfo()), data.memberRank(user),
+			data.adminPromotedSince(user), data.adminPromotedBy(user));
+		const auto weak = base::make_weak(box.data());
+		box->setSaveCallback(SaveAdminCallback(show, peer, user,
+			[=](ChatAdminRightsInfo, const std::optional<QString>&) {
+				if (const auto strong = weak.get()) strong->closeBox();
+			}, [=] { if (const auto strong = weak.get()) strong->closeBox(); }));
+		list->controller()->show(std::move(box));
+	} else if (!admin && data.canRestrictParticipant(user)) {
+		auto box = Box<EditRestrictedBox>(peer, user, data.adminRights(user).has_value(),
+			data.restrictedRights(user).value_or(ChatRestrictionsInfo()), data.memberRank(user),
+			data.restrictedBy(user), data.restrictedSince(user));
+		const auto weak = base::make_weak(box.data());
+		box->setSaveCallback(SaveRestrictedCallback(show, peer, user,
+			[=](ChatRestrictionsInfo) { if (const auto strong = weak.get()) strong->closeBox(); },
+			[=] { if (const auto strong = weak.get()) strong->closeBox(); }));
+		list->controller()->show(std::move(box));
+	}
+}
+
+void OpenChatRights(not_null<ListWidget*> list, FullMsgId id, bool admin) {
+	const auto item = list->session().data().message(id);
+	const auto user = item && item->from() ? item->from()->asUser() : nullptr;
+	if (!item || !user || user->isSelf()) {
+		return;
+	}
+	const auto channel = item->history()->peer->asChannel();
+	if (!channel) {
+		ShowChatRights(list, id, admin);
+		return;
+	}
+	list->session().api().request(MTPchannels_GetParticipant(
+		channel->inputChannel(),
+		user->input()
+	)).done(crl::guard(list, [=](const MTPchannels_ChannelParticipant &result) {
+		const auto &data = result.data();
+		channel->owner().processUsers(data.vusers());
+		channel->owner().processChats(data.vchats());
+		ShowChatRights(list, id, admin,
+			Api::ChatParticipant(data.vparticipant(), channel));
+	})).fail(crl::guard(list, [=] {
+		list->controller()->showToast(Unigram::Chats::Localized({
+			{ u"ru"_q, u"Не удалось загрузить права участника. Попробуйте ещё раз."_q },
+			{ u"en"_q, u"Could not load member permissions. Please try again."_q },
+		}));
+	})).send();
+}
+
+void AddChatActions(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request,
+		not_null<ListWidget*> list) {
+	const auto item = request.item;
+	if (item && request.selectedItems.empty()
+		&& request.pointState != PointState::Outside) {
+		Unigram::History::AddContextMenuActions(menu, list->controller(), item);
+	}
+	if (!item || !item->isRegular() || !request.selectedItems.empty()
+		|| request.overSelection || request.pointState == PointState::Outside) {
+		return;
+	}
+	const auto id = item->fullId();
+	const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& request.pointState != PointState::GroupPart;
+	const auto add = [&](const QString &key, Fn<void()> callback) {
+		if (Unigram::Chats::Bool(key)) menu->addAction(ChatActionTitle(key), crl::guard(list, std::move(callback)));
+	};
+	if (const auto media = item->media()) {
+		if (!item->isSending() && (media->document() || media->photo())) {
+			add(u"showDeleteDownloadedFile"_q, [=] {
+				if (const auto item = list->session().data().message(id)) {
+					Unigram::Chats::ClearMessageCache(item);
+				}
+			});
+		}
+	}
+	if (request.view && !list->hasCopyMediaRestriction(item)) {
+		const auto media = request.view->media();
+		if (const auto gif = dynamic_cast<Gif*>(media); gif && !gif->clipboardFrame().isNull()) {
+			const auto weak = base::make_weak(gif);
+			add(u"MessageMenuCopyFrame"_q, [=] {
+				const auto item = list->session().data().message(id);
+				const auto gif = weak.get();
+				if (!item || !gif || list->showCopyMediaRestriction(item)) return;
+				const auto image = gif->clipboardFrame();
+				if (!image.isNull()) QGuiApplication::clipboard()->setImage(image);
+			});
+		}
+	}
+	if (const auto user = item->from() ? item->from()->asUser() : nullptr; user && !user->isSelf()) {
+		const auto peer = item->history()->peer;
+		if (peer->isChat() || peer->isMegagroup()) {
+			auto data = ParticipantsAdditionalData(peer, ParticipantsRole::Members);
+			data.fillFromPeer();
+			if (data.canAddOrEditAdmin(user)) add(u"showAdminActions"_q, [=] { OpenChatRights(list, id, true); });
+			if (data.canRestrictParticipant(user)) add(u"showChangePermissions"_q, [=] { OpenChatRights(list, id, false); });
+			if (item->allowsForward() && Data::CanSendAnything(user)) {
+				add(u"ReplyInPrivate"_q, [=] {
+					const auto item = list->session().data().message(id);
+					if (!item || !item->allowsForward() || !Data::CanSendAnything(user)) return;
+					const auto history = user->owner().history(user);
+					const auto previous = history->localDraft(MsgId(), PeerId());
+					auto draft = previous ? std::make_unique<Data::Draft>(*previous) : std::make_unique<Data::Draft>();
+					draft->reply = FullReplyTo{ .messageId = id };
+					history->setLocalDraft(std::move(draft));
+					history->clearLocalEditDraft(MsgId(), PeerId());
+					history->session().changes().entryUpdated(
+						history,
+						Data::EntryUpdate::Flag::LocalDraftSet);
+					auto params = Window::SectionShow();
+					params.reapplyLocalDraft = true;
+					list->controller()->showPeerHistory(user, params);
+				});
+			}
+		}
+	}
+	if (item->allowsForward() && !list->hasCopyRestriction(item)) {
+		add(u"showAddToSavedMessages"_q, [=] { ForwardChatMessage(list, id, true, false, asGroup); });
+		add(u"showRepeat"_q, [=] { RepeatChatMessage(list, id, false, asGroup); });
+		add(u"RepeatAsCopy"_q, [=] { RepeatChatMessage(list, id, true, asGroup); });
+		add(u"SetReminder"_q, [=] {
+			list->controller()->show(PrepareScheduleBox(list, list->controller()->uiShow(),
+				{ .type = SendMenu::Type::Reminder }, [=](Api::SendOptions options) {
+					ForwardChatMessage(list, id, true, true, asGroup, options);
+				}));
+		});
+	}
+	if (!Unigram::Translation::MessageSource(item).empty()) {
+		add(u"TranslateMessageLLM"_q, [=] { TranslateChatMessage(list, id, true); });
+	}
+	if (Unigram::Chats::Bool(u"EnableSaveEditedMessages"_q)) add(u"showViewHistory"_q, [=] {
+		if (const auto peer = list->session().data().peerLoaded(id.peer)) Unigram::History::Show(list->controller(), peer, Unigram::History::Kind::Revision, id.msg);
+	});
+	add(u"ShowAddToBookmark"_q, [=] {
+		if (const auto current = list->session().data().message(id)) Unigram::History::Bookmark(list->controller(), current);
+	});
+	add(u"showMessageDetails"_q, [=] {
+		const auto item = list->session().data().message(id);
+		if (!item) return;
+		auto text = ChatActionTitle(u"showMessageDetails"_q)
+			+ u"\nID: "_q + QString::number(item->id.bare)
+			+ u"\nPeer ID: "_q + QString::number(item->history()->peer->id.value)
+			+ '\n' + QDateTime::fromSecsSinceEpoch(item->date()).toString(Qt::ISODate);
+		if (const auto edited = item->Get<HistoryMessageEdited>()) {
+			text += '\n' + QDateTime::fromSecsSinceEpoch(edited->date).toString(Qt::ISODate);
+		}
+		if (const auto forwarded = item->Get<HistoryMessageForwarded>()) {
+			text += '\n' + QDateTime::fromSecsSinceEpoch(forwarded->originalDate).toString(Qt::ISODate);
+		}
+		if (const auto media = item->media()) {
+			if (const auto document = media->document()) text += '\n' + document->filename();
+		}
+		list->controller()->show(Ui::MakeInformBox(text));
+	});
+}
+
 void FillContextMenuItems(
 		not_null<Ui::PopupMenu*> result,
 		not_null<ListWidget*> list,
@@ -1834,6 +2162,7 @@ void FillContextMenuItems(
 		}, &st::menuIconCopy);
 	}
 	if (request.overSelection
+		&& request.selectedItems.empty()
 		&& view
 		&& !Ui::SkipTranslate(list->getSelectedText().rich)) {
 		const auto owner = &view->history()->owner();
@@ -1854,7 +2183,7 @@ void FillContextMenuItems(
 		AddPhotoActions(result, lnkPhoto, item, list);
 	} else if (lnkDocument) {
 		AddDocumentActions(result, lnkDocument, item, list);
-	} else if (poll) {
+	} else if (poll && !request.overSelection && request.selectedItems.empty()) {
 		const auto context = list->elementContext();
 		AddPollActions(
 			result,
@@ -1892,7 +2221,8 @@ void FillContextMenuItems(
 		}
 		if (!link && (view->hasVisibleText() || mediaHasTextForCopy)) {
 			if (!list->hasCopyRestriction(view->data())) {
-				const auto asGroup = (request.pointState != PointState::GroupPart);
+				const auto asGroup = Unigram::Chats::Bool(u"GroupedMessageMenu"_q)
+		&& (request.pointState != PointState::GroupPart);
 				result->addAction(tr::lng_context_copy_text(tr::now), [=] {
 					if (const auto item = owner->message(itemId)) {
 						if (!list->showCopyRestriction(item)) {
@@ -1911,33 +2241,17 @@ void FillContextMenuItems(
 				}, &st::menuIconCopy);
 			}
 
-			const auto translate = mediaHasTextForCopy
-				? (HistoryView::TransribedText(item)
-					.append('\n')
-					.append(item->originalText()))
-				: item->originalText();
-			if ((!item->translation() || !item->history()->translatedTo())
-				&& !translate.text.isEmpty()
-				&& !Ui::SkipTranslate(translate)) {
-				result->addAction(tr::lng_context_translate(tr::now), [=] {
-					if (const auto item = owner->message(itemId)) {
-						list->controller()->show(Box(
-							Ui::TranslateBox,
-							item->history()->peer,
-							mediaHasTextForCopy
-								? MsgId()
-								: item->fullId().msg,
-							translate,
-							list->hasCopyRestriction(item)));
-					}
-				}, &st::menuIconTranslate);
-			}
 		}
 		Tgw::AddLogAction(result, view, list->controller()->uiShow());
 	}
 
+	if (item && !poll && request.selectedItems.empty() && !request.overSelection) {
+		Unigram::Translation::AddMessageTranslationActions(result, list->controller(), item);
+	}
+
 	AddCopyLinkAction(result, link);
 	AddMessageActions(result, request, list);
+	AddChatActions(result, request, list);
 
 	const auto wasAmount = result->actions().size();
 	if (const auto textItem = view ? view->textItem() : item) {
@@ -2375,26 +2689,7 @@ void AddPollActions(
 		bool skipRetractVote,
 		bool skipViewStats) {
 	const auto itemId = item->fullId();
-	{
-		constexpr auto kRadio = "\xf0\x9f\x94\x98";
-		const auto radio = QString::fromUtf8(kRadio);
-		auto text = poll->question;
-		for (const auto &answer : poll->answers) {
-			text.append('\n').append(radio).append(answer.text);
-		}
-		if (!Ui::SkipTranslate(text)) {
-			menu->addAction(tr::lng_context_translate(tr::now), [=] {
-				if (const auto item = poll->owner().message(itemId)) {
-					controller->show(Box(
-						Ui::TranslateBox,
-						item->history()->peer,
-						MsgId(),
-						std::move(text),
-						item->forbidsForward()));
-				}
-			}, &st::menuIconTranslate);
-		}
-	}
+	Unigram::Translation::AddMessageTranslationActions(menu, controller, item);
 	if ((context != Context::History)
 		&& (context != Context::Replies)
 		&& (context != Context::Pinned)

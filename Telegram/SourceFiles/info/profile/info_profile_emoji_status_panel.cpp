@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_emoji_status_panel.h"
 
+#include "unigram/settings/local_premium.h"
+
 #include "api/api_peer_photo.h"
 #include "apiwrap.h"
 #include "data/data_user.h"
@@ -315,7 +317,8 @@ void EmojiStatusPanel::create(const Descriptor &descriptor) {
 bool EmojiStatusPanel::filter(
 		not_null<Window::SessionController*> controller,
 		EmojiStatusId chosenId) const {
-	if (chosenId && !controller->session().premium()) {
+	if (chosenId && !controller->session().premium()
+		&& !Unigram::Premium::Get(&controller->session()).enabled) {
 		ShowPremiumPreviewBox(controller, PremiumFeature::EmojiStatus);
 		return false;
 	}

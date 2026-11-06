@@ -87,6 +87,12 @@ void PhotoMedia::wanted(PhotoSize size, Data::FileOrigin origin) {
 	}
 }
 
+void PhotoMedia::clearLocalData() {
+	_images = {};
+	_videoBytesSmall.clear();
+	_videoBytesLarge.clear();
+}
+
 QSize PhotoMedia::size(PhotoSize size) const {
 	const auto index = PhotoSizeIndex(size);
 	if (const auto image = _images[index].data.get()) {

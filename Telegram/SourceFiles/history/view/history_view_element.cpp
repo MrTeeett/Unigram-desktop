@@ -5,10 +5,12 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "history/view/history_view_element.h"
 
 #include "apiwrap.h"
 #include "api/api_transcribes.h"
+#include "unigram/translation/message_translation.h"
 #include "history/view/history_view_service_message.h"
 #include "history/view/history_view_message.h"
 #include "history/view/media/history_view_community_added.h"
@@ -1371,7 +1373,7 @@ void Element::checkSpecialOnlyEmoji() {
 
 void Element::hideSpoilers() {
 	if (_text.hasSpoilers()) {
-		_text.setSpoilerRevealed(false, anim::type::instant);
+		_text.setSpoilerRevealed(Unigram::Chats::Bool(u"showSpoilersDirectly"_q), anim::type::instant);
 	}
 	if (_media) {
 		_media->hideSpoilers();
@@ -1592,6 +1594,9 @@ bool Element::isTopicRootReply() const {
 
 bool Element::hidesBottomInfo() const {
 	return data()->isWelcomeTemplate()
+		|| (Unigram::Chats::Bool(u"HideTimeForSticker"_q) && data()->media()
+			&& data()->media()->document()
+			&& data()->media()->document()->sticker())
 		|| (data()->isFakeHistoryItem()
 			&& context() == Context::MediaEditor);
 }
@@ -2232,7 +2237,7 @@ void Element::validateText() {
 	if (summaryShownNow) {
 		_flags |= Flag::SummaryShown;
 		if (summaryShownChanged) {
-			setTextWithLinks(summary.result);
+			setTextWithLinks(Unigram::Translation::AuxiliaryText(item, summary.result));
 		}
 		clearRichPage();
 		return;
@@ -2327,6 +2332,9 @@ void Element::setTextWithLinks(
 			checkSpecialOnlyEmoji();
 			refreshMedia(nullptr);
 		}
+	}
+	if (Unigram::Chats::Bool(u"showSpoilersDirectly"_q)) {
+		_text.setSpoilerRevealed(true, anim::type::instant);
 	}
 	InitElementTextPart(this, _text);
 	if (const auto next = _text.nextFormattedDateUpdate()) {
@@ -2988,7 +2996,8 @@ void Element::setupReactions(Element *replacing) {
 void Element::refreshReactions() {
 	using namespace Reactions;
 	auto reactionsData = InlineListDataFromMessage(this);
-	if (reactionsData.reactions.empty()
+	if (Unigram::Chats::Bool(u"HideReactions"_q)
+		|| reactionsData.reactions.empty()
 		|| context() == Context::MediaEditor) {
 		setReactions(nullptr);
 		return;

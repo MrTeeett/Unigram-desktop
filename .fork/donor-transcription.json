@@ -1,0 +1,73 @@
+{
+  "donorSnapshot": "NagramX-Privacy-dev",
+  "referenceRevision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
+  "referenceFiles": [
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/transcription/LocalWhisperNative.java",
+      "sha256": "71ec399349e54ceeea84f358f7191d5ce7bdcd3f0cd6011818ae9eb244463c47",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/transcription/LocalWhisperTranscriber.java",
+      "sha256": "3f21b70b4d0fbd3815c790bff754783ed5844866228f19f0465762d80aa5a01c",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/transcription/WhisperModelManager.java",
+      "sha256": "e23dc1669243341945cda904ccccbc73766042b3e0ff635a3fe5cf5b069cfaea",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/LocalTranscriptionModelsActivity.java",
+      "sha256": "1d715b7cd17193381caea5c14ecbf6b0546d6951670374d47a13ee6e254329f5",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/jni/whisper_jni.cpp",
+      "sha256": "5d6f816a771f871eba3f01d86933874b81b00613c1e54e52f104b6dc0eec1673",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/jni/CMakeLists.txt",
+      "sha256": "4b9548b51aeb9569cb3c24d89a121be74f107c3bda8dc5cfa23a1104adb6da41",
+      "matchesRevision": true
+    }
+  ],
+  "license": "NagramX GPL-3.0; donor license retained at .fork/translation/COPYING. whisper.cpp and ggml MIT notices retained in the vendored tree.",
+  "runtime": {
+    "version": "v1.9.3",
+    "commit": "371b5a7561823ab2bb32142d2751e35e7534727b",
+    "path": "Telegram/ThirdParty/whisper.cpp",
+    "provenance": "Telegram/ThirdParty/whisper.cpp/UPSTREAM.md",
+    "hashes": ".fork/transcription/runtime-files.sha256",
+    "hashesSha256": "ba0f2986d927ca19624001d372264864c1620d79f9c42ef0a686f4d4dfd905f2",
+    "localPatches": [
+      {
+        "path": ".fork/transcription/whisper-cancellation.patch",
+        "sha256": "032c988f2a961bdf51349171ca99243149cafea4e887bf08ec458859804e8cf5",
+        "baseSourceSha256": "9cb25cb68387eafec44750e9b0137cffc5e83003a0c08cc7d7915aa532794a62",
+        "purpose": "Cooperative cancellation throughout CPU inference, language detection and mel preparation; retain caller ownership on failure."
+      },
+      {
+        "path": ".fork/transcription/whisper-vulkan.patch",
+        "sha256": "554fc346d6740f65d8c7d6ee8275904c91cca45c6c30605f0a19ff20e01c0610",
+        "purpose": "Optional Vulkan runtime loading, active GPU context query and serial shader compilation; applies after whisper-cancellation.patch."
+      }
+    ]
+  },
+  "catalogPath": "../nx-shared/catalogs/local-transcription.v1.json",
+  "catalogSha256": "fc6378cc56a82b242febf3ab259f0436b6d43a676839b194c2e106547832a893",
+  "generatedPath": "Telegram/SourceFiles/unigram/contracts/unigram_local_transcription.h",
+  "generatedSha256": "0ee1a87bb6eb43104b198d7b1206a75ed29b3b2a234e9dd778d3eca6513a401d",
+  "modelRevision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+  "adaptation": "Android adapts donor manager, worker and JNI with native Unigram settings and an independent decoder. Desktop uses the same pinned runtime and models with Qt networking, FFmpeg decoding and native transcription views. No model weights are bundled.",
+  "ggufRuntime": {
+    "version": "0.4.0",
+    "commit": "f1dcd15858c4bbba87ca97862b4e448b2cf15b8f",
+    "path": ".fork/transcription/transcribe.cpp",
+    "hashes": ".fork/transcription/gguf-runtime-files.sha256",
+    "hashesSha256": "8e021bee29fb6f384b3f47fb54ec4595ec00bef504e0edaf85f364cbca77e88f",
+    "provenance": ".fork/transcription/transcribe.cpp/UNIGRAM_UPSTREAM.md",
+    "license": "MIT"
+  }
+}

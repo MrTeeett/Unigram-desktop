@@ -49,10 +49,12 @@ using AuthKeyPtr = std::shared_ptr<AuthKey>;
 namespace Local {
 
 void start();
+[[nodiscard]] bool retryDeviceSettings();
 void sync();
 void finish();
 
 void writeSettings();
+[[nodiscard]] bool writeSettingsForImport();
 void rewriteSettingsIfNeeded();
 
 void writeAutoupdatePrefix(const QString &prefix);

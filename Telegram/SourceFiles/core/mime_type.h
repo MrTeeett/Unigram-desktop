@@ -57,6 +57,7 @@ private:
 struct MimeImageData {
 	QImage image;
 	QByteArray content;
+	bool asSticker = false;
 
 	[[nodiscard]] bool empty() const {
 		return image.isNull();

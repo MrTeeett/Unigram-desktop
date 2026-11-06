@@ -7,9 +7,16 @@
 
 # Keep the zxcvbn word lists byte-identical to upstream so their digests hold
 Telegram/Resources/zxcvbn/*.txt text eol=lf
+# Executed on the Linux VPS after upload from the native client.
+Telegram/Resources/unigram/bootstrap-online text eol=lf
+Telegram/build/build.sh text eol=lf
+Telegram/build/docker/build.sh text eol=lf
+.fork/patches/xray-webview-proxy.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
 
 # Ensure lottie animations are treated as binary files
 *.lottie binary
 
 # Raw float tables, such as the 3D diamond model data
 *.bin binary
+
+.fork/patches/ffmpeg-chnl-result.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab

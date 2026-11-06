@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "lang/lang_keys.h"
+#include "unigram/settings/general_settings.h"
 
 #include "base/const_string.h"
 #include "lang/lang_file_parser.h"
@@ -57,15 +58,7 @@ using namespace Lang;
 } // namespace
 
 bool langFirstNameGoesSecond() {
-	const auto kFirstName = QChar(0x0001);
-	const auto kLastName = QChar(0x0002);
-	const auto fullname = tr::lng_full_name(
-		tr::now,
-		lt_first_name,
-		QString(1, kFirstName),
-		lt_last_name,
-		QString(1, kLastName));
-	return fullname.indexOf(kLastName) < fullname.indexOf(kFirstName);
+	return Unigram::General::Int(u"NameOrder"_q) == 0;
 }
 
 QString langFullName(

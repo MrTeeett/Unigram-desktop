@@ -246,6 +246,9 @@ jobs:
           mkdir artifact
           move %OUT%\Telegram.exe artifact/
           move %OUT%\Updater.exe artifact/
+          if exist "%OUT%\unigram_gguf.dll" move "%OUT%\unigram_gguf.dll" artifact/
+          if exist "%OUT%\unigram-xray" move "%OUT%\unigram-xray" artifact/
+          for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%OUT%\%%L" move "%OUT%\%%L" artifact/
       - uses: actions/upload-artifact@v7
         name: Upload artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')

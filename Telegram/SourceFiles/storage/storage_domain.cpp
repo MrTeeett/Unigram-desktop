@@ -10,12 +10,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/version.h"
 #include "storage/details/storage_file_utilities.h"
 #include "storage/serialize_common.h"
+#include "storage/localstorage.h"
 #include "mtproto/mtproto_config.h"
 #include "main/main_domain.h"
 #include "main/main_account.h"
 #include "base/openssl_help.h"
 #include "base/random.h"
 #include "tgw/tgw_storage.h"
+#include "unigram/profile/device_profile.h"
+#include <QtCore/QFile>
 
 namespace Storage {
 
@@ -133,7 +136,8 @@ constexpr auto kMaxWrapCount = quint32(2);
 [[nodiscard]] ReadKeyDataResult ReadKeyData(
 		QDataStream &stream,
 		KeyData &data,
-		QByteArray &infoEncrypted) {
+		QByteArray &infoEncrypted,
+		Unigram::Profile::DeviceKey &device) {
 	stream >> data.openSalt >> data.openKeyEncrypted >> infoEncrypted;
 	if (!CheckStreamStatus(stream)) {
 		return ReadKeyDataResult::Failed;
@@ -142,12 +146,19 @@ constexpr auto kMaxWrapCount = quint32(2);
 			).arg(data.openSalt.size()));
 		return ReadKeyDataResult::Failed;
 	}
-	if (stream.atEnd()) {
+	auto trailer = QByteArray();
+	if (!Unigram::Profile::OpenRootKey(
+			device, data.openSalt, data.openKeyEncrypted, trailer)) {
+		return ReadKeyDataResult::Failed;
+	}
+	if (stream.atEnd() && trailer.isEmpty()) {
 		data.legacy = true;
 		return ReadKeyDataResult::Success;
 	}
-	auto trailer = QByteArray();
-	stream >> trailer;
+	if (!stream.atEnd()) {
+		if (!trailer.isEmpty()) return ReadKeyDataResult::Failed;
+		stream >> trailer;
+	}
 	if (!CheckStreamStatus(stream)) {
 		return ReadKeyDataResult::Failed;
 	}
@@ -213,15 +224,9 @@ constexpr auto kMaxWrapCount = quint32(2);
 		: ReadKeyDataResult::Success;
 }
 
-void WriteKeyData(
-		FileWriteDescriptor &file,
-		const KeyData &data,
-		const QByteArray &infoEncrypted) {
-	file.writeData(data.openSalt);
-	file.writeData(data.openKeyEncrypted);
-	file.writeData(infoEncrypted);
+[[nodiscard]] QByteArray KeyDataTrailer(const KeyData &data) {
 	if (data.legacy) {
-		return;
+		return {};
 	}
 	auto trailer = QByteArray();
 	QBuffer buffer(&trailer);
@@ -245,7 +250,19 @@ void WriteKeyData(
 			<< wrap.keyEncrypted;
 	}
 	buffer.close();
-	file.writeData(trailer);
+	return trailer;
+}
+
+void WriteKeyData(
+		FileWriteDescriptor &file,
+		const KeyData &data,
+		const QByteArray &infoEncrypted) {
+	file.writeData(data.openSalt);
+	file.writeData(data.openKeyEncrypted);
+	file.writeData(infoEncrypted);
+	if (const auto trailer = KeyDataTrailer(data); !trailer.isEmpty()) {
+		file.writeData(trailer);
+	}
 }
 
 } // namespace
@@ -324,12 +341,19 @@ void PasscodeDerivation::cleanse() {
 Domain::Domain(not_null<Main::Domain*> owner, const QString &dataName)
 : _owner(owner)
 , _dataName(dataName)
-, _keyData(std::make_unique<KeyData>()) {
+, _keyData(std::make_unique<KeyData>())
+, _deviceKey(std::make_unique<Unigram::Profile::DeviceKey>(
+	BaseGlobalPath(), ComputeKeyName(dataName))) {
 }
 
 Domain::~Domain() = default;
 
 StartResult Domain::start(PasscodeDerivation derived) {
+	_deviceProtectionFailed = false;
+	if (!Local::retryDeviceSettings() || !_deviceKey->open()) {
+		_deviceProtectionFailed = true;
+		return StartResult::DeviceKeyUnavailable;
+	}
 	const auto modern = startModern(derived);
 	if (modern == StartModernResult::Success) {
 		if (_keyData->legacy || _keyDataDirty || _oldVersion < AppVersion) {
@@ -339,15 +363,17 @@ StartResult Domain::start(PasscodeDerivation derived) {
 	} else if (modern == StartModernResult::IncorrectPasscode) {
 		return StartResult::IncorrectPasscode;
 	} else if (modern == StartModernResult::Failed) {
-		// startFromScratch() drops a local key startModern() already read.
-		startFromScratch();
-		return StartResult::Success;
+		_deviceProtectionFailed = true;
+		return StartResult::DeviceKeyUnavailable;
 	}
 	auto legacy = std::make_unique<Main::Account>(_owner, _dataName, 0);
 	const auto result = legacy->legacyStart(derived._passcode);
 	if (result == StartResult::Success) {
 		_oldVersion = legacy->local().oldMapVersion();
-		startWithSingleAccount(derived._passcode, std::move(legacy));
+		if (!startWithSingleAccount(derived._passcode, std::move(legacy))) {
+			_deviceProtectionFailed = true;
+			return StartResult::DeviceKeyUnavailable;
+		}
 	}
 	return result;
 }
@@ -361,24 +387,34 @@ void Domain::startAdded(
 	account->start(std::move(config));
 }
 
-void Domain::startWithSingleAccount(
+bool Domain::startWithSingleAccount(
 		const QByteArray &passcode,
 		std::unique_ptr<Main::Account> account) {
 	Expects(account != nullptr);
 
-	if (auto localKey = account->local().peekLegacyLocalKey()) {
-		_localKey = std::move(localKey);
+	const auto legacy = account->local().peekLegacyLocalKey();
+	if (legacy) {
+		_localKey = legacy;
 		installLegacyWrap(*_keyData, passcode);
 		migrateFromLegacy(passcode);
-		account->start(nullptr);
 	} else {
 		generateLocalKey();
-		account->start(account->prepareToStart(_localKey));
 	}
+	EncryptedDescriptor info(3 * sizeof(qint32));
+	info.stream << qint32(1) << qint32(0) << qint32(0);
+	if (!Unigram::Profile::CommitRoot(*_deviceKey, BaseGlobalPath(),
+			ComputeKeyName(_dataName), _keyData->openSalt,
+			_keyData->openKeyEncrypted, PrepareEncrypted(info, _localKey),
+			KeyDataTrailer(*_keyData))
+		|| !Unigram::Profile::StripLegacyMap(account->local().profilePath())) {
+		return false;
+	}
+	account->start(legacy ? nullptr : account->prepareToStart(_localKey));
 	_owner->accountAddedInStorage(Main::Domain::AccountWithIndex{
 		.account = std::move(account)
 	});
 	writeAccounts();
+	return true;
 }
 
 void Domain::generateLocalKey() {
@@ -495,13 +531,19 @@ Domain::StartModernResult Domain::startModern(
 
 	FileReadDescriptor file;
 	if (!ReadFile(file, name, BaseGlobalPath())) {
+		if (_deviceKey->protectedProfile()) return StartModernResult::Failed;
+		for (const auto suffix : { 's', '0', '1' }) {
+			if (QFile::exists(BaseGlobalPath() + name + QChar(suffix))) {
+				return StartModernResult::Failed;
+			}
+		}
 		return StartModernResult::Empty;
 	}
 	LOG(("App Info: reading accounts info..."));
 
 	auto parsed = KeyData();
 	auto infoEncrypted = QByteArray();
-	const auto read = ReadKeyData(file.stream, parsed, infoEncrypted);
+	const auto read = ReadKeyData(file.stream, parsed, infoEncrypted, *_deviceKey);
 	if (read == ReadKeyDataResult::Failed) {
 		return StartModernResult::Failed;
 	} else if (read == ReadKeyDataResult::UnsupportedKdf) {
@@ -633,6 +675,25 @@ Domain::StartModernResult Domain::startModern(
 	}
 
 	_oldVersion = file.version;
+	if (!Unigram::Profile::CommitRoot(*_deviceKey, BaseGlobalPath(), name,
+			_keyData->openSalt, _keyData->openKeyEncrypted, infoEncrypted,
+			KeyDataTrailer(*_keyData))) {
+		return StartModernResult::Failed;
+	}
+	const auto position = info.stream.device()->pos();
+	for (auto i = 0; i != count; ++i) {
+		auto index = qint32();
+		info.stream >> index;
+		if (index >= 0 && index < Main::Domain::kPremiumMaxAccounts) {
+			const auto account = std::make_unique<Main::Account>(_owner, _dataName, index);
+			if (!Unigram::Profile::StripLegacyMap(account->local().profilePath())) {
+				return StartModernResult::Failed;
+			}
+		}
+	}
+	if (!CheckStreamStatus(info.stream) || !info.stream.device()->seek(position)) {
+		return StartModernResult::Failed;
+	}
 
 	auto tried = base::flat_set<int>();
 	auto sessions = base::flat_set<uint64>();
@@ -684,8 +745,7 @@ void Domain::writeAccounts() {
 		|| !_keyData->passcodeWraps.empty());
 	Expects(_keyData->passcodeWraps.size() <= 1);
 
-	writeKeyData(*_keyData, false);
-	_keyDataDirty = false;
+	_keyDataDirty = !writeKeyData(*_keyData, false);
 }
 
 QByteArray Domain::prepareAccountsInfo() const {
@@ -709,19 +769,17 @@ bool Domain::writeKeyData(const KeyData &data, bool sync) const {
 		QDir().mkpath(path);
 	}
 
+	if (Unigram::Profile::EncryptionEnabled()) {
+		return Unigram::Profile::CommitRoot(*_deviceKey, path, ComputeKeyName(_dataName),
+			data.openSalt, data.openKeyEncrypted, prepareAccountsInfo(), KeyDataTrailer(data));
+	}
 	FileWriteDescriptor key(ComputeKeyName(_dataName), path, sync);
 	WriteKeyData(key, data, prepareAccountsInfo());
 	return key.finish();
 }
 
-// Unlike writeAccounts(), which queues the bytes and always reports success,
-// this one commits them on the storage thread and answers whether they really
-// reached the disk. Every path that changes which secret opens the local key
-// goes through it, because a removal or a rewrap that only looked like it was
-// written would leave the user with a file none of the secrets they know can
-// open. details::Sync() is deliberately not called afterwards: the sync
-// descriptor already drops any queued entry for the same base and performs the
-// write before finish() returns.
+// Passcode changes need a synchronous, checked root write before enabling
+// the new secret; protected roots already use that mode in CommitRoot().
 bool Domain::writeKeyDataChecked(const KeyData &data) const {
 	Expects(!_owner->accounts().empty());
 	Expects(!data.legacy);
@@ -755,7 +813,7 @@ bool Domain::wrapOnDiskOpensLocalKey(
 	}
 	auto parsed = KeyData();
 	auto infoEncrypted = QByteArray();
-	const auto read = ReadKeyData(file.stream, parsed, infoEncrypted);
+	const auto read = ReadKeyData(file.stream, parsed, infoEncrypted, *_deviceKey);
 	if (read != ReadKeyDataResult::Success || parsed.legacy) {
 		return false;
 	}
@@ -826,7 +884,8 @@ bool Domain::removeWalletKeyring() {
 	return result;
 }
 
-void Domain::startFromScratch() {
+bool Domain::startFromScratch() {
+	if (!_deviceKey->open()) return false;
 	if (!removeWalletKeyring()) {
 		LOG(("Wallet Error: could not remove the discarded device keyring."));
 	}
@@ -835,9 +894,13 @@ void Domain::startFromScratch() {
 	_keyDataDirty = false;
 	_verificationNonce = 0;
 	_localKey = nullptr;
-	startWithSingleAccount(
+	return startWithSingleAccount(
 		QByteArray(),
 		std::make_unique<Main::Account>(_owner, _dataName, 0));
+}
+
+bool Domain::deviceProtectionFailed() const {
+	return _deviceProtectionFailed;
 }
 
 std::unique_ptr<PasscodeWrap> Domain::wrapToOpen() const {

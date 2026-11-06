@@ -6,6 +6,10 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
+#include "unigram/settings/server_sync.h"
+#include "unigram/proxy/xray.h"
+#include "unigram/profile/device_profile.h"
+#include "unigram/transcription/local_transcriber.h"
 
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
@@ -150,6 +154,26 @@ base::options::toggle OptionSkipUrlSchemeRegister({
 	.description = "Don't re-register tg:// URL scheme on autoupdate.",
 });
 
+void ShowDeviceKeyError(not_null<Window::Controller*> window) {
+	if (Unigram::Profile::CanRequestKeyAccess()) {
+		window->show(Ui::MakeConfirmBox({
+			.text = Unigram::Profile::DeviceKey::ErrorText(),
+			.confirmed = [=] {
+				if (Unigram::Profile::RequestKeyAccess()) {
+					Restart();
+				} else {
+					ShowDeviceKeyError(window);
+				}
+			},
+			.confirmText = u"Разрешить доступ"_q,
+			.cancelText = u"Отмена"_q,
+			.title = u"Доступ к ключам шифрования"_q,
+		}));
+	} else {
+		window->show(Ui::MakeInformBox(Unigram::Profile::DeviceKey::ErrorText()));
+	}
+}
+
 } // namespace
 
 Application *Application::Instance = nullptr;
@@ -263,6 +287,7 @@ void Application::closeAdditionalWindows() {
 }
 
 Application::~Application() {
+	Unigram::Xray::Finish();
 	if (_savedWindows) {
 		_savedWindows->writeNow();
 	}
@@ -548,6 +573,34 @@ void Application::showOpenGLCrashNotification() {
 }
 
 void Application::startDomain() {
+	if (Unigram::Profile::EncryptionChoiceRequired()) {
+		lockByPasscode();
+		const auto choose = [=](bool enabled) {
+			if (Unigram::Profile::ChooseEncryption(cWorkingDir() + u"tdata/"_q, enabled)) {
+				Restart();
+			} else {
+				_lastActivePrimaryWindow->show(Ui::MakeInformBox(
+					u"Не удалось сохранить выбор шифрования. Повторите попытку."_q));
+			}
+		};
+		auto box = Ui::MakeConfirmBox({
+			.text = u"Включить шифрование данных на этом устройстве? "
+				"Оно защитит профиль, настройки, темы и фон системным ключом. "
+				"Выбор можно изменить в Настройки Unigram → Безопасность."_q,
+			.confirmed = [=] { choose(true); },
+			.cancelled = [=] { choose(false); },
+			.confirmText = u"Включить"_q,
+			.cancelText = u"Без шифрования"_q,
+			.title = u"Шифрование данных"_q,
+			.strictCancel = true,
+		});
+		box->setCloseByEscape(false);
+		const auto shown = _lastActivePrimaryWindow->show(std::move(box));
+		if (shown) {
+			shown->setCloseByOutsideClick(false);
+		}
+		return;
+	}
 	const auto state = _domain->start(QByteArray());
 	if (state != Storage::StartResult::IncorrectPasscodeLegacy) {
 		// In case of non-legacy passcoded app all global settings are ready.
@@ -556,10 +609,15 @@ void Application::startDomain() {
 	if (state != Storage::StartResult::Success) {
 		lockByPasscode();
 		DEBUG_LOG(("Application Info: passcode needed..."));
+		if (state == Storage::StartResult::DeviceKeyUnavailable) {
+			ShowDeviceKeyError(_lastActivePrimaryWindow);
+		}
 	}
 }
 
 void Application::startSettingsAndBackground() {
+	Unigram::Xray::Start();
+	Unigram::ServerSync::Start();
 	Local::rewriteSettingsIfNeeded();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();
@@ -927,6 +985,7 @@ void Application::setCurrentProxy(
 	_proxyChanges.fire({ was, now });
 	my.connectionTypeChangesNotify();
 	proxyRotationSettingsChanged();
+	Unigram::Xray::ProxyChanged();
 }
 
 void Application::proxyRotationSettingsChanged() {
@@ -937,6 +996,7 @@ void Application::checkProxyRotation(
 		not_null<Main::Account*> account,
 		int32 state) {
 	_private->proxyRotation->handleConnectionStateChanged(account, state);
+	Unigram::Xray::ConnectionChanged();
 }
 
 auto Application::proxyChanges() const -> rpl::producer<ProxyChange> {
@@ -2250,6 +2310,9 @@ LaunchState CurrentLaunchState() {
 
 void SetLaunchState(LaunchState state) {
    GlobalLaunchState = state;
+	if (state != LaunchState::Running) {
+		Unigram::Transcription::Shutdown();
+	}
 }
 
 void Restart() {

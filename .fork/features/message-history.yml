@@ -1,0 +1,76 @@
+schema_version: 1
+id: message-history
+title: Deleted messages in chat, local history and encrypted server archive
+platforms:
+  - desktop
+owners:
+  - desktop-history
+owned_paths:
+  - .fork/features/message-history.yml
+  - .fork/docs/message-history.md
+  - .fork/donor-history.json
+  - Telegram/SourceFiles/unigram/history/delete_own_messages.cpp
+  - Telegram/SourceFiles/unigram/history/history_archive.h
+  - Telegram/SourceFiles/unigram/history/message_history.cpp
+  - Telegram/SourceFiles/unigram/history/message_history.h
+  - .fork/tests/native/history_archive_tests.cpp
+  - .fork/tests/native/history_payload_tests.cpp
+  - .fork/tests/check_history_payload_native.py
+  - .fork/tests/check_history_context_menu.py
+integration_paths:
+  - Telegram/SourceFiles/history/history_inner_widget.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/SourceFiles/main/main_account.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+  - Telegram/SourceFiles/data/data_session.cpp
+  - .fork/tests/native/CMakeLists.txt
+  - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/unigram/settings/chat_settings_section.cpp
+  - Telegram/SourceFiles/history/history.h
+  - Telegram/SourceFiles/history/history.cpp
+  - Telegram/SourceFiles/history/history_item.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.cpp
+  - Telegram/SourceFiles/history/view/history_view_bottom_info.h
+  - Telegram/SourceFiles/data/data_history_messages.cpp
+  - Telegram/SourceFiles/data/data_replies_list.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_settings.cpp
+hooks:
+  - unigram-chats-main-history-forward
+  - unigram-translation-message-menu
+  - unigram-translation-peer-menu-consent
+  - unigram-translation-logout-purge
+  - unigram-message-history-data-session
+  - unigram-translation-cache-source
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-bottom-info-h
+  - unigram-message-history-timeline-header
+  - unigram-message-history-timeline
+  - unigram-message-history-main-slice
+  - unigram-message-history-topic-slice
+external_endpoints:
+  - User-configured HTTPS synchronization origin (configured_sync), encrypted archive via settings-sync
+dependencies:
+  - device-profile
+  - chat-settings
+  - settings-sync
+upstream_touch_budget:
+  max_files: 12
+  max_hunks: 112
+  max_added_lines: 689
+acceptance_tests:
+  - id: message-history-legacy-reply-payload
+    kind: native
+    command: python3 -B .fork/tests/check_history_payload_native.py
+    requirement: Decode current and pre-7.4 reply snapshots with real Telegram TL, retaining bytes and rejecting invalid flags, truncation and trailing data; one compiler in a verified 4 GiB job.
+  - id: message-history-inline-menu
+    kind: native
+    requirement: Run python3 -B .fork/tests/check_history_context_menu.py under verified MemoryMax <= 4 GiB, swap 0 and one job.
+  - id: message-history-archive
+    kind: native
+    requirement: Build unigram_history_archive_tests with one job inside a verified 4 GiB process-tree cgroup, then run ctest -R ^history_archive$ --output-on-failure.
+  - id: message-history-build
+    kind: build
+    requirement: Compile the affected native integration with one worker/job under a verified memory.max <= 4294967296 and memory.swap.max = 0.
+  - id: message-history-runtime
+    kind: manual
+    requirement: Follow .fork/docs/message-history.md for deletion, revision, bookmark, account lifetime, TTL exclusion, media, corrupt-store reset, cancellation and server error scenarios.

@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_chat_filters.h"
 
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/local_premium.h"
+
 #include "api/api_text_entities.h"
 #include "history/history.h"
 #include "data/data_peer.h"
@@ -415,11 +418,15 @@ not_null<Dialogs::MainList*> ChatFilters::chatsList(FilterId filterId) {
 void ChatFilters::clear() {
 	_chatsLists.clear();
 	_list.clear();
+	_unigramServerFilters.clear();
+	_unigramServerTags = false;
 }
 
 void ChatFilters::setPreloaded(
 		const QVector<MTPDialogFilter> &result,
 		bool tagsEnabled) {
+	_unigramServerFilters = result;
+	_unigramServerTags = tagsEnabled;
 	_loadRequestId = -1;
 	_tagsEnabled = tagsEnabled;
 	received(result);
@@ -439,7 +446,17 @@ void ChatFilters::reload() {
 	load();
 }
 
+void ChatFilters::reloadLocal() {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) received({});
+	else {
+		_tagsEnabled = _unigramServerTags;
+		received(_unigramServerFilters);
+		load(true);
+	}
+}
+
 void ChatFilters::load(bool force) {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) { received({}); return; }
 	if (_loadRequestId && !force) {
 		return;
 	}
@@ -447,6 +464,8 @@ void ChatFilters::load(bool force) {
 	api.request(_loadRequestId).cancel();
 	_loadRequestId = api.request(MTPmessages_GetDialogFilters(
 	)).done([=](const MTPmessages_DialogFilters &result) {
+		_unigramServerFilters = result.data().vfilters().v;
+		_unigramServerTags = result.data().is_tags_enabled();
 		_tagsEnabled = result.data().is_tags_enabled();
 		received(result.data().vfilters().v);
 		_loadRequestId = 0;
@@ -472,6 +491,15 @@ rpl::producer<bool> ChatFilters::tagsEnabledChanges() const {
 }
 
 void ChatFilters::requestToggleTags(bool value, Fn<void()> fail) {
+	const auto session = &_owner->session();
+	if (Unigram::LocalFolders::Enabled(session) || Unigram::Premium::Get(session).enabled) {
+		if ((!Unigram::LocalFolders::Enabled(session)
+			&& !Unigram::LocalFolders::SetEnabled(session, true))
+			|| !Unigram::LocalFolders::SetTags(session, value)) {
+			fail();
+		}
+		return;
+	}
 	if (_toggleTagsRequestId) {
 		return;
 	}
@@ -488,11 +516,14 @@ void ChatFilters::requestToggleTags(bool value, Fn<void()> fail) {
 	}).send();
 }
 
-void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
+void ChatFilters::received(const QVector<MTPDialogFilter> &incoming) {
+	const auto local = Unigram::LocalFolders::Enabled(&_owner->session());
+	const auto localFilters = local ? Unigram::LocalFolders::Filters(&_owner->session()) : std::vector<ChatFilter>();
+	if (local) _tagsEnabled = Unigram::LocalFolders::Tags(&_owner->session());
 	auto position = 0;
 	auto changed = false;
-	for (const auto &filter : list) {
-		auto parsed = ChatFilter::FromTL(filter, _owner);
+	while (position < (local ? localFilters.size() : incoming.size())) {
+		auto parsed = local ? localFilters[position] : ChatFilter::FromTL(incoming[position], _owner);
 		const auto b = begin(_list) + position;
 		const auto e = end(_list);
 		const auto i = ranges::find(b, e, parsed.id(), &ChatFilter::id);
@@ -525,6 +556,7 @@ void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 }
 
 void ChatFilters::apply(const MTPUpdate &update) {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) return;
 	update.match([&](const MTPDupdateDialogFilter &data) {
 		if (const auto filter = data.vfilter()) {
 			set(ChatFilter::FromTL(*filter, _owner));
@@ -625,6 +657,7 @@ void ChatFilters::destroy(FilterId id, const QString &url) {
 
 rpl::producer<std::vector<ChatFilterLink>> ChatFilters::chatlistLinks(
 		FilterId id) const {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) return rpl::single(std::vector<ChatFilterLink>());
 	return _chatlistLinksUpdated.events_starting_with_copy(
 		id
 	) | rpl::filter(rpl::mappers::_1 == id) | rpl::map([=] {
@@ -636,6 +669,7 @@ rpl::producer<std::vector<ChatFilterLink>> ChatFilters::chatlistLinks(
 }
 
 void ChatFilters::reloadChatlistLinks(FilterId id) {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) return;
 	const auto api = &_owner->session().api();
 	api->request(_linksRequestId).cancel();
 	_linksRequestId = api->request(MTPchatlists_GetExportedInvites(
@@ -869,6 +903,10 @@ const ChatFilter &ChatFilters::applyUpdatedPinned(
 void ChatFilters::saveOrder(
 		const std::vector<FilterId> &order,
 		mtpRequestId after) {
+	if (Unigram::LocalFolders::Enabled(&_owner->session())) {
+		if (!Unigram::LocalFolders::SaveOrder(&_owner->session(), order)) LOG(("Unigram: Could not save local folder order."));
+		return;
+	}
 	if (after) {
 		_saveOrderAfterId = after;
 	}

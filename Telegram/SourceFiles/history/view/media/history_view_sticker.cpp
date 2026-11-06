@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/settings/chat_settings.h"
 #include "history/view/media/history_view_sticker.h"
 
 #include "base/options.h"
@@ -137,7 +138,8 @@ Sticker::~Sticker() {
 }
 
 bool Sticker::hasPremiumEffect() const {
-	return !_skipPremiumEffect && _data->isPremiumSticker();
+	return Unigram::Chats::Bool(u"PremiumItemStickerEffects"_q)
+		&& !_skipPremiumEffect && _data->isPremiumSticker();
 }
 
 bool Sticker::customEmojiPart() const {
@@ -198,7 +200,8 @@ bool Sticker::readyToDrawAnimationFrame() {
 }
 
 QSize Sticker::Size() {
-	const auto side = std::min(st::maxStickerSize, kMaxSizeFixed);
+	const auto side = std::min(st::maxStickerSize, kMaxSizeFixed)
+		* Unigram::Chats::Int(u"stickerSize"_q) / 14;
 	if (OptionStickerSize.value() > 0) [[unlikely]] {
 		const auto scaled = std::clamp(
 			style::ConvertScale(OptionStickerSize.value()),

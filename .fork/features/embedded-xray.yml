@@ -1,0 +1,79 @@
+schema_version: 1
+id: embedded-xray
+title: Single-process app-only Xray proxy and subscriptions
+platforms:
+  - desktop
+owners:
+  - desktop-network
+owned_paths:
+  - .fork/features/embedded-xray.yml
+  - .fork/docs/xray-proxy.md
+  - .fork/tools/fetch_xray.py
+  - .fork/tools/prepare_xray_webview.py
+  - .fork/patches/xray-webview-proxy.patch
+  - .fork/tests/test_xray_artifact.py
+  - .fork/tests/test_xray_webview.py
+  - .fork/tests/xray/CMakeLists.txt
+  - .fork/tests/xray/config_test.cpp
+  - .fork/tests/xray/node_editor_test.cpp
+  - .fork/tests/xray/qr_import_test.cpp
+  - .fork/licenses/libxray-MIT.txt
+  - .fork/licenses/xray-core-MPL-2.0.txt
+  - .fork/licenses/xray-NOTICE.txt
+  - Telegram/SourceFiles/unigram/proxy/xray.cpp
+  - Telegram/SourceFiles/unigram/proxy/xray.h
+  - Telegram/SourceFiles/unigram/proxy/xray_config.cpp
+  - Telegram/SourceFiles/unigram/proxy/xray_config.h
+  - Telegram/SourceFiles/unigram/proxy/xray_settings.cpp
+  - Telegram/SourceFiles/unigram/proxy/xray_settings.h
+  - Telegram/SourceFiles/unigram/proxy/xray_node_fields.h
+  - Telegram/SourceFiles/unigram/proxy/xray_qr.h
+  - Telegram/cmake/unigram_xray.cmake
+  - Telegram/cmake/unigram_xray_webview.cmake
+integration_paths:
+  - .gitattributes
+  - Telegram/SourceFiles/core/application.cpp
+  - Telegram/SourceFiles/boxes/connection_box.cpp
+  - Telegram/Resources/langs/lang.strings
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/cmake/unigram.cmake
+  - Telegram/build/build.bat
+  - Telegram/build/setup.iss
+  - Telegram/build/test_package.bat
+  - Telegram/build/build.sh
+  - Telegram/build/docker/build.sh
+  - .github/workflows/win.yml
+  - .github/workflows/linux.yml
+hooks:
+  - unigram-xray-posix-lf
+  - unigram-xray-native-proxy-list
+  - unigram-xray-proxy-calls-label
+  - unigram-local-transcription-shutdown
+  - unigram-gguf-windows-build-bundle
+  - unigram-gguf-windows-installer
+  - unigram-gguf-windows-test-appx
+  - unigram-gguf-windows-ci-artifact
+  - unigram-cpu-linux-release-bundle
+  - unigram-cpu-linux-docker-bundle
+  - unigram-cpu-linux-ci-artifact
+external_endpoints:
+  - https://cp.cloudflare.com/
+dependencies:
+  - network-policy
+  - device-profile
+acceptance_tests:
+  - id: xray-artifact-integrity
+    kind: unit
+    command: python -B -m unittest discover -s .fork/tests -p test_xray_artifact.py -v
+  - id: xray-config
+    kind: unit
+    requirement: Build and run .fork/tests/xray; accept seven safe XHTTP/gRPC/Hysteria2 nodes, preserve duplicates and local overrides, and reject hostile listeners, routing, interfaces or process environment.
+  - id: xray-webview-overlay
+    kind: unit
+    command: python -B -m unittest discover -s .fork/tests -p test_xray_webview.py -v
+  - id: xray-runtime
+    kind: instrumentation
+    requirement: Xray in the application PID, authenticated loopback only, configurable activation delay, auto-start preference retained across manual disable and native proxy selection, last-good subscriptions, editable local overrides, manual HTTPS latency tests, pause/resume, Windows WebView2 routing, cancellation and previous-proxy recovery.
+  - id: xray-editor-qr
+    kind: unit
+    requirement: Build .fork/tests/xray and run unigram_xray_node_editor_tests and unigram_xray_qr_import_tests; preserve unknown fields and legacy/modern endpoint schemas, decode URL/share/JSON/Base64 and multiple/mirrored QR images, reject malformed and oversized images.

@@ -1,0 +1,68 @@
+schema_version: 1
+id: ghost-mode
+title: Account ghost mode with pinned options and synchronized chat exceptions
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/features/ghost-mode.yml
+  - .fork/docs/ghost-mode.md
+  - .fork/tests/check_ghost_native.py
+  - .fork/tests/native/ghost_requests_tests.cpp
+  - Telegram/SourceFiles/unigram/contracts/unigram_ghost_mode.h
+  - Telegram/SourceFiles/unigram/settings/ghost_mode.cpp
+  - Telegram/SourceFiles/unigram/settings/ghost_mode.h
+  - Telegram/SourceFiles/unigram/settings/ghost_requests.cpp
+  - Telegram/SourceFiles/unigram/settings/ghost_requests.h
+  - Telegram/SourceFiles/unigram/settings/ghost_settings_section.cpp
+  - Telegram/SourceFiles/unigram/settings/ghost_settings_section.h
+  - Telegram/SourceFiles/unigram/settings/ghost_ui.cpp
+  - Telegram/SourceFiles/unigram/settings/ghost_ui.h
+  - Telegram/Resources/icons/unigram/ghost.png
+  - Telegram/Resources/icons/unigram/ghost@2x.png
+  - Telegram/Resources/icons/unigram/ghost@3x.png
+integration_paths:
+  - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/mtproto/mtp_instance.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/SourceFiles/settings/settings.style
+  - Telegram/SourceFiles/window/window_main_menu.cpp
+  - Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+  - Telegram/SourceFiles/history/view/history_view_top_bar_widget.h
+  - Telegram/SourceFiles/data/data_histories.cpp
+  - Telegram/SourceFiles/data/data_replies_list.cpp
+  - Telegram/SourceFiles/data/data_saved_sublist.cpp
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/unigram/settings/settings_transfer.cpp
+  - Telegram/SourceFiles/unigram/settings/settings_transfer_section.cpp
+  - Telegram/SourceFiles/unigram/settings/server_sync.cpp
+  - Telegram/SourceFiles/unigram/settings/bot_sync.cpp
+hooks:
+  - unigram-ghost-mtproto-requests
+  - unigram-translation-peer-menu-consent
+  - unigram-chats-telegram-sourcefiles-settings-settings-style
+  - unigram-general-window-window-main-menu
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-cpp
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-top-bar-widget-h
+  - unigram-ghost-unread-histories
+  - unigram-message-history-topic-slice
+  - unigram-ghost-unread-sublists
+external_endpoints: []
+dependencies:
+  - unigram-settings
+  - settings-sync
+upstream_touch_budget:
+  max_files: 9
+  max_hunks: 52
+  max_added_lines: 212
+acceptance_tests:
+  - id: ghost-mode-requests
+    kind: native
+    command: python3 -B .fork/tests/check_ghost_native.py
+  - id: ghost-mode-sync
+    kind: native
+    requirement: Run nx-shared/tools/check_ghost_native.py with verified memory.max <= 4294967296, swap 0 and one compiler job.
+  - id: ghost-mode-runtime
+    kind: manual
+    requirement: Follow .fork/docs/ghost-mode.md on updated Android and Desktop clients with one Telegram account and automatic encrypted sync.

@@ -25,7 +25,8 @@ public:
 		LoadToCacheSetting toCache,
 		LoadFromCloudSetting fromCloud,
 		bool autoLoading,
-		uint8 cacheTag);
+		uint8 cacheTag,
+		int64 memoryLimit = Storage::kMaxFileInMemory);
 	mtpFileLoader(
 		not_null<Main::Session*> session,
 		const WebFileLocation &location,

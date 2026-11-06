@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
 
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/general_settings.h"
+#include "unigram/settings/ghost_ui.h"
+
 #include "apiwrap.h"
 #include "base/event_filter.h"
 #include "base/qt_signal_producer.h"
@@ -345,7 +349,8 @@ MainMenu::MainMenu(
 , _footer(_inner->add(object_ptr<Ui::RpWidget>(_inner.get())))
 , _telegram(
 	Ui::CreateChild<Ui::FlatLabel>(_footer.get(), st::mainMenuTelegramLabel))
-, _version(AddVersionLabel(_footer)) {
+, _version(AddVersionLabel(_footer))
+, _telegramVersion(AddVersionLabel(_footer)) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
 
 	setupUserpicButton();
@@ -376,6 +381,7 @@ MainMenu::MainMenu(
 	) | rpl::on_next([=] {
 		_telegram->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuTelegramBottom - _telegram->height());
 		_version->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuVersionBottom - _version->height());
+		_telegramVersion->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuTelegramVersionBottom - _telegramVersion->height());
 	}, _footer->lifetime());
 
 	rpl::combine(
@@ -387,32 +393,19 @@ MainMenu::MainMenu(
 
 	parentResized();
 
-	_telegram->setMarkedText(tr::link(
-		u"Telegram Desktop"_q,
-		u"https://desktop.telegram.org"_q));
-	_telegram->setLinksTrusted();
-	// The canary version is too long for the "Version {version}" form.
-	_version->setMarkedText(
-		tr::link(
-			Core::BuildIsCanary
-				? currentVersionShortText()
-				: tr::lng_settings_current_version(
-					tr::now,
-					lt_version,
-					currentVersionShortText()),
-			1) // Link 1.
-		.append(QChar(' '))
-		.append(QChar(8211))
-		.append(QChar(' '))
-		.append(tr::link(tr::lng_menu_about(tr::now), 2))); // Link 2.
+	_telegram->setText(u"Unigram Desktop"_q);
+	_version->setMarkedText(TextWithEntities{
+		tr::lng_settings_current_version(tr::now, lt_version, u"dev"_q)
+	}.append(u" \u2013 "_q).append(tr::link(tr::lng_menu_about(tr::now), 1)));
 	_version->setLink(
 		1,
-		std::make_shared<UrlClickHandler>(Core::App().changelogLink()));
-	_version->setLink(
-		2,
 		std::make_shared<LambdaClickHandler>([=] {
 			controller->show(Box(AboutBox));
 		}));
+	_telegramVersion->setMarkedText(tr::link(
+		u"Telegram "_q + currentVersionShortText(),
+		Core::App().changelogLink()));
+	_telegramVersion->setLinksTrusted();
 
 	rpl::combine(
 		_toggleAccounts->rightSkipValue(),
@@ -512,7 +505,7 @@ void MainMenu::setupArchive() {
 		const auto f = folder();
 		return f
 			&& (!f->chatsList()->empty() || f->storiesCount() > 0)
-			&& controller->session().settings().archiveInMainMenu();
+			&& (controller->session().settings().archiveInMainMenu() || Unigram::General::Bool(u"HideArchive"_q));
 	};
 
 	const auto wrap = _menu->add(
@@ -774,6 +767,8 @@ void MainMenu::setupMenu() {
 		controller->showSettings();
 	});
 
+	Unigram::Ghost::AddQuickToggle(_menu, controller);
+
 	_nightThemeToggle = addAction(
 		tr::lng_menu_night_mode(),
 		{ &st::menuIconNightMode }
@@ -861,6 +856,9 @@ void MainMenu::chooseEmojiStatus() {
 	} else if (const auto widget = _badge->widget()) {
 		setupEmojiStatusDismiss();
 		_emojiStatusPanel->show(_controller, widget, _badge->sizeTag());
+	} else if (Unigram::Premium::Get(&_controller->session()).enabled) {
+		setupEmojiStatusDismiss();
+		_emojiStatusPanel->show(_controller, _setEmojiStatus);
 	} else {
 		ShowPremiumPreviewBox(_controller, PremiumFeature::EmojiStatus);
 	}

@@ -1,0 +1,39 @@
+{
+  "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
+  "license": "NagramX donor: GPL-3.0; upstream per-file notices retained. See .fork/translation/COPYING for the donor license.",
+  "catalogSha256": "7b5c5fb2a8ce7c776044ca2cf5bbd85eb0da53ecb67cd18164602da29fb1c8f7",
+  "generatedPath": "Telegram/SourceFiles/unigram/contracts/unigram_nagram_chats.h",
+  "generatedSha256": "663e2416db7713f09c88679599897ab0118394b10f288550c2dc72ce641123c5",
+  "referenceFiles": [
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoChatSettingsActivity.java",
+      "sha256": "70e2b5abafd96d4381c7978e6d1d0c70761a8e561603e10dc7b3db07d52f11ba",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java",
+      "sha256": "e0d613565fdad2152f8bd6d15e5bfdbf268603947a0e3ba963cc6ae0be5fbe28",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt",
+      "sha256": "04aa808d73a05ea94007dbc9ccba2708af0606c2523c6f0a219e8f76e0e45435",
+      "matchesRevision": true
+    },
+    {
+      "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AndroidUtil.java",
+      "sha256": "e10327f7b0bfdff7766f5841cf608029872bcb1c6557c9ac38b8986a8f04967d",
+      "matchesRevision": true
+    }
+  ],
+  "scope": {
+    "ayu": "Deleted/edit history, clear history, delete own group messages and bookmarks implemented on Android and Desktop. Message hiding remains P6-CHAT-001. See .fork/donor-history.json.",
+    "cloudTranscription": "P6-CHAT-002 (external providers deferred; native Telegram default retained)",
+    "localVoiceRecognition": "Whisper provider 5 implemented; user reported the implementation/settings working on 2026-09-24; see .fork/donor-transcription.json and .fork/docs/local-transcription.md",
+    "desktopSystemShare": "P6-CHAT-003 (Android only in this port)"
+  },
+  "qrDecoder": {
+    "manifest": "Telegram/ThirdParty/unigram_quirc/UPSTREAM.json",
+    "license": "ISC"
+  }
+}

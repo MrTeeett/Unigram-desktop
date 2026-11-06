@@ -1,0 +1,145 @@
+schema_version: 1
+id: local-premium
+title: Local Premium, editors, quick replies and private chat organization
+catalog_ids:
+  - F-PREM-002
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/features/local-premium.yml
+  - .fork/docs/local-premium.md
+  - .fork/tests/check_premium_contract.py
+  - Telegram/SourceFiles/unigram/settings/local_premium.h
+  - Telegram/SourceFiles/unigram/settings/local_premium.cpp
+  - Telegram/SourceFiles/unigram/settings/premium_settings_section.h
+  - Telegram/SourceFiles/unigram/settings/premium_settings_section.cpp
+  - Telegram/SourceFiles/unigram/settings/quick_replies_box.h
+  - Telegram/SourceFiles/unigram/settings/quick_replies_box.cpp
+  - Telegram/SourceFiles/unigram/settings/local_folders.h
+  - Telegram/SourceFiles/unigram/settings/local_folders.cpp
+  - Telegram/SourceFiles/unigram/settings/message_formatting.h
+  - Telegram/SourceFiles/unigram/settings/message_formatting.cpp
+  - Telegram/SourceFiles/unigram/contracts/unigram_local_premium.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_quick_reply.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_local_folders.h
+  - Telegram/SourceFiles/unigram/contracts/unigram_message_table.h
+  - .fork/tests/check_local_folder_tags.py
+  - .fork/tests/check_message_formatting.py
+  - .fork/tests/native/message_formatting_tests.cpp
+integration_paths:
+  - Telegram/SourceFiles/api/api_chat_filters.cpp
+  - Telegram/SourceFiles/api/api_chat_filters_remove_manager.cpp
+  - Telegram/SourceFiles/api/api_compose_with_ai.cpp
+  - Telegram/SourceFiles/api/api_peer_search.cpp
+  - Telegram/SourceFiles/apiwrap.cpp
+  - Telegram/SourceFiles/boxes/choose_filter_box.cpp
+  - Telegram/SourceFiles/boxes/choose_filter_box.h
+  - Telegram/SourceFiles/boxes/compose_ai_box.cpp
+  - Telegram/SourceFiles/boxes/create_ai_box.cpp
+  - Telegram/SourceFiles/boxes/filters/edit_filter_box.cpp
+  - Telegram/SourceFiles/boxes/moderate_messages_box.cpp
+  - Telegram/SourceFiles/boxes/peers/edit_peer_color_box.cpp
+  - Telegram/SourceFiles/boxes/premium_limits_box.cpp
+  - Telegram/SourceFiles/data/components/sponsored_messages.cpp
+  - Telegram/SourceFiles/data/components/sponsored_messages.h
+  - Telegram/SourceFiles/data/data_chat_filters.cpp
+  - Telegram/SourceFiles/data/data_chat_filters.h
+  - Telegram/SourceFiles/data/data_emoji_statuses.cpp
+  - Telegram/SourceFiles/data/data_folder.cpp
+  - Telegram/SourceFiles/data/data_peer.cpp
+  - Telegram/SourceFiles/data/data_peer.h
+  - Telegram/SourceFiles/data/data_session.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+  - Telegram/SourceFiles/history/history.cpp
+  - Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+  - Telegram/SourceFiles/info/profile/info_profile_emoji_status_panel.cpp
+  - Telegram/SourceFiles/info/profile/info_profile_values.cpp
+  - Telegram/SourceFiles/iv/editor/iv_editor_session.cpp
+  - Telegram/SourceFiles/iv/editor/iv_editor_widget.cpp
+  - Telegram/SourceFiles/unigram/settings/bot_sync.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_settings_section.cpp
+  - Telegram/SourceFiles/unigram/settings/chat_settings_section.h
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/unigram/settings/server_sync.cpp
+  - Telegram/SourceFiles/unigram/settings/server_sync.h
+  - Telegram/SourceFiles/unigram/settings/settings_transfer.cpp
+  - Telegram/SourceFiles/unigram/settings/settings_transfer.h
+  - Telegram/SourceFiles/unigram/settings/settings_transfer_section.cpp
+  - Telegram/SourceFiles/unigram/settings/settings_transfer_selection.h
+  - Telegram/SourceFiles/settings/sections/settings_folders.cpp
+  - Telegram/SourceFiles/ui/controls/compose_ai_button_factory.cpp
+  - Telegram/SourceFiles/ui/unread_badge.cpp
+  - Telegram/SourceFiles/ui/widgets/chat_filters_tabs_strip.cpp
+  - Telegram/SourceFiles/window/window_filters_menu.cpp
+  - Telegram/SourceFiles/window/window_main_menu.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/cmake/unigram.cmake
+hooks:
+  - unigram-premium-api-chat-filters
+  - unigram-premium-api-chat-filters-remove-manager
+  - unigram-premium-api-compose-with-ai
+  - unigram-premium-api-peer-search
+  - unigram-chats-telegram-sourcefiles-apiwrap-cpp
+  - unigram-premium-choose-filter-box
+  - unigram-premium-choose-filter-box-header
+  - unigram-premium-compose-ai-box
+  - unigram-premium-create-ai-box
+  - unigram-premium-edit-filter-box
+  - unigram-chats-telegram-sourcefiles-boxes-moderate-messages-box-cpp
+  - unigram-premium-edit-peer-color-box
+  - unigram-premium-premium-limits-box
+  - unigram-premium-sponsored-messages
+  - unigram-premium-sponsored-messages-header
+  - unigram-premium-data-chat-filters
+  - unigram-premium-data-chat-filters-header
+  - unigram-premium-data-emoji-statuses
+  - unigram-premium-data-folder
+  - unigram-chats-telegram-sourcefiles-data-data-peer-cpp
+  - unigram-premium-data-peer
+  - unigram-message-history-data-session
+  - unigram-general-dialogs-dialogs-inner-widget
+  - unigram-message-history-timeline
+  - unigram-translation-input
+  - unigram-premium-info-profile-emoji-status-panel
+  - unigram-premium-info-profile-values
+  - unigram-premium-iv-editor-session
+  - unigram-premium-iv-editor-widget
+  - unigram-premium-settings-folders
+  - unigram-premium-compose-ai-button-factory
+  - unigram-premium-unread-badge
+  - unigram-general-ui-widgets-chat-filters-tabs-strip
+  - unigram-general-telegram-sourcefiles-window-window-filters-menu-cpp
+  - unigram-general-window-window-main-menu
+  - unigram-translation-peer-menu-consent
+external_endpoints: []
+dependencies:
+  - unigram-settings
+  - settings-sync
+  - chat-settings
+  - translation
+  - local-transcription
+upstream_touch_budget:
+  max_files: 36
+  max_hunks: 258
+  max_added_lines: 867
+acceptance_tests:
+  - id: local-premium-contract
+    kind: static
+    command: python3 -B .fork/tests/check_premium_contract.py
+  - id: local-premium-parity
+    kind: native
+    requirement: Run nx-shared/tools/check_premium_native.py with verified process-tree MemoryMax <= 4 GiB, swap 0 and one job.
+  - id: local-quick-replies-parity
+    kind: native
+    requirement: Run nx-shared/tools/check_quick_replies_native.py, check_local_folders_native.py and check_sync_client_native.py with the same verified resource limits.
+  - id: local-folder-tags-native
+    kind: native
+    requirement: Run python3 -B .fork/tests/check_local_folder_tags.py with verified process-tree MemoryMax <= 4 GiB, swap 0 and one job.
+  - id: message-formatting-native
+    kind: native
+    requirement: Run nx-shared/tools/check_message_tables_native.py and .fork/tests/check_message_formatting.py with verified MemoryMax <= 4 GiB, swap 0 and one job.
+  - id: local-premium-runtime
+    kind: manual
+    requirement: Follow .fork/docs/local-premium.md for native appearance, folders, pins, tags, transcription, editors, quick replies and both transports.

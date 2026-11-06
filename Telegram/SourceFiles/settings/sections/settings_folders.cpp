@@ -6,6 +6,10 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_folders.h"
+#include "unigram/settings/general_settings.h"
+#include "unigram/settings/local_folders.h"
+#include "unigram/settings/local_premium.h"
+#include "unigram/settings/settings_transfer.h"
 
 #include "api/api_chat_filters.h"
 #include "apiwrap.h"
@@ -409,8 +413,9 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		HighlightRegistry *highlights) {
 	const auto weak = base::make_weak(container);
 	const auto session = &controller->session();
+	const auto unigramLocalAtOpen = Unigram::LocalFolders::Enabled(session);
 	const auto limit = [=] {
-		return Data::PremiumLimits(session).dialogFiltersCurrent();
+		return (Unigram::LocalFolders::Enabled(session) ? Unigram::LocalFolders::Contract::kFolders : Data::PremiumLimits(session).dialogFiltersCurrent());
 	};
 
 	const auto find = [=](not_null<FilterRowButton*> button) {
@@ -633,7 +638,35 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 	state->save = [=](
 			const FilterRowButton *single,
 			Fn<void(Data::ChatFilter)> next) {
+		if (unigramLocalAtOpen != Unigram::LocalFolders::Enabled(session)) {
+			controller->showToast(Unigram::General::Localized({ { u"ru"_q, u"Режим папок изменился. Откройте настройки заново."_q }, { u"en"_q, u"Folder mode changed. Reopen settings."_q } }));
+			return;
+		}
 		auto ids = prepareGoodIdsForNewFilters();
+		if (Unigram::LocalFolders::Enabled(session)) {
+			auto changes = std::vector<std::pair<Data::ChatFilter, bool>>();
+			auto order = std::vector<FilterId>();
+			auto updated = Data::ChatFilter();
+			for (auto &row : state->rows) {
+				const auto id = ids.take(row.button).value_or(row.filter.id());
+				const auto filter = row.filter.withId(id);
+				row.filter = filter;
+				row.button->updateData(filter);
+				if (row.button.get() == single) updated = filter;
+				if (!row.removed) order.push_back(id);
+				if (id) changes.emplace_back(filter, row.removed);
+			}
+			for (const auto &[filter, removed] : changes) {
+				if (!(removed ? Unigram::LocalFolders::Remove(session, filter.id()) : Unigram::LocalFolders::Save(session, filter))) {
+					controller->showToast(Unigram::General::Localized({ { u"ru"_q, u"Не удалось сохранить локальные папки"_q }, { u"en"_q, u"Could not save local folders"_q } }));
+					return;
+				}
+			}
+			if (!ranges::contains(order, FilterId(0))) order.insert(order.begin(), FilterId(0));
+			if (!Unigram::LocalFolders::SaveOrder(session, order)) { controller->showToast(Unigram::General::Localized({ { u"ru"_q, u"Не удалось сохранить порядок папок"_q }, { u"en"_q, u"Could not save local folder order"_q } })); return; }
+			if (next && updated.id()) next(updated);
+			return;
+		}
 
 		auto updated = Data::ChatFilter();
 
@@ -790,7 +823,7 @@ void SetupRecommendedSection(
 		not_null<Ui::VerticalLayout*> filtersWrap) {
 	const auto session = &controller->session();
 	const auto limit = [=] {
-		return Data::PremiumLimits(session).dialogFiltersCurrent();
+		return (Unigram::LocalFolders::Enabled(session) ? Unigram::LocalFolders::Contract::kFolders : Data::PremiumLimits(session).dialogFiltersCurrent());
 	};
 
 	const auto showLimitReached = [=] {
@@ -973,8 +1006,27 @@ void BuildFoldersListSection(
 	});
 }
 
+bool TagsEditable(not_null<Main::Session*> session) {
+	return session->premium()
+		|| Unigram::Premium::Get(session).enabled
+		|| Unigram::LocalFolders::Enabled(session);
+}
+
+rpl::producer<bool> TagsEditableValue(not_null<Main::Session*> session) {
+	const auto account = Unigram::SettingsTransfer::Account(session);
+	return rpl::merge(
+		Data::AmPremiumValue(session) | rpl::to_empty,
+		Unigram::Premium::Changes() | rpl::filter([=](
+				const Unigram::Premium::Account &changed) {
+			return account.matches(changed);
+		}) | rpl::to_empty
+	) | rpl::map([=] {
+		return TagsEditable(session);
+	}) | rpl::distinct_until_changed();
+}
+
 void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
-	if (!builder.session()->premiumPossible()) {
+	if (!builder.session()->premiumPossible() && !TagsEditable(builder.session())) {
 		return;
 	}
 
@@ -993,7 +1045,7 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 			Fn<void()> sendCallback;
 		};
 
-		auto premium = Data::AmPremiumValue(session);
+		auto premium = TagsEditableValue(session);
 		const auto tagsButton = content->add(
 			object_ptr<Ui::SettingsButton>(
 				content,
@@ -1024,7 +1076,7 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 
 		tagsButton->toggledValue(
 		) | rpl::filter([=](bool checked) {
-			const auto premium = session->premium();
+			const auto premium = TagsEditable(session);
 			if (checked && !premium) {
 				ShowPremiumPreviewToBuy(controller, PremiumFeature::FilterTags);
 				tagsState->tagsTurnOff.fire(false);
@@ -1067,7 +1119,7 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 	builder.addSkip();
 
 	builder.add([=](const WidgetContext &ctx) {
-		auto premium = Data::AmPremiumValue(session);
+		auto premium = TagsEditableValue(session);
 		const auto about = Ui::AddDividerText(
 			ctx.container,
 			rpl::conditional(

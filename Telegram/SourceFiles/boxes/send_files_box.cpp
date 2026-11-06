@@ -2573,6 +2573,9 @@ bool SendFilesBox::addFiles(
 		if (result.error == Ui::PreparedList::Error::None) {
 			return result;
 		} else if (auto read = Core::ReadMimeImage(data)) {
+			if (read.asSticker) {
+				overrideSendImagesAsPhotos = false;
+			}
 			return Storage::PrepareMediaFromImage(
 				std::move(read.image),
 				std::move(read.content),

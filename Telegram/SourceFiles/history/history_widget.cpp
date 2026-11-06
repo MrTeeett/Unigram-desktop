@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
+#include "unigram/settings/chat_settings.h"
+#include "unigram/translation/input_translation.h"
 
 #include "api/api_compose_with_ai.h"
 #include "api/api_editing.h"
@@ -588,6 +590,7 @@ HistoryWidget::HistoryWidget(
 		return false;
 	});
 	InitMessageFieldFade(_field, st::historyComposeField.textBg);
+	Unigram::Translation::InstallInputTranslation(controller->uiShow(), _field, [=] { return _history; });
 
 	setupFastButtonMode();
 	initAiButton();
@@ -4376,7 +4379,8 @@ void HistoryWidget::updateControlsVisibility() {
 		} else if (isJoinChannel()) {
 			toggle(_joinChannel);
 		} else if (isMuteUnmute()) {
-			toggle(_muteUnmute);
+			toggle(Unigram::Chats::Bool(u"DisableChannelMuteButton"_q)
+				&& _peer->isBroadcast() ? nullptr : _muteUnmute.data());
 		} else if (isBotStart()) {
 			toggle(_botStart);
 		}
@@ -5501,7 +5505,8 @@ void HistoryWidget::checkSupportPreload(bool force) {
 }
 
 void HistoryWidget::checkReplyReturns() {
-	if (_firstLoadRequest
+	if (Unigram::Chats::Bool(u"rememberAllBackMessages"_q)
+		|| _firstLoadRequest
 		|| _scroll->isHidden()
 		|| !_peer
 		|| !_historyInited) {
@@ -8269,7 +8274,7 @@ bool HistoryWidget::confirmSendingFiles(
 		confirmSendingFiles(
 			std::move(read.image),
 			std::move(read.content),
-			overrideSendImagesAsPhotos,
+			read.asSticker ? false : overrideSendImagesAsPhotos,
 			insertTextOnCancel);
 		return true;
 	}
@@ -8730,7 +8735,12 @@ void HistoryWidget::updateHistoryGeometry(
 			|| isJoinChannel()
 			|| isMuteUnmute()
 			|| isReportMessages())) {
-		newScrollHeight -= _unblock->height();
+		if (!(Unigram::Chats::Bool(u"DisableChannelMuteButton"_q)
+			&& _peer->isBroadcast() && isMuteUnmute()
+			&& !isSearching() && !isBlocked() && !isBotStart()
+			&& !isJoinChannel() && !isReportMessages())) {
+			newScrollHeight -= _unblock->height();
+		}
 	} else {
 		if (editingMessage() || _canSendMessages) {
 			newScrollHeight -= (fieldHeight() + 2 * st::historySendPadding);

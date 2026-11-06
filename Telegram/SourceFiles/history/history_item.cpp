@@ -5,7 +5,10 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "unigram/translation/message_translation.h"
 #include "history/history_item.h"
+#include "unigram/history/message_history.h"
+#include "unigram/settings/chat_text.h"
 
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
@@ -3536,7 +3539,7 @@ bool HistoryItem::allowsMediaDownloadControls() const {
 }
 
 bool HistoryItem::canDelete() const {
-	if (isSponsored()) {
+	if (Unigram::History::IsDeleted(this) || isSponsored()) {
 		return false;
 	} else if (isEphemeral()) {
 		return false;
@@ -3716,7 +3719,9 @@ const HistoryMessageTranslation *HistoryItem::translation() const {
 	return Get<HistoryMessageTranslation>();
 }
 
-bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
+bool HistoryItem::translationShowRequiresCheck(
+		LanguageId to,
+		const QByteArray &providerTag) const {
 	// Check if a call to translationShowRequiresRequest(to) is not a no-op.
 	if (!to) {
 		if (const auto translation = Get<HistoryMessageTranslation>()) {
@@ -3725,7 +3730,8 @@ bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
 		}
 		return false;
 	} else if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag) {
 			return !translation->used && !translation->text.empty();
 		}
 		return true;
@@ -3734,7 +3740,12 @@ bool HistoryItem::translationShowRequiresCheck(LanguageId to) const {
 	}
 }
 
-bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
+bool HistoryItem::translationShowRequiresRequest(
+		LanguageId to,
+		const QByteArray &providerTag) {
+	const auto repaint = gsl::finally([&] {
+		_history->owner().requestItemRepaint(this);
+	});
 	// When changing be sure to reflect in translationShowRequiresCheck(to).
 	if (!to) {
 		if (const auto translation = Get<HistoryMessageTranslation>()) {
@@ -3747,12 +3758,14 @@ bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
 		}
 		return false;
 	} else if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag) {
 			translationToggle(translation, true);
 			return false;
 		}
 		translationToggle(translation, false);
 		translation->to = to;
+		translation->providerTag = providerTag;
 		translation->requested = true;
 		translation->failed = false;
 		translation->text = {};
@@ -3762,6 +3775,7 @@ bool HistoryItem::translationShowRequiresRequest(LanguageId to) {
 		AddComponents(HistoryMessageTranslation::Bit());
 		const auto added = Get<HistoryMessageTranslation>();
 		added->to = to;
+		added->providerTag = providerTag;
 		added->requested = true;
 		return true;
 	}
@@ -3777,23 +3791,33 @@ void HistoryItem::translationToggle(
 	}
 }
 
-void HistoryItem::translationDone(LanguageId to, TextWithEntities result) {
-	translationDone(to, std::move(result), nullptr);
+void HistoryItem::translationDone(
+		LanguageId to,
+		TextWithEntities result,
+		const QByteArray &providerTag) {
+	translationDone(to, std::move(result), nullptr, providerTag);
 }
 
 void HistoryItem::translationDone(
 		LanguageId to,
-		std::shared_ptr<const Iv::RichPage> result) {
+		std::shared_ptr<const Iv::RichPage> result,
+		const QByteArray &providerTag) {
 	auto summary = result
 		? Iv::FlattenRichPageSummary(result)
 		: TextWithEntities();
-	translationDone(to, std::move(summary), std::move(result));
+	translationDone(
+		to,
+		std::move(summary),
+		std::move(result),
+		providerTag);
 }
 
 void HistoryItem::translationDone(
 		LanguageId to,
 		TextWithEntities result,
-		std::shared_ptr<const Iv::RichPage> page) {
+		std::shared_ptr<const Iv::RichPage> page,
+		const QByteArray &providerTag) {
+	_history->owner().requestItemRepaint(this);
 	const auto set = [&](not_null<HistoryMessageTranslation*> translation) {
 		if (result.empty()) {
 			translation->failed = true;
@@ -3806,7 +3830,9 @@ void HistoryItem::translationDone(
 		}
 	};
 	if (const auto translation = Get<HistoryMessageTranslation>()) {
-		if (translation->to == to && translation->text.empty()) {
+		if (translation->to == to
+			&& translation->providerTag == providerTag
+			&& translation->text.empty()) {
 			translation->requested = false;
 			set(translation);
 		}
@@ -3814,6 +3840,7 @@ void HistoryItem::translationDone(
 		AddComponents(HistoryMessageTranslation::Bit());
 		const auto added = Get<HistoryMessageTranslation>();
 		added->to = to;
+		added->providerTag = providerTag;
 		set(added);
 	}
 }
@@ -4214,6 +4241,7 @@ const TextWithEntities &HistoryItem::originalText() const {
 }
 
 const TextWithEntities &HistoryItem::translatedText() const {
+	if (const auto manual = Unigram::Translation::ManualText(this)) return *manual;
 	if (isService()) {
 		static const auto kEmpty = TextWithEntities();
 		return kEmpty;
@@ -4231,7 +4259,7 @@ TextWithEntities HistoryItem::translatedTextWithLocalEntities() const {
 	if (isService()) {
 		return {};
 	}
-	auto result = withLocalEntities(translatedText());
+	auto result = Unigram::Chats::FilterZalgo(withLocalEntities(translatedText()));
 
 	if (hideLinks()) {
 		const auto isUrl = [](const EntityInText &entity) {
@@ -4254,6 +4282,7 @@ TextWithEntities HistoryItem::translatedTextWithLocalEntities() const {
 
 auto HistoryItem::translatedRichPage() const
 -> std::shared_ptr<const Iv::RichPage> {
+	if (const auto manual = Unigram::Translation::ManualRichPage(this)) return manual;
 	const auto original = richPage();
 	if (!original) {
 		return nullptr;
@@ -4639,6 +4668,7 @@ bool HistoryItem::isService() const {
 }
 
 bool HistoryItem::unread(not_null<Data::Thread*> thread) const {
+	if (Unigram::History::IsDeleted(this)) return false;
 	// Messages from myself are always read, unless scheduled.
 	if (_history->peer->isSelf() && !isFromScheduled()) {
 		return false;

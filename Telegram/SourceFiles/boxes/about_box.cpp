@@ -65,17 +65,21 @@ rpl::producer<TextWithEntities> Text3() {
 } // namespace
 
 void AboutBox(not_null<Ui::GenericBox*> box) {
-	box->setTitle(u"Telegram Desktop"_q);
+	box->setTitle(u"Unigram Desktop"_q);
 
 	auto layout = box->verticalLayout();
+
+	layout->add(
+		object_ptr<Ui::FlatLabel>(
+			box,
+			tr::lng_about_version(tr::now, lt_version, u"dev"_q),
+			st::aboutLabel),
+		st::boxRowPadding);
 
 	const auto version = layout->add(
 		object_ptr<Ui::LinkButton>(
 			box,
-			tr::lng_about_version(
-				tr::now,
-				lt_version,
-				currentVersionText()),
+			u"Telegram "_q + currentVersionText(),
 			st::aboutVersionLink),
 		QMargins(
 			st::boxRowPadding.left(),

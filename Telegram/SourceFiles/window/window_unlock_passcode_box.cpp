@@ -8,6 +8,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_unlock_passcode_box.h"
 
 #include "core/application.h"
+#include "main/main_domain.h"
+#include "storage/storage_domain.h"
+#include "unigram/profile/device_profile.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
@@ -64,7 +67,9 @@ void Submit(
 		field->setFocus();
 		field->selectAll();
 		field->showError();
-		fail(tr::lng_passcode_wrong(tr::now));
+		fail(Core::App().domain().local().deviceProtectionFailed()
+			? Unigram::Profile::DeviceKey::ErrorText()
+			: tr::lng_passcode_wrong(tr::now));
 	});
 	switch (TryPasscode(field->text(), std::move(done))) {
 	case PasscodeAttempt::Empty:

@@ -1,0 +1,141 @@
+schema_version: 1
+id: translation
+title: NagramX-Privacy translator with native client integration
+catalog_ids:
+  - F-AI-001
+  - F-AI-002
+platforms:
+  - desktop
+owners:
+  - desktop-translation
+owned_paths:
+  - .fork/donor-translation.json
+  - .fork/tests/check_translation.py
+  - .fork/tests/native/CMakeLists.txt
+  - .fork/tests/native/entity_tests.cpp
+  - .fork/tests/native/prelude.h
+  - .fork/tests/native/protocol_tests.cpp
+  - .fork/tests/native/stubs/unigram/translation/translation_settings.h
+  - .fork/translation/COPYING
+  - .fork/translation/README.md
+  - Telegram/SourceFiles/unigram/contracts/unigram_nagram_translation.h
+  - Telegram/SourceFiles/unigram/settings/translation_model_box.cpp
+  - Telegram/SourceFiles/unigram/settings/translation_model_box.h
+  - Telegram/SourceFiles/unigram/settings/translation_settings_box.cpp
+  - Telegram/SourceFiles/unigram/settings/translation_settings_box.h
+  - Telegram/SourceFiles/unigram/translation/article_translation.cpp
+  - Telegram/SourceFiles/unigram/translation/article_translation.h
+  - Telegram/SourceFiles/unigram/translation/automatic_translation_consent.cpp
+  - Telegram/SourceFiles/unigram/translation/automatic_translation_consent.h
+  - Telegram/SourceFiles/unigram/translation/cloud_translate_provider.cpp
+  - Telegram/SourceFiles/unigram/translation/cloud_translate_provider.h
+  - Telegram/SourceFiles/unigram/translation/donor_protocol.cpp
+  - Telegram/SourceFiles/unigram/translation/donor_protocol.h
+  - Telegram/SourceFiles/unigram/translation/input_translation.cpp
+  - Telegram/SourceFiles/unigram/translation/input_translation.h
+  - Telegram/SourceFiles/unigram/translation/message_translation.cpp
+  - Telegram/SourceFiles/unigram/translation/message_translation.h
+  - Telegram/SourceFiles/unigram/translation/rich_translation.cpp
+  - Telegram/SourceFiles/unigram/translation/rich_translation.h
+  - Telegram/SourceFiles/unigram/translation/translation_entities.cpp
+  - Telegram/SourceFiles/unigram/translation/translation_entities.h
+  - Telegram/SourceFiles/unigram/translation/translation_http.cpp
+  - Telegram/SourceFiles/unigram/translation/translation_http.h
+  - Telegram/SourceFiles/unigram/translation/translation_loading.cpp
+  - Telegram/SourceFiles/unigram/translation/translation_loading.h
+  - Telegram/SourceFiles/unigram/translation/translation_provider.cpp
+  - Telegram/SourceFiles/unigram/translation/translation_provider.h
+  - Telegram/SourceFiles/unigram/translation/translation_settings.cpp
+  - Telegram/SourceFiles/unigram/translation/translation_settings.h
+integration_paths:
+  - Telegram/SourceFiles/boxes/translate_box.cpp
+  - Telegram/SourceFiles/history/history_inner_widget.cpp
+  - Telegram/SourceFiles/history/history_item.cpp
+  - Telegram/SourceFiles/history/history_item.h
+  - Telegram/SourceFiles/history/history_item_components.h
+  - Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+  - Telegram/SourceFiles/history/view/history_view_context_menu.cpp
+  - Telegram/SourceFiles/history/view/history_view_element.cpp
+  - Telegram/SourceFiles/history/view/history_view_message.cpp
+  - Telegram/SourceFiles/history/view/history_view_translate_bar.cpp
+  - Telegram/SourceFiles/history/view/history_view_translate_tracker.cpp
+  - Telegram/SourceFiles/history/view/history_view_translate_tracker.h
+  - Telegram/SourceFiles/history/view/media/history_view_document.cpp
+  - Telegram/SourceFiles/history/view/media/history_view_poll.cpp
+  - Telegram/SourceFiles/history/view/media/history_view_poll.h
+  - Telegram/SourceFiles/iv/iv_instance.cpp
+  - Telegram/SourceFiles/iv/markdown/iv_markdown_common.h
+  - Telegram/SourceFiles/iv/markdown/iv_markdown_controller.cpp
+  - Telegram/SourceFiles/lang/translate_provider.cpp
+  - Telegram/SourceFiles/lang/translate_provider.h
+  - Telegram/SourceFiles/main/main_account.cpp
+  - Telegram/SourceFiles/menu/menu_send.cpp
+  - Telegram/SourceFiles/menu/menu_send.h
+  - Telegram/SourceFiles/unigram/network_gateway.cpp
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/SourceFiles/window/window_peer_menu.cpp
+  - Telegram/cmake/unigram.cmake
+hooks:
+  - unigram-chats-main-history-forward
+  - unigram-translation-provider-factory
+  - unigram-translation-provider-header
+  - unigram-translation-automatic-tracker
+  - unigram-translation-automatic-tracker-header
+  - unigram-translation-cache-source
+  - unigram-translation-cache-source-header
+  - unigram-translation-cache-source-component
+  - unigram-translation-chat-consent
+  - unigram-translation-peer-menu-consent
+  - unigram-translation-logout-purge
+  - unigram-translation-rich-box
+  - unigram-translation-message-menu
+  - unigram-translation-poll
+  - unigram-translation-poll-version
+  - unigram-translation-instant-view
+  - unigram-translation-instant-view-options
+  - unigram-translation-instant-view-menu
+  - unigram-translation-input
+  - unigram-translation-send-menu
+  - unigram-translation-send-menu-header
+  - unigram-translation-transcript
+  - unigram-translation-summary
+  - unigram-chats-telegram-sourcefiles-history-view-history-view-message-cpp
+external_endpoints:
+  - https://translate-pa.googleapis.com/v1/translate
+  - https://translate.google.com/translate_a/single
+  - https://translation.googleapis.com/language/translate/v2
+  - https://translate.yandex.net/api/v1/tr.json/translate
+  - https://api.interpreter.caiyunai.com/v1/translator
+  - https://www.bing.com/translator
+  - https://www.bing.com/ttranslatev3
+  - https://api.cognitive.microsofttranslator.com/translate
+  - https://api-free.deepl.com/v2/translate
+  - https://api.deepl.com/v2/translate
+  - https://oneshot.kef.free.deepl.com/v1/translate
+  - https://transmart.qq.com/api/imt
+  - User-configured AI endpoint and donor AI presets
+dependencies:
+  - unigram-foundation
+  - network-policy
+  - connection-ledger
+  - secret-store
+acceptance_tests:
+  - id: translation-donor-regression
+    kind: static
+    command: python3 .fork/tests/check_translation.py
+  - id: translation-donor-ui
+    kind: manual
+    requirement: Use the donor provider order, settings sections, defaults, conditional fields and localized labels. Exercise manual, automatic, selected input, multi-message, poll, rich-message and Instant View translation.
+  - id: translation-donor-lifetime
+    kind: unit
+    requirement: Provider changes invalidate cached output; canceled, edited or detached requests cannot overwrite later content or deliver into another account or dialog. Switching or closing a history with a pending translation must not repaint its destroyed view.
+  - id: translation-donor-protocols
+    kind: unit
+    requirement: Verify the pinned donor request and response formats, formatting preservation, fallback behavior and AI optional-parameter compatibility using offline fixtures.
+  - id: translation-donor-build
+    kind: build
+    requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0 with one worker/job.
+upstream_touch_budget:
+  max_files: 24
+  max_hunks: 192
+  max_added_lines: 951

@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "nx-shared",
+    "commit": "de1bc1313ac189d35da8285d1a19629402d96856"
+  },
+  "files": [
+    {
+      "path": ".fork/contracts/translation-providers.v1.json",
+      "sourcePath": "catalogs/translation-providers.v1.json",
+      "sha256": "06d7b3aebdd8af5c987e003f7ced18aea37ba2520760c7dbcbfaf2ffea0487b4"
+    },
+    {
+      "path": ".fork/schemas/translation-provider-catalog.schema.json",
+      "sourcePath": "schemas/translation-provider-catalog.schema.json",
+      "sha256": "748ecef7f7e954fd53e576ae9f21e21965eca1e922b19957c8e7af302329a84e"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_capability_id.h",
+      "sourcePath": "generated/desktop/nx_capability_id.h",
+      "sha256": "227ef783fcb7b7ed16df389547293b4796a35cf537e97364f163a6e18d3632f0"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_capability_resolution.h",
+      "sourcePath": "generated/desktop/nx_capability_resolution.h",
+      "sha256": "fcfe916968eac5883c66478557b9723927ef3bd5f58bc9c6e9c8f59e50447f07"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_connection_ledger_entry.h",
+      "sourcePath": "generated/desktop/nx_connection_ledger_entry.h",
+      "sha256": "cb7206bd395efb8f29b135c1ff1bbf2991d4232136e9f78070758cc96ccebc75"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_network_decision.h",
+      "sourcePath": "generated/desktop/nx_network_decision.h",
+      "sha256": "05de6ed8a8e329f05fee7e4ef1e03cc4660410afb609322df3cf903cfa28eb27"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_network_policy.h",
+      "sourcePath": "generated/desktop/nx_network_policy.h",
+      "sha256": "ea5f9c94b2fc4c56e176f8e7eb4d481d4d3aee6064aa3ab5106840e75caef4bb"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_network_purpose.h",
+      "sourcePath": "generated/desktop/nx_network_purpose.h",
+      "sha256": "7c441ee6736b6199d8ef23029bfa0ec8381a48c72323a980d0c7c1fba6934683"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_telemetry_category.h",
+      "sourcePath": "generated/desktop/nx_telemetry_category.h",
+      "sha256": "2584ff4778243bd62cbb9cd872e91d88d04b6b7dd2b722aa4e6c1a6ddbc76021"
+    },
+    {
+      "path": "Telegram/SourceFiles/unigram/contracts/unigram_translation_provider.h",
+      "sourcePath": "generated/desktop/nx_translation_provider.h",
+      "sha256": "ad669b9cbf74b4ee4aee240b851fe5e59722a1112422e2f32cff3c2d8029d30b"
+    }
+  ]
+}

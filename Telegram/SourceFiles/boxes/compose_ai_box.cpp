@@ -7,6 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/compose_ai_box.h"
 
+#include "lang/translate_provider.h"
+#include "unigram/settings/general_settings.h"
+#include "unigram/settings/local_premium.h"
+#include "unigram/translation/rich_translation.h"
+#include "unigram/translation/translation_settings.h"
+
 #include "api/api_compose_with_ai.h"
 #include "apiwrap.h"
 #include "boxes/create_ai_tone_box.h"
@@ -186,7 +192,11 @@ enum class CardState {
 		tr::marked);
 }
 
-[[nodiscard]] LanguageId DefaultAiTranslateTo(LanguageId offeredFrom) {
+[[nodiscard]] LanguageId DefaultAiTranslateTo(LanguageId offeredFrom, bool unigramLocal) {
+	if (unigramLocal) {
+		const auto language = QLocale(Unigram::Translation::Option(u"TransInputToLang"_q).toString()).language();
+		if (language != QLocale::C && language != QLocale::AnyLanguage) return LanguageId{ language };
+	}
 	const auto current = LanguageId{
 		QLocale(Lang::LanguageIdOrDefault(Lang::Id())).language()
 	};
@@ -411,7 +421,7 @@ private:
 
 class ComposeAiModeTabs final : public Ui::RpWidget {
 public:
-	ComposeAiModeTabs(QWidget *parent);
+	ComposeAiModeTabs(QWidget *parent, bool unigramLocal);
 
 	void setActive(ComposeAiMode mode);
 	void setChangedCallback(Fn<void(ComposeAiMode)> callback);
@@ -561,6 +571,7 @@ private:
 	void cancelRequest();
 	void request();
 	void requestRich(Api::ComposeWithAi::Request &&request);
+	void requestUnigramTranslation();
 	void resetState(CardState state);
 	void applyResult(Api::ComposeWithAi::Result &&result);
 	void applyRichResult(
@@ -595,6 +606,8 @@ private:
 	const not_null<ComposeAiPreviewCard*> _preview;
 	const not_null<Ui::FlatLabel*> _authorLabel;
 	const bool _allowPrompt = false;
+	const bool _unigramLocal = false;
+	std::unique_ptr<Ui::TranslateProvider> _unigramProvider;
 	Fn<void(bool)> _readyChanged;
 	Fn<void(bool)> _loadingChanged;
 	Fn<void()> _premiumFlood;
@@ -697,7 +710,7 @@ QImage ComposeAiModeButton::prepareRippleMask() const {
 
 // ComposeAiModeTabs
 
-ComposeAiModeTabs::ComposeAiModeTabs(QWidget *parent)
+ComposeAiModeTabs::ComposeAiModeTabs(QWidget *parent, bool unigramLocal)
 : RpWidget(parent)
 , _translate(Ui::CreateChild<ComposeAiModeButton>(
 	this,
@@ -706,11 +719,11 @@ ComposeAiModeTabs::ComposeAiModeTabs(QWidget *parent)
 , _style(Ui::CreateChild<ComposeAiModeButton>(
 	this,
 	ComposeAiMode::Style,
-	tr::lng_ai_compose_tab_style(tr::now)))
+	tr::lng_ai_compose_tab_style(tr::now) + (unigramLocal ? u" · "_q + Unigram::General::Localized({ { u"ru"_q, u"Планируется"_q }, { u"en"_q, u"Planned"_q } }) : QString())))
 , _fix(Ui::CreateChild<ComposeAiModeButton>(
 	this,
 	ComposeAiMode::Fix,
-	tr::lng_ai_compose_tab_fix(tr::now))) {
+	tr::lng_ai_compose_tab_fix(tr::now) + (unigramLocal ? u" · "_q + Unigram::General::Localized({ { u"ru"_q, u"Планируется"_q }, { u"en"_q, u"Planned"_q } }) : QString()))) {
 	const auto bind = [=](not_null<ComposeAiModeButton*> button) {
 		button->setClickedCallback([=] {
 			setActive(button->mode());
@@ -1344,8 +1357,8 @@ ComposeAiContent::ComposeAiContent(
 	? Iv::FlattenRichPageSummary(*_richSource)
 	: std::move(args.text))
 , _detectedFrom(Platform::Language::Recognize(_original.text))
-, _to(DefaultAiTranslateTo(_detectedFrom))
-, _tones(_session->data().aiComposeTones().list())
+, _to(DefaultAiTranslateTo(_detectedFrom, Unigram::Premium::AiEditor(_session)))
+, _tones(Unigram::Premium::AiEditor(_session) ? std::vector<Data::AiComposeTone>() : _session->data().aiComposeTones().list())
 , _stylesData(ResolveStyleDescriptors(_tones))
 , _translateStylesData(ResolveTranslateStyleDescriptors(_session, _stylesData))
 , _preview(
@@ -1358,10 +1371,18 @@ ComposeAiContent::ComposeAiContent(
 , _authorLabel(Ui::CreateChild<Ui::FlatLabel>(
 	this,
 	st::aiComposeAuthorLabel))
-, _allowPrompt(args.allowPrompt) {
-	if (_tones.empty()) {
+, _allowPrompt(args.allowPrompt && !Unigram::Premium::AiEditor(_session))
+, _unigramLocal(Unigram::Premium::AiEditor(_session)) {
+	if (_unigramLocal) _mode = ComposeAiMode::Translate;
+	if (!_unigramLocal && _tones.empty()) {
 		_session->data().aiComposeTones().refresh();
 	}
+	Unigram::Translation::Changes() | rpl::on_next([=] {
+		if (_unigramLocal) {
+			cancelRequest();
+			resetState(CardState::Waiting);
+		}
+	}, lifetime());
 	_preview->setResizeCallback([=] { refreshLayout(); });
 	_preview->setChooseCallback([=] { chooseLanguage(); });
 	_preview->setCopyCallback([=] { copyResult(); });
@@ -1438,6 +1459,7 @@ void ComposeAiContent::setStylePanel(ComposeAiStylePanel panel) {
 	_promptWrap = panel.promptWrap;
 	_prompt = panel.prompt;
 	_styles->setChangedCallback([=](int index) {
+		if (_unigramLocal) return;
 		if (_allowPrompt && !index) {
 			selectPromptTab();
 			return;
@@ -1493,7 +1515,7 @@ void ComposeAiContent::setStylePanel(ComposeAiStylePanel panel) {
 		_promptWrap->finishAnimating();
 	}
 	_styles->setActive(styleTabIndex());
-	_stylesWrap->toggle(_mode == ComposeAiMode::Style, anim::type::instant);
+	_stylesWrap->toggle(!_unigramLocal && _mode == ComposeAiMode::Style, anim::type::instant);
 }
 
 int ComposeAiContent::toneTabOffset() const {
@@ -1585,6 +1607,7 @@ const Data::AiComposeTone *ComposeAiContent::toneByTabIndex(int index) const {
 }
 
 void ComposeAiContent::refreshTones() {
+	if (_unigramLocal) return;
 	auto previousKey = QString();
 	auto hadSelection = false;
 	if (_styleIndex >= 0 && _styleIndex < int(_tones.size())) {
@@ -1701,6 +1724,7 @@ void ComposeAiContent::chooseLanguage() {
 			{ _to },
 			false,
 			nullptr);
+		if (weak && weak->_unigramLocal) return;
 		const auto bottom = box->setPinnedToBottomContent(
 			object_ptr<Ui::VerticalLayout>(box));
 		const auto skip = st::defaultSubsectionTitlePadding.left();
@@ -1770,15 +1794,14 @@ void ComposeAiContent::updateTitles() {
 	_preview->setResultTitle(
 		hasResult
 			? ((_mode == ComposeAiMode::Translate)
-				? ToTitle(_to, currentTranslateStyleLabel())
+				? ToTitle(_to, _unigramLocal ? QString() : currentTranslateStyleLabel())
 				: tr::lng_ai_compose_result(tr::now, tr::marked))
 			: tr::lng_ai_compose_original(tr::now, tr::marked));
 	const auto emojifyOnlyMode = !hasResult
 		&& (_mode == ComposeAiMode::Style)
 		&& (_styleIndex < 0);
-	_preview->setEmojifyVisible(
-		(hasResult && (_mode != ComposeAiMode::Fix))
-		|| emojifyOnlyMode);
+	_preview->setEmojifyVisible(!_unigramLocal && ((hasResult && (_mode != ComposeAiMode::Fix))
+		|| emojifyOnlyMode));
 	_preview->setEmojifyChecked(_emojify);
 }
 
@@ -1790,12 +1813,13 @@ void ComposeAiContent::updatePinnedTabs(anim::type animated) {
 		_styles->setActive(styleTabIndex());
 	}
 	if (_stylesWrap) {
-		_stylesWrap->toggle(_mode == ComposeAiMode::Style, animated);
+		_stylesWrap->toggle(!_unigramLocal && _mode == ComposeAiMode::Style, animated);
 	}
 }
 
 void ComposeAiContent::cancelRequest() {
 	++_requestToken;
+	_unigramProvider.reset();
 	if (_requestId) {
 		if (_richSource) {
 			_session->api().request(_requestId).cancel();
@@ -1808,6 +1832,10 @@ void ComposeAiContent::cancelRequest() {
 
 void ComposeAiContent::request() {
 	cancelRequest();
+	if (_unigramLocal) {
+		requestUnigramTranslation();
+		return;
+	}
 	const auto styleWaiting = _promptSelected
 		? _promptApplied.isEmpty()
 		: (_styleIndex < 0 && !_emojify);
@@ -1874,6 +1902,43 @@ void ComposeAiContent::request() {
 			}
 			weak->showError(error.type());
 		});
+}
+
+void ComposeAiContent::requestUnigramTranslation() {
+	if (_mode != ComposeAiMode::Translate) {
+		resetState(CardState::Waiting);
+		_box->showToast(Unigram::General::Localized({
+			{ u"ru"_q, u"Планируется: стили, исправление текста и локальная нейросеть"_q },
+			{ u"en"_q, u"Planned: styles, proofreading and an on-device model"_q },
+		}));
+		return;
+	}
+	resetState(CardState::Loading);
+	_unigramProvider = Ui::CreateTranslateProvider(_session);
+	if (!_unigramProvider) {
+		showError(Unigram::Translation::String(u"TranslateFailed"_q));
+		return;
+	}
+	const auto token = ++_requestToken;
+	const auto weak = QPointer<ComposeAiContent>(this);
+	const auto request = Ui::TranslateProviderRequest{ .text = _original };
+	if (_richSource) {
+		Unigram::Translation::TranslateRichPage(_unigramProvider.get(), request, _to, _richSource,
+			[=](std::shared_ptr<const Iv::RichPage> result) {
+				if (!weak || weak->_requestToken != token) return;
+				if (result) weak->applyRichResult(result, result);
+				else weak->showError(Unigram::Translation::String(u"TranslateFailed"_q));
+			});
+	} else {
+		_unigramProvider->request(request, _to, [=](Ui::TranslateProviderResult result) {
+			if (!weak || weak->_requestToken != token) return;
+			if (result.error != Ui::TranslateProviderError::None || !result.text) {
+				weak->showError(Unigram::Translation::String(u"TranslateFailed"_q));
+			} else {
+				weak->applyResult(Api::ComposeWithAi::Result{ .resultText = *result.text });
+			}
+		});
+	}
 }
 
 void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {
@@ -2227,19 +2292,29 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 	box->setNoContentMargin(true);
 	box->setWidth(st::boxWideWidth);
 	const auto session = args.session;
+	const auto unigramLocal = Unigram::Premium::AiEditor(session);
 	box->addTopButton(st::aiComposeBoxClose, [=] {
 		box->closeBox();
 	})->setAccessibleName(tr::lng_close(tr::now));
-	box->addTopButton(st::aiComposeBoxInfoButton, [=] {
-		box->uiShow()->show(Box(Ui::AboutCocoonBox));
-	})->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
+	const auto showInfo = [=] {
+		if (unigramLocal) {
+			box->showToast(Unigram::General::Localized({
+				{ u"ru"_q, u"Перевод использует провайдер из настроек Unigram. Остальные AI-функции планируются."_q },
+				{ u"en"_q, u"Translation uses your Unigram provider. Other AI features are planned."_q },
+			}));
+		} else {
+			box->uiShow()->show(Box(Ui::AboutCocoonBox));
+		}
+	};
+	box->addTopButton(st::aiComposeBoxInfoButton, showInfo
+	)->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
 
 	const auto body = box->verticalLayout();
 	const auto tabsSkip = QMargins(0, 0, 0, st::aiComposeBoxStyleTabsSkip);
 	const auto pinnedToTop = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
 	const auto tabs = pinnedToTop->add(
-		object_ptr<ComposeAiModeTabs>(pinnedToTop),
+		object_ptr<ComposeAiModeTabs>(pinnedToTop, unigramLocal),
 		st::aiComposeContentMargin + tabsSkip);
 	const auto content = body->add(
 		object_ptr<ComposeAiContent>(box, box, args),
@@ -2485,11 +2560,14 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 		box->addTopButton(st::aiComposeBoxClose, [=] {
 			box->closeBox();
 		})->setAccessibleName(tr::lng_close(tr::now));
-		box->addTopButton(st::aiComposeBoxInfoButton, [=] {
-			box->uiShow()->show(Box(Ui::AboutCocoonBox));
-		})->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
+		box->addTopButton(st::aiComposeBoxInfoButton, showInfo
+		)->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
 
-		if (*premiumFlooded) {
+		if (unigramLocal && content->mode() != ComposeAiMode::Translate) {
+			const auto btn = addApplyButton(*boxStyleNoSend,
+				rpl::single(Unigram::General::Localized({ { u"ru"_q, u"Планируется"_q }, { u"en"_q, u"Planned"_q } })), nullptr);
+			disableButton(btn);
+		} else if (*premiumFlooded) {
 			auto helper = Ui::Text::CustomEmojiHelper();
 			const auto badge = helper.paletteDependent(
 				Ui::Text::CustomEmojiTextBadge(
