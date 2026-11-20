@@ -159,31 +159,44 @@ def digest(path):
     return value.hexdigest()
 
 
-def package(source, output, system_directory=None):
+def package(source, output, system_directory=None, webview2_runtime=None):
     source, output = Path(source).resolve(), Path(output).resolve()
     if output.suffix.lower() != '.zip':
         raise ValueError('Output must be a ZIP archive')
     files, report = audit(source, system_directory)
-    report['files'] = {name.as_posix(): {'sha256': digest(source / name), 'bytes': (source / name).stat().st_size}
-                       for name in sorted(files)}
+    payload = {name: source / name for name in files}
+    if webview2_runtime is not None:
+        runtime = webview2_runtime.resolve()
+        browser = runtime / 'msedgewebview2.exe'
+        if PortableExecutable(browser).machine != int(report['architecture'], 16):
+            raise ValueError('Bundled WebView2 architecture must match Unigram.exe')
+        for path in runtime.rglob('*'):
+            if path.is_symlink() or not path.resolve().is_relative_to(runtime):
+                raise ValueError('Unexpected link inside the WebView2 runtime')
+            if path.is_file():
+                payload[Path('WebView2') / path.relative_to(runtime)] = path
+        report['webview2'] = 'Bundled Microsoft Fixed Version fallback for systems without an installed runtime'
+    report['files'] = {name.as_posix(): {'sha256': digest(path), 'bytes': path.stat().st_size}
+                       for name, path in sorted(payload.items())}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='unigram-portable-', dir=output.parent) as temporary:
         archive = Path(temporary) / 'package.zip'
         with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as bundle:
-            for relative in sorted(files):
-                bundle.write(source / relative, 'Unigram/' + relative.as_posix())
+            for relative, path in sorted(payload.items()):
+                bundle.write(path, 'Unigram/' + relative.as_posix())
             bundle.writestr('Unigram/dependencies.json', json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-        for relative, details in report['files'].items():
-            if digest(source / relative) != details['sha256']:
-                raise ValueError('Build output changed while packaging: ' + relative)
+        for relative, path in payload.items():
+            if digest(path) != report['files'][relative.as_posix()]['sha256']:
+                raise ValueError('Build output changed while packaging: ' + relative.as_posix())
         os.replace(archive, output)
-    print(f'Portable archive: {output} ({output.stat().st_size} bytes); {len(files)} files, no external MSVC runtime DLLs')
+    print(f'Portable archive: {output} ({output.stat().st_size} bytes); {len(payload)} files')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--webview2-runtime', type=Path)
     parser.add_argument('--audit-only', action='store_true')
     args = parser.parse_args()
     try:
@@ -192,7 +205,7 @@ def main():
             print(json.dumps(report, indent=2))
             print(f'PASS: {len(files)} bundled files; no external MSVC runtime DLLs')
         elif args.output:
-            package(args.source, args.output)
+            package(args.source, args.output, webview2_runtime=args.webview2_runtime)
         else:
             parser.error('--output is required unless --audit-only is set')
     except (ValueError, OSError, struct.error) as failure:

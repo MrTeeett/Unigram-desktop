@@ -4,6 +4,8 @@ on:
   push:
     # Pushes to the canary or private-ci branches run their own workflows.
     branches-ignore:
+      - main
+      - test
       - public-canary
       - private-canary
       - 'private-ci/**'
