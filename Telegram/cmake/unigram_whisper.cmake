@@ -38,6 +38,8 @@ function(unigram_add_whisper)
     endforeach()
     if (MSVC)
         set(CMAKE_MSVC_RUNTIME_CHECKS "")
+        # GGML enables ASM on MSVC without adding assembler sources.
+        set(CMAKE_POLICY_DEFAULT_CMP0194 OLD)
     endif()
     foreach(option IN ITEMS
         WHISPER_BUILD_IS_DEV WHISPER_BUILD_TESTS WHISPER_BUILD_EXAMPLES
