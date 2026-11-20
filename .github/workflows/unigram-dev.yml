@@ -28,15 +28,33 @@ jobs:
       - name: Set up the native toolchain
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) { throw 'Install the MSVC 14.44 x64 toolset on this Windows runner.' }
+          $toolset = Get-ChildItem -LiteralPath "$vs\VC\Tools\MSVC" -Directory -Filter '14.44.*' |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $toolset) { throw 'The Visual Studio instance has no MSVC 14.44 directory.' }
+          $atlHeader = Join-Path $toolset.FullName 'atlmfc\include\atlbase.h'
+          if (-not (Test-Path -LiteralPath $atlHeader -PathType Leaf)) {
+            $process = Start-Process -FilePath "$installer\setup.exe" -ArgumentList @(
+              'modify', '--installPath', ('"' + $vs + '"'),
+              '--add', 'Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL',
+              '--quiet', '--norestart', '--nocache'
+            ) -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -notin @(0, 3010)) {
+              throw "Visual Studio Installer exited with $($process.ExitCode)."
+            }
+            if (-not (Test-Path -LiteralPath $atlHeader -PathType Leaf)) {
+              throw "Visual Studio Installer did not provide $atlHeader."
+            }
+          }
           $vs | Set-Content -LiteralPath "$env:RUNNER_TEMP\unigram-vs.txt" -Encoding ascii
           New-Item -ItemType Directory -Force -Path ../Libraries, ../ThirdParty | Out-Null
           git config --global user.name 'Unigram CI'
           git config --global user.email 'unigram-ci@users.noreply.github.com'
       - name: Reuse prepared Windows libraries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: windows-libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             TBuild/Libraries
@@ -45,6 +63,14 @@ jobs:
       - name: Prepare Windows libraries
         shell: cmd
         run: call .github\scripts\windows-release.cmd "%RUNNER_TEMP%\unigram-vs.txt" libraries
+      - name: Save prepared Windows libraries
+        if: steps.windows-libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            TBuild/Libraries
+            TBuild/ThirdParty
+          key: ${{ steps.windows-libraries.outputs.cache-primary-key }}
       - name: Build Windows Release
         shell: cmd
         env:
