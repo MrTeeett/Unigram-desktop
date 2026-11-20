@@ -20,6 +20,7 @@ EOF
 flatpak build-finish "$app" --command=Unigram --share=network --share=ipc \
     --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri \
     --talk-name=org.freedesktop.Notifications --talk-name=org.kde.StatusNotifierWatcher
-flatpak build-export --arch=x86_64 flatpak-repo "$app" dev
+# Validate our checked-in icon on builders without nested user namespaces.
+flatpak build-export --disable-sandbox --arch=x86_64 flatpak-repo "$app" dev
 flatpak build-bundle --arch=x86_64 --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
     flatpak-repo release-packages/Unigram-Linux-x64.flatpak "$id" dev
