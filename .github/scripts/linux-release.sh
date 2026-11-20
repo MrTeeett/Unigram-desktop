@@ -2,6 +2,8 @@
 set -euo pipefail
 
 export CONFIG=Release CMAKE_BUILD_PARALLEL_LEVEL=2 CARGO_BUILD_JOBS=2
+# The image disables ccache, and the companion builds need the compiler paths.
+export CC=gcc CXX=g++
 : "${TELEGRAM_APP_ID:?Set TELEGRAM_APP_ID}"
 : "${TELEGRAM_APP_HASH:?Set TELEGRAM_APP_HASH}"
 
