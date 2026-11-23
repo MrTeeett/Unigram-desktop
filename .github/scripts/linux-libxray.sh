@@ -21,7 +21,7 @@ fi
     cd "$build_dir/libXray"
     export GOPATH="$build_dir/gopath" GOCACHE="$build_dir/go-cache" GOTOOLCHAIN=local
     export CGO_ENABLED=1 CC=gcc CXX=g++
-    "$build_dir/go/bin/go" build -mod=readonly -trimpath -ldflags '-s -w' \
+    "$build_dir/go/bin/go" build -mod=readonly -modcacherw -trimpath -ldflags '-s -w' \
         -buildmode=c-shared -o "$build_dir/libXray.so" ./cgo_bridge
 )
 
