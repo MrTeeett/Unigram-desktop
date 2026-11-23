@@ -17,7 +17,9 @@ platform builds pass. The workflow needs the repository secrets
 Unigram downloads speech model weights when you choose a model in the app.
 The release notes link the exact source revision and the package checksums.
 
-The default builders use GitHub's Visual Studio 2026 Windows image and Ubuntu
-24.04 with Telegram's Rocky Linux build container. A repository variable
+The default builders use GitHub's Visual Studio 2026 Windows image with
+CMake 4.4.5 and Ubuntu 24.04 with Telegram's Rocky Linux 8 build container.
+The Linux workflow builds libXray from its pinned source in that container
+to match the portable package's glibc baseline. A repository variable
 `UNIGRAM_WINDOWS_RUNNER` or `UNIGRAM_LINUX_RUNNER` can select a larger runner for
 dependency preparation and linking.

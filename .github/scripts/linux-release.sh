@@ -12,6 +12,7 @@ bash Telegram/build/docker/centos_env/build.sh \
     -D DESKTOP_APP_ENABLE_LTO=OFF \
     -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON \
     -D TDESKTOP_API_TEST=OFF \
+    -D "UNIGRAM_XRAY_LIBRARY=$PWD/out/libxray-rocky8/libXray.so" \
     -D "TDESKTOP_API_ID=$TELEGRAM_APP_ID" \
     -D "TDESKTOP_API_HASH=$TELEGRAM_APP_HASH"
 

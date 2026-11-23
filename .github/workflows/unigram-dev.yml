@@ -25,6 +25,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.10'
+      # shortcut: CMake 4.5 diagnostics break configure, remove the pin when they are addressed.
+      - name: Install CMake 4.4.5
+        shell: pwsh
+        run: |
+          $package = 'cmake-4.4.5-windows-x86_64'
+          $archive = Join-Path $env:RUNNER_TEMP "$package.zip"
+          Invoke-WebRequest -Uri "https://github.com/Kitware/CMake/releases/download/v4.4.5/$package.zip" -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '326c826486d46a23cf9d5a1c9ee3a567d427bdd02c4a34071937a2a675cff004') {
+            throw 'CMake archive SHA256 mismatch.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP "$package\bin" | Add-Content -LiteralPath $env:GITHUB_PATH
       - name: Set up the native toolchain
         shell: pwsh
         run: |
@@ -122,6 +134,11 @@ jobs:
           load: true
           cache-from: type=gha,scope=unigram-linux-release
           cache-to: type=gha,scope=unigram-linux-release,mode=min
+      - name: Build libXray for Rocky Linux 8
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/usr/src/tdesktop" unigram-linux:release \
+            bash .github/scripts/linux-libxray.sh
       - name: Build and verify Linux Release
         env:
           TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}

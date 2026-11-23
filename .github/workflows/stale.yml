@@ -5,6 +5,9 @@ on:
 
 jobs:
   stale:
+    permissions:
+      issues: write
+      pull-requests: write
     runs-on: ubuntu-slim
     steps:
       - uses: actions/stale@v11
