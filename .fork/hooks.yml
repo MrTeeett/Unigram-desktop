@@ -3530,6 +3530,18 @@ hooks:
       max_added_lines: 1
     acceptance:
       - unigram-branding-assets
+  - id: branding-mac-packaged-artifact
+    path: .github/workflows/mac_packaged.yml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Deploy and collect the Unigram app bundle in the packaged macOS build.
+    anchor: macdeployqt build/Unigram.app
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
   - id: optional-telemetry-feed-events
     path: Telegram/SourceFiles/api/api_feed_events.cpp
     features:

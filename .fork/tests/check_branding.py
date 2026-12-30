@@ -38,6 +38,10 @@ assert '{' + application_id + '}' in version and '{' + application_id + '}_is1' 
 assert executable in updater and executable in startup
 assert 'Telegram.exe' not in updater and 'Telegram.exe' not in startup
 assert 'AppFile = "' + Path(executable).stem + '"' in version
+app = Path(executable).stem
+for workflow in ('mac', 'mac_packaged'):
+    script = (ROOT / f'.github/workflows/{workflow}.yml').read_text()
+    assert f'mv {app}.app artifact/' in script and 'Telegram.app' not in script
 assert 'L"Unigram LLC"' in updater
 assert '#define MyAppShortName "Unigram"' in installer
 assert 'DefaultDirName={userappdata}\\UnigramDesktop' in installer
