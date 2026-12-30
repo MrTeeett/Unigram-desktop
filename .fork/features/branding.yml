@@ -135,6 +135,7 @@ integration_paths:
   - lib/xdg/org.unigram.desktop.metainfo.xml
   - .github/workflows/mac.yml
   - .github/workflows/mac_packaged.yml
+  - snap/snapcraft.yaml
 hooks:
   - unigram-branding-readme
   - unigram-branding-about-box
@@ -244,6 +245,7 @@ hooks:
   - unigram-lib-xdg-org-unigram-desktop-metainfo-xml
   - branding-mac-artifact
   - branding-mac-packaged-artifact
+  - branding-snap-artifact
 external_endpoints: []
 dependencies:
   - feature: ghost-mode

@@ -42,6 +42,11 @@ app = Path(executable).stem
 for workflow in ('mac', 'mac_packaged'):
     script = (ROOT / f'.github/workflows/{workflow}.yml').read_text()
     assert f'mv {app}.app artifact/' in script and 'Telegram.app' not in script
+snap = (ROOT / 'snap/snapcraft.yaml').read_text()
+assert f'usr/bin/{app}"' in snap and f'{{{app},telegram-desktop}}' in snap
+assert 'org.unigram.desktop.desktop' in snap and 'org.unigram.desktop.metainfo.xml' in snap
+assert 'org.telegram.desktop' not in snap
+assert 'git rev-parse --short HEAD' in snap and 'version="$version-$revision"' in snap
 assert 'L"Unigram LLC"' in updater
 assert '#define MyAppShortName "Unigram"' in installer
 assert 'DefaultDirName={userappdata}\\UnigramDesktop' in installer

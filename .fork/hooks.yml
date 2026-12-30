@@ -3542,6 +3542,18 @@ hooks:
       max_added_lines: 3
     acceptance:
       - unigram-branding-assets
+  - id: branding-snap-artifact
+    path: snap/snapcraft.yaml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Package Unigram with its desktop metadata and version untagged Snap builds.
+    anchor: APP_ID=org.unigram.desktop
+    budget:
+      max_hunks: 6
+      max_added_lines: 12
+    acceptance:
+      - unigram-branding-assets
   - id: optional-telemetry-feed-events
     path: Telegram/SourceFiles/api/api_feed_events.cpp
     features:
