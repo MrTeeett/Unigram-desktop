@@ -1,5 +1,33 @@
+set(UNIGRAM_BUILD "" CACHE STRING "Monotonic Unigram build number")
+set(UNIGRAM_UPDATE_KEYS "" CACHE PATH "Directory containing public Unigram update keys")
+if (NOT UNIGRAM_BUILD STREQUAL "")
+    if (NOT UNIGRAM_BUILD MATCHES "^[1-9][0-9]*$" OR UNIGRAM_BUILD LESS 1017 OR UNIGRAM_BUILD GREATER 999999999)
+        message(FATAL_ERROR "UNIGRAM_BUILD must be an integer in [1017, 999999999]")
+    endif()
+    target_compile_definitions(Telegram PRIVATE UNIGRAM_BUILD=${UNIGRAM_BUILD})
+endif()
+if (UNIGRAM_UPDATE_KEYS)
+    if (DESKTOP_APP_DISABLE_AUTOUPDATE OR build_macstore OR build_winstore)
+        message(FATAL_ERROR "Unigram signed updates require a standalone build with DESKTOP_APP_DISABLE_AUTOUPDATE=OFF")
+    endif()
+    foreach (name root-public.pem manifest.min.json manifest.sig)
+        if (NOT EXISTS "${UNIGRAM_UPDATE_KEYS}/${name}")
+            message(FATAL_ERROR "Missing Unigram public update file: ${name}")
+        endif()
+    endforeach()
+    file(SHA256 "${res_loc}/update/root-public.pem" telegram_root)
+    file(SHA256 "${UNIGRAM_UPDATE_KEYS}/root-public.pem" unigram_root)
+    if (telegram_root STREQUAL unigram_root)
+        message(FATAL_ERROR "Use a dedicated Unigram signing root")
+    endif()
+    target_compile_definitions(Telegram PRIVATE UNIGRAM_SIGNED_UPDATES)
+endif()
+
 nice_target_sources(Telegram ${src_loc}
 PRIVATE
+    core/update_unigram.h
+    unigram/settings/app_updates.cpp
+    unigram/settings/app_updates.h
     unigram/proxy/xray.cpp
     unigram/proxy/xray.h
     unigram/proxy/xray_config.cpp

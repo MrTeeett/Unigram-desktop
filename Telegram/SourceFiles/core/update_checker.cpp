@@ -20,6 +20,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_keys.h"
 #include "core/update_unpack.h"
 #include "core/update_verify.h"
+#include "core/update_unigram.h"
+#include "unigram/settings/app_updates.h"
 #include "core/version.h"
 #include "data/data_channel.h"
 #include "data/data_session.h"
@@ -69,7 +71,7 @@ namespace Core {
 namespace {
 
 constexpr auto kUpdaterTimeout = 10 * crl::time(1000);
-constexpr auto kMaxResponseSize = 1024 * 1024;
+constexpr auto kMaxResponseSize = Unigram::Updates::MaxMetadata + 1;
 
 // Alpha and canary builds are published far more often than the eight hours
 // a stable build waits, so they ask every ten to fifteen minutes instead.
@@ -86,11 +88,11 @@ constexpr auto kFlatpakPortalObjectPath = "/org/freedesktop/portal/Flatpak";
 constexpr auto kFlatpakUpdated = "/app/.updated"_cs;
 #endif // !Q_OS_WIN && !Q_OS_MACOS
 
-#ifdef TDESKTOP_DISABLE_AUTOUPDATE
+#if defined TDESKTOP_DISABLE_AUTOUPDATE || !defined UNIGRAM_SIGNED_UPDATES
 bool UpdaterIsDisabled = true;
-#else // TDESKTOP_DISABLE_AUTOUPDATE
+#else
 bool UpdaterIsDisabled = false;
-#endif // TDESKTOP_DISABLE_AUTOUPDATE
+#endif
 
 std::weak_ptr<Updater> UpdaterInstance;
 
@@ -125,10 +127,6 @@ inline auto MakeBIO(const void *buf, int len) {
 	return std::unique_ptr<BIO, BIODeleter>{
 		BIO_new_mem_buf(buf, len),
 	};
-}
-
-[[nodiscard]] bool HttpGoesAroundProxy() {
-	return IsAppLaunched() && App().settings().proxy().isMtprotoOnly();
 }
 
 class Checker : public base::has_weak_ptr {
@@ -180,13 +178,6 @@ private:
 	void gotFailure(QNetworkReply::NetworkError e);
 	void clearSentRequest();
 	bool handleResponse(const QByteArray &response);
-	std::optional<QString> parseOldResponse(
-		const QByteArray &response) const;
-	std::optional<QString> parseResponse(const QByteArray &response) const;
-	QString validateLatestUrl(
-		uint64 availableVersion,
-		bool isAvailableAlpha,
-		QString url) const;
 
 	std::unique_ptr<QNetworkAccessManager> _manager;
 	QNetworkReply *_reply = nullptr;
@@ -236,7 +227,7 @@ private:
 
 class MtpChecker : public Checker {
 public:
-	MtpChecker(base::weak_ptr<Main::Session> session, bool testing);
+	[[maybe_unused]] MtpChecker(base::weak_ptr<Main::Session> session, bool testing);
 
 	void start() override;
 
@@ -314,26 +305,6 @@ std::shared_ptr<Updater> GetUpdaterInstance() {
 	const auto result = std::make_shared<Updater>();
 	UpdaterInstance = result;
 	return result;
-}
-
-[[nodiscard]] base::weak_ptr<Main::Session> LookupCanaryPrivateSession(
-		base::weak_ptr<Main::Session> fallback) {
-	if (BuildUpdateChannel != Updates::Channel::CanaryPrivate
-		|| !CanaryPrivateChannelId
-		|| !IsAppLaunched()
-		|| !App().domain().started()) {
-		return fallback;
-	}
-	for (const auto &[index, account] : App().domain().accounts()) {
-		if (const auto session = account->maybeSession()) {
-			const auto channel = session->data().channelLoaded(
-				ChannelId(BareId(CanaryPrivateChannelId)));
-			if (channel && channel->amParticipant()) {
-				return base::make_weak(session);
-			}
-		}
-	}
-	return fallback;
 }
 
 QString UpdatesFolder() {
@@ -440,7 +411,8 @@ enum class ManifestAdoption {
 
 [[nodiscard]] std::optional<Updates::VerifiedUpdate> VerifyUpdateV2(
 		const QByteArray &content,
-		ManifestAdoption adoption) {
+		ManifestAdoption adoption,
+		const QString &download = {}) {
 	// The expected target follows the feed key, not the build: an x64
 	// build under Rosetta asks for armac and must accept that package.
 	const auto target = Updates::TargetFromPlatformKey(
@@ -468,6 +440,23 @@ enum class ManifestAdoption {
 		LOG(("Update Error: v2 update rejected: %1").arg(error));
 		return std::nullopt;
 	}
+	const auto channel = cInstallBetaVersion()
+		? Updates::Channel::Beta
+		: Updates::Channel::Stable;
+	if (verified->envelope.channel != channel) {
+		LOG(("Update Error: signed package belongs to a different Unigram channel."));
+		return std::nullopt;
+	}
+	if (!download.isEmpty()) {
+		const auto name = Unigram::Updates::PackageName(
+			Unigram::Updates::Target(),
+			Updates::UpdateVersionBase(verified->envelope.version),
+			channel == Updates::Channel::Beta);
+		if (QFileInfo(download).fileName() != name) {
+			LOG(("Update Error: signed build does not match the Unigram feed."));
+			return std::nullopt;
+		}
+	}
 	if (verified->adoptManifest) {
 		if (adoption == ManifestAdoption::Immediate) {
 			AdoptManifest(verified->manifest);
@@ -484,8 +473,9 @@ enum class ManifestAdoption {
 [[nodiscard]] bool VerifyKeptUpdate(
 		const QByteArray &content,
 		Platform::UpdateInstallMode mode,
-		ManifestAdoption adoption) {
-	if (!VerifyUpdateV2(content, adoption)) {
+		ManifestAdoption adoption,
+		const QString &download = {}) {
+	if (!VerifyUpdateV2(content, adoption, download)) {
 		return false;
 	}
 #ifdef Q_OS_WIN
@@ -508,7 +498,10 @@ enum class ManifestAdoption {
 		const QString &filepath,
 		const QByteArray &content,
 		ManifestAdoption adoption) {
-	const auto verified = VerifyUpdateV2(content, adoption);
+	const auto verified = VerifyUpdateV2(
+		content,
+		adoption,
+		(adoption == ManifestAdoption::Queued) ? filepath : QString());
 	if (!verified) {
 		return false;
 	}
@@ -584,7 +577,7 @@ bool UnpackUpdate(const QString &filepath) {
 	} else if (!Updates::IsV2UpdateFile(*content)) {
 		LOG(("Update Error: unsupported update format (missing v2 magic)."));
 		return false;
-	} else if (!VerifyKeptUpdate(*content, mode, ManifestAdoption::Queued)) {
+	} else if (!VerifyKeptUpdate(*content, mode, ManifestAdoption::Queued, filepath)) {
 		return false;
 	}
 	const auto ready = Platform::ReadyUpdatePackagePath(cWorkingDir());
@@ -608,7 +601,7 @@ bool UnpackUpdate(const QString &filepath) {
 		LOG(("Update Error: %1").arg(error));
 		return false;
 	} else if (mode == Platform::UpdateInstallMode::Protected) {
-		if (!VerifyUpdateV2(*content, ManifestAdoption::Queued)) {
+		if (!VerifyUpdateV2(*content, ManifestAdoption::Queued, filepath)) {
 			return false;
 		} else if (!Platform::PrepareProtectedUpdate(
 				cWorkingDir(),
@@ -761,17 +754,17 @@ HttpChecker::HttpChecker(bool testing) : Checker(testing) {
 }
 
 void HttpChecker::start() {
-	const auto updaterVersion = Platform::AutoUpdateVersion();
-	const auto path = Local::readAutoupdatePrefix()
-		+ qstr("/current")
-		+ (updaterVersion > 1 ? QString::number(updaterVersion) : QString());
-	auto url = QUrl(path);
-	DEBUG_LOG(("Update Info: requesting update state"));
-	auto request = QNetworkRequest(url);
-	// Qt's HTTP/2 backend does not apply the read-buffer limit.
-	request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+	const auto target = Unigram::Updates::Target();
+	const auto url = Unigram::Updates::ManifestUrl(cInstallBetaVersion(), target);
 	_manager = std::make_unique<QNetworkAccessManager>();
+	if (target.isEmpty() || !Unigram::Updates::SetProxy(*_manager, url)) {
+		fail();
+		return;
+	}
+	auto request = QNetworkRequest(url);
+	Unigram::Updates::ConfigureRequest(request);
 	_reply = _manager->get(request);
+	Unigram::Updates::LimitRedirects(_reply);
 	_reply->setReadBufferSize(kMaxResponseSize);
 	_reply->connect(_reply, &QNetworkReply::readyRead, [=, queued = false]() mutable {
 		if (!_reply
@@ -799,7 +792,10 @@ void HttpChecker::gotResponse() {
 
 	cSetLastUpdateCheck(base::unixtime::now());
 	const auto weak = base::make_weak(this);
-	const auto response = _reply->read(kMaxResponseSize);
+	const auto response = (_reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200)
+		? _reply->read(kMaxResponseSize)
+		: QByteArray();
 	if (!weak) {
 		return;
 	}
@@ -812,16 +808,20 @@ void HttpChecker::gotResponse() {
 }
 
 bool HttpChecker::handleResponse(const QByteArray &response) {
-	const auto handle = [&](const QString &url) {
-		done(url.isEmpty() ? nullptr : std::make_shared<HttpLoader>(url));
-		return true;
-	};
-	if (const auto url = parseOldResponse(response)) {
-		return handle(*url);
-	} else if (const auto url = parseResponse(response)) {
-		return handle(*url);
+	const auto release = Unigram::Updates::Parse(
+		response,
+		cInstallBetaVersion(),
+		Unigram::Updates::Target());
+	if (!release) {
+		return false;
+	} else if (release->build <= UpdateBuild) {
+		done(nullptr);
+	} else if (release->package.isEmpty()) {
+		return false;
+	} else {
+		done(std::make_shared<HttpLoader>(release->package.toString()));
 	}
-	return false;
+	return true;
 }
 
 void HttpChecker::clearSentRequest() {
@@ -849,80 +849,6 @@ void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
 	}
 
 	fail();
-}
-
-std::optional<QString> HttpChecker::parseOldResponse(
-		const QByteArray &response) const {
-	const auto string = QString::fromLatin1(response);
-	const auto old = QRegularExpression(
-		u"^\\s*(\\d+)\\s*:\\s*([\\x21-\\x7f]+)\\s*$"_q
-	).match(string);
-	if (!old.hasMatch()) {
-		return std::nullopt;
-	}
-	const auto availableVersion = old.captured(1).toULongLong();
-	const auto url = old.captured(2);
-	const auto isAvailableAlpha = url.startsWith(qstr("beta_"));
-	return validateLatestUrl(
-		availableVersion,
-		isAvailableAlpha,
-		isAvailableAlpha ? url.mid(5) + "_{signature}" : url);
-}
-
-std::optional<QString> HttpChecker::parseResponse(
-		const QByteArray &response) const {
-	auto bestAvailableVersion = 0ULL;
-	auto bestIsAvailableAlpha = false;
-	auto bestLink = QString();
-	const auto accumulate = [&](
-			uint64 version,
-			bool isAlpha,
-			const QJsonObject &map) {
-		bestAvailableVersion = version;
-		bestIsAvailableAlpha = isAlpha;
-		const auto link = map.constFind("link");
-		if (link == map.constEnd()) {
-			LOG(("Update Error: Link not found for version %1."
-				).arg(version));
-			return false;
-		} else if (!(*link).isString()) {
-			LOG(("Update Error: Link is not a string for version %1."
-				).arg(version));
-			return false;
-		}
-		bestLink = (*link).toString();
-		return true;
-	};
-	const auto result = ParseCommonMap(response, testing(), accumulate);
-	if (!result) {
-		return std::nullopt;
-	}
-	return validateLatestUrl(
-		bestAvailableVersion,
-		bestIsAvailableAlpha,
-		Local::readAutoupdatePrefix() + bestLink);
-}
-
-QString HttpChecker::validateLatestUrl(
-		uint64 availableVersion,
-		bool isAvailableAlpha,
-		QString url) const {
-	const auto myVersion = isAvailableAlpha
-		? cAlphaVersion()
-		: uint64(AppVersion);
-	const auto validVersion = (cAlphaVersion() || !isAvailableAlpha);
-	if (!validVersion || availableVersion <= myVersion) {
-		return QString();
-	}
-	const auto versionUrl = url.replace(
-		"{version}",
-		QString::number(availableVersion));
-	const auto finalUrl = isAvailableAlpha
-		? QString(versionUrl).replace(
-			"{signature}",
-			countAlphaVersionSignature(availableVersion))
-		: versionUrl;
-	return finalUrl;
 }
 
 HttpChecker::~HttpChecker() {
@@ -961,7 +887,9 @@ HttpLoaderActor::HttpLoaderActor(
 		not_null<QThread*> thread,
 		const QString &url)
 : _parent(parent) {
-	_url = url;
+	if (Unigram::Updates::SetProxy(_manager, QUrl(url))) {
+		_url = url;
+	}
 	moveToThread(thread);
 	_manager.moveToThread(thread);
 
@@ -973,7 +901,12 @@ void HttpLoaderActor::start() {
 }
 
 void HttpLoaderActor::sendRequest() {
+	if (_url.isEmpty()) {
+		_parent->threadSafeFailed();
+		return;
+	}
 	auto request = QNetworkRequest(_url);
+	Unigram::Updates::ConfigureRequest(request);
 	const auto rangeHeaderValue = "bytes="
 		+ QByteArray::number(_parent->alreadySize())
 		+ "-";
@@ -982,6 +915,7 @@ void HttpLoaderActor::sendRequest() {
 		QNetworkRequest::HttpPipeliningAllowedAttribute,
 		true);
 	_reply.reset(_manager.get(request));
+	Unigram::Updates::LimitRedirects(_reply.get());
 	connect(
 		_reply.get(),
 		&QNetworkReply::downloadProgress,
@@ -1018,6 +952,7 @@ void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
 		QNetworkRequest::HttpStatusCodeAttribute);
 	if (statusCode.isValid()) {
 		const auto status = statusCode.toInt();
+		if (status >= 300 && status < 400) return;
 		if (status != 200 && status != 206 && status != 416) {
 			LOG(("Update Error: "
 				"Bad HTTP status received in partFinished(): %1"
@@ -1754,7 +1689,6 @@ void Updater::scheduleNext(Phase phase) {
 
 void Updater::proxyChanged() {
 	if (_httpImplementation.failed
-		|| !HttpGoesAroundProxy()
 		|| (_phase != Phase::Checking && _phase != Phase::Loading)) {
 		return;
 	}
@@ -1847,7 +1781,7 @@ bool Updater::checkNow(Origin origin) {
 }
 
 void Updater::start(bool forceWait, Origin origin) {
-	if (cExeName().isEmpty()) {
+	if (UpdaterDisabled() || cExeName().isEmpty()) {
 		return;
 	}
 
@@ -1901,20 +1835,11 @@ void Updater::start(bool forceWait, Origin origin) {
 				proxyChanged();
 			}, _proxyLifetime);
 		}
-		if (BuildIsCanary || HttpGoesAroundProxy()) {
-			// Canary builds discover updates only through their own MTP
-			// channels, the v1 HTTP feed serves other channels.
-			startImplementation(&_httpImplementation, nullptr);
-		} else {
-			startImplementation(
-				&_httpImplementation,
-				std::make_unique<HttpChecker>(_testing));
-		}
+		// Unigram builds are published on GitHub only.
+		_mtpImplementation.failed = true;
 		startImplementation(
-			&_mtpImplementation,
-			std::make_unique<MtpChecker>(
-				LookupCanaryPrivateSession(_session),
-				_testing));
+			&_httpImplementation,
+			std::make_unique<HttpChecker>(_testing));
 
 		_checking.fire({});
 	} else {
@@ -1990,10 +1915,7 @@ void Updater::handleTimeout() {
 		};
 		reset(_httpImplementation);
 		reset(_mtpImplementation);
-		if (!tryLoaders()) {
-			cSetLastUpdateCheck(0);
-			_timer.callOnce(kUpdaterTimeout);
-		}
+		tryLoaders();
 	} else if (_phase == Phase::Loading) {
 		_failed.fire({});
 	}
@@ -2221,8 +2143,8 @@ namespace {
 			LOG(("Update Error: cant install a non-canary version %1 on a private canary").arg(versionNum));
 			ClearAll();
 			return false;
-		} else if (versionNum <= AppVersion) {
-			LOG(("Update Error: cant install version %1 having version %2").arg(versionNum).arg(AppVersion));
+		} else if (versionNum <= UpdateBuild) {
+			LOG(("Update Error: cant install version %1 having version %2").arg(versionNum).arg(UpdateBuild));
 			ClearAll();
 			return false;
 		}
@@ -2456,21 +2378,14 @@ ReadyUpdateInstall prepareReadyUpdate() {
 
 void UpdateApplication() {
 	if (UpdaterDisabled()) {
-		const auto url = [&] {
-#ifdef OS_WIN_STORE
-			return "https://www.microsoft.com/en-us/store/p/telegram-desktop/9nztwsqntd0s";
-#elif defined OS_MAC_STORE // OS_WIN_STORE
-			return "https://itunes.apple.com/ae/app/telegram-desktop/id946399090";
-#else // OS_WIN_STORE || OS_MAC_STORE
-			if (KSandbox::isFlatpak()) {
-				return "https://flathub.org/apps/details/org.telegram.desktop";
-			} else if (KSandbox::isSnap()) {
-				return "https://snapcraft.io/telegram-desktop";
-			}
-			return "https://desktop.telegram.org";
-#endif // OS_WIN_STORE || OS_MAC_STORE
-		}();
-		UrlClickHandler::Open(url);
+		const auto window = IsAppLaunched() ? App().activePrimaryWindow() : nullptr;
+		if (window && window->sessionController()) {
+			Unigram::Updates::CheckPortable(window->sessionController(), true);
+		} else {
+			UrlClickHandler::Open(cInstallBetaVersion()
+				? u"https://github.com/MrTeeett/Unigram-desktop/tree/dev/updates"_q
+				: u"https://github.com/MrTeeett/Unigram-desktop/releases/latest"_q);
+		}
 	} else {
 		cSetAutoUpdate(true);
 		const auto window = Core::IsAppLaunched()

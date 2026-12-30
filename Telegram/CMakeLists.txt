@@ -64,10 +64,17 @@ if (WIN32)
 endif()
 
 include(cmake/generate_update_keys.cmake)
-generate_update_keys(Telegram ${res_loc}/update)
+if (UNIGRAM_UPDATE_KEYS)
+    generate_update_keys(Telegram "${UNIGRAM_UPDATE_KEYS}")
+else()
+    generate_update_keys(Telegram ${res_loc}/update)
+endif()
 
 if (DESKTOP_APP_TEST_APPS OR TDESKTOP_BUILD_UPDATE_TESTS)
     include(cmake/test_update_verify.cmake)
+    if (UNIGRAM_UPDATE_KEYS)
+        target_compile_definitions(test_update_verify PRIVATE UNIGRAM_SIGNED_UPDATES)
+    endif()
     if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE)
         include(cmake/test_update_unpack.cmake)
         if (WIN32 AND NOT build_winstore)
@@ -3583,7 +3590,7 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
         )
     endif()
 
-    if (DESKTOP_APP_SPECIAL_TARGET)
+    if (DESKTOP_APP_SPECIAL_TARGET OR UNIGRAM_UPDATE_KEYS)
         add_executable(Packer)
         init_target(Packer)
 
@@ -3598,6 +3605,9 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
         )
 
         target_include_directories(Packer PRIVATE ${src_loc})
+        if (UNIGRAM_UPDATE_KEYS)
+            target_compile_definitions(Packer PRIVATE PACKER_DISABLE_PRIVATE)
+        endif()
 
         target_link_libraries(Packer
         PRIVATE

@@ -26,6 +26,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/mime_type.h"
 #include "core/shortcuts.h"
 #include "core/update_checker.h"
+#include "unigram/settings/app_updates.h"
+#include <QtCore/QTimer>
 #include "data/components/scheduled_messages.h"
 #include "data/stickers/data_stickers.h"
 #include "data/data_changes.h"
@@ -492,6 +494,14 @@ MainWidget::MainWidget(
 	if (!Core::UpdaterDisabled()) {
 		Core::UpdateChecker checker;
 		checker.start();
+	} else {
+		Unigram::Updates::CheckPortable(controller, false);
+		const auto timer = new QTimer(this);
+		timer->setTimerType(Qt::VeryCoarseTimer);
+		connect(timer, &QTimer::timeout, this, [=] {
+			Unigram::Updates::CheckPortable(controller, false);
+		});
+		timer->start(6 * 60 * 60 * 1000);
 	}
 
 	cSetOtherOnline(0);

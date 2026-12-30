@@ -428,8 +428,15 @@ int main(int argc, char *argv[]) {
 			&error);
 		Check(embedded.has_value(), "embedded manifest verifies");
 		Check(embedded && embedded->version >= 1, "embedded manifest version");
+#ifdef UNIGRAM_SIGNED_UPDATES
+		Check(embedded
+			&& embedded->channels.contains(ChannelName(Channel::Stable))
+			&& embedded->channels.contains(ChannelName(Channel::Beta)),
+			"Unigram manifest authorizes stable and dev updates");
+#else
 		Check(embedded && embedded->channels.size() == 4,
 			"embedded manifest lists all four channels");
+#endif
 		Check(embedded && !embedded->keys.empty(),
 			"embedded manifest has usable keys");
 	}

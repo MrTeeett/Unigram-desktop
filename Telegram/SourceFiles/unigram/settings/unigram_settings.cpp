@@ -2,6 +2,7 @@
 
 #include "boxes/stickers_box.h"
 #include "lang/lang_keys.h"
+#include "unigram/settings/app_updates.h"
 #include "unigram/settings/chat_settings_section.h"
 #include "unigram/settings/cloud_sync_box.h"
 #include "unigram/settings/general_settings.h"
@@ -118,6 +119,7 @@ const auto kRootSection = ::Settings::Builder::BuildHelper({
 			},
 		});
 	}
+	Unigram::Updates::AddControls(builder);
 });
 
 Root::Root(

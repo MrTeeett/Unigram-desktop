@@ -17,14 +17,16 @@ hooks:
     path: Telegram/cmake/unigram.cmake
     features:
       - windows-portable
+      - app-updates
     owner: desktop-foundation
-    purpose: Build and audit a portable Windows application folder with static MSVC runtime and explicit bundled modules.
+    purpose: Build and audit a portable Windows application folder with static MSVC runtime and explicit bundled modules. Configure the Unigram build number and independent update root.
     anchor: include(${CMAKE_CURRENT_LIST_DIR}/unigram_windows_portable.cmake)
     budget:
       max_hunks: 1
-      max_added_lines: 209
+      max_added_lines: 237
     acceptance:
       - windows-portable-artifact
+      - unigram-updates-desktop
   - id: unigram-settings-search-metadata
     path: Telegram/SourceFiles/settings/settings_builder.h
     features:
@@ -258,12 +260,15 @@ hooks:
     features:
       - branding
       - unigram-foundation
+      - app-updates
     owner: desktop-foundation
-    purpose: Include Unigram modules and set the executable, bundle and installed package identity.
+    purpose: Include Unigram modules and set the executable, bundle and installed package identity. Use the supplied signing root and build the standalone TDUP packer.
     anchor: include(cmake/unigram.cmake)
     budget:
-      max_hunks: 9
-      max_added_lines: 30
+      max_hunks: 13
+      max_added_lines: 42
+    acceptance:
+      - unigram-updates-desktop
   - id: unigram-settings-main-entry
     path: Telegram/SourceFiles/settings/sections/settings_main.cpp
     features:
@@ -3332,14 +3337,16 @@ hooks:
     path: Telegram/SourceFiles/core/update_checker.cpp
     features:
       - branding
+      - app-updates
     owner: desktop-settings
-    purpose: Keep executable, updater and system integration scoped to the Unigram application.
+    purpose: Keep executable, updater and system integration scoped to the Unigram application. Fetch Unigram feeds only and match signed updates to the selected channel and advertised build.
     anchor: tupdates/temp/Unigram.app
     budget:
-      max_hunks: 1
-      max_added_lines: 2
+      max_hunks: 35
+      max_added_lines: 89
     acceptance:
       - unigram-branding-assets
+      - unigram-updates-desktop
   - id: unigram-mac-store-download-folder
     path: Telegram/SourceFiles/core/file_utilities.cpp
     features:
@@ -3619,3 +3626,39 @@ hooks:
       max_added_lines: 9
     acceptance:
       - general-settings-static-regression
+  - id: unigram-updates-build
+    path: Telegram/SourceFiles/core/update_channel.h
+    features:
+      - app-updates
+    owner: desktop-settings
+    purpose: Use the installed Unigram build number for native package version checks.
+    anchor: quint32(UpdateBuild)
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - unigram-updates-desktop
+  - id: unigram-updates-portable
+    path: Telegram/SourceFiles/mainwidget.cpp
+    features:
+      - app-updates
+    owner: desktop-settings
+    purpose: Check for Unigram releases in sessions without a native updater.
+    anchor: Unigram::Updates::CheckPortable
+    budget:
+      max_hunks: 2
+      max_added_lines: 10
+    acceptance:
+      - unigram-updates-desktop
+  - id: unigram-updates-trust-test
+    path: Telegram/SourceFiles/tests/test_update_verify.cpp
+    features:
+      - app-updates
+    owner: desktop-settings
+    purpose: Check that the independent root authorizes both Unigram channels without requiring Telegram canary keys.
+    anchor: Unigram manifest authorizes stable and dev updates
+    budget:
+      max_hunks: 2
+      max_added_lines: 7
+    acceptance:
+      - unigram-updates-desktop

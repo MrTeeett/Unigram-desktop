@@ -1,0 +1,44 @@
+schema_version: 1
+id: app-updates
+title: Stable and dev Unigram updates
+platforms:
+  - desktop
+owners:
+  - desktop-settings
+owned_paths:
+  - .fork/docs/app-updates.md
+  - .fork/features/app-updates.yml
+  - .fork/tests/update_feed.cpp
+  - .fork/tools/package_update.py
+  - Telegram/SourceFiles/core/update_unigram.h
+  - Telegram/SourceFiles/unigram/settings/app_updates.cpp
+  - Telegram/SourceFiles/unigram/settings/app_updates.h
+integration_paths:
+  - Telegram/CMakeLists.txt
+  - Telegram/SourceFiles/core/update_channel.h
+  - Telegram/SourceFiles/core/update_checker.cpp
+  - Telegram/SourceFiles/mainwidget.cpp
+  - Telegram/SourceFiles/tests/test_update_verify.cpp
+  - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
+  - Telegram/cmake/unigram.cmake
+hooks:
+  - unigram-windows-portable-target
+  - unigram-foundation-cmake
+  - unigram-mac-update-payload
+  - unigram-updates-build
+  - unigram-updates-portable
+  - unigram-updates-trust-test
+external_endpoints:
+  - https://github.com/MrTeeett/Unigram-desktop/releases/
+  - https://raw.githubusercontent.com/MrTeeett/Unigram-desktop/dev/updates/
+  - https://release-assets.githubusercontent.com/
+  - https://objects.githubusercontent.com/
+dependencies:
+  - network-policy
+acceptance_tests:
+  - id: unigram-updates-desktop
+    kind: unit
+    requirement: Run .fork/tests/update_feed.cpp as described in .fork/docs/app-updates.md.
+  - id: unigram-updates-desktop-runtime
+    kind: manual
+    requirement: Check automatic and manual updates, channel persistence, rollback prevention and rejection of wrongly signed packages.

@@ -65,9 +65,15 @@ inline constexpr auto CanaryPrivateChannelId
 inline constexpr auto CanaryMetadataMessageId
 	= int(TDESKTOP_CANARY_METADATA_MSG_ID);
 
+#ifdef UNIGRAM_BUILD
+inline constexpr auto UpdateBuild = UNIGRAM_BUILD;
+#else
+inline constexpr auto UpdateBuild = AppVersion;
+#endif
+
 [[nodiscard]] inline constexpr quint64 RunningUpdateVersion() {
 	return Updates::MakeUpdateVersion(
-		quint32(AppVersion),
+		quint32(UpdateBuild),
 		CanaryBuildCounter);
 }
 

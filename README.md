@@ -13,6 +13,7 @@ Unigram is in development. Published builds will appear on the Releases page.
 
 ## Features
 
+- [Check for updates](.fork/docs/app-updates.md) automatically or on demand and choose stable releases or the dev branch in Unigram settings.
 - Choose a translation service or configure an AI translation provider.
 - [Transcribe voice messages on the device](.fork/docs/local-transcription.md) with Telegram TinyASR, Whisper or Parakeet.
 - Hide the news feed under Unigram Settings → General → Hide news feed. You can still open individual channels.
