@@ -15,6 +15,7 @@ Unigram is in development. Published builds will appear on the Releases page.
 
 - Choose a translation service or configure an AI translation provider.
 - [Transcribe voice messages on the device](.fork/docs/local-transcription.md) with CPU models such as Whisper and Parakeet.
+- Hide the news feed under Unigram Settings → General → Hide news feed. You can still open individual channels.
 - [Pair devices with a QR code](.fork/docs/settings-sync.md) and sync selected settings between Desktop and Android using your own server.
 - [Use an embedded Xray proxy](.fork/docs/xray-proxy.md) for Telegram connections.
 

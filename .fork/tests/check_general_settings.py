@@ -16,7 +16,14 @@ def require(value, message):
 catalog_source = (SOURCES / "unigram/contracts/unigram_nagram_general.h").read_text()
 catalog = json.loads(re.search(r'R"unigram\((.*)\)unigram"', catalog_source).group(1))
 rows = [row for group in catalog["groups"] for row in group["settings"]]
-require(len([r for r in rows if not r.get("dependent")]) == 53, "Missing general screenshot settings")
+require(len([r for r in rows if not r.get("dependent")]) == 54, "Missing general settings")
+require([r["default"] for r in rows if r["key"] == "HideNewsFeed"] == [False], "News visibility must be opt-in")
+news = (SOURCES / "api/api_news_feed.cpp").read_text()
+require('General::Bool(u"HideNewsFeed"_q)' in news and 'General::Changes()' in news, "News visibility must react to settings")
+restore = (SOURCES / "window/window_saved_windows.cpp").read_text()
+finish = restore.split("void SavedWindows::finishStep(", 1)[1].split("void SavedWindows::finishStepWhenUnlocked(", 1)[0]
+require(finish.index("!Api::NewsAvailable(step->session)") < finish.index("abortStep(step, false)")
+        < finish.index("finishStepWhenUnlocked(step)"), "Hidden news must not wait on passcode unlock")
 settings = (SOURCES / "unigram/settings/general_settings.cpp").read_text()
 section = (SOURCES / "unigram/settings/general_settings_section.cpp").read_text()
 row_widget = (SOURCES / "unigram/settings/settings_row.cpp").read_text()

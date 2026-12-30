@@ -3523,6 +3523,30 @@ hooks:
       max_added_lines: 22
     acceptance:
       - optional-telemetry-static-regression
+  - id: general-settings-news-api
+    path: Telegram/SourceFiles/api/api_news_feed.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Apply the visibility preference to all news entry points.
+    anchor: HideNewsFeed
+    budget:
+      max_hunks: 3
+      max_added_lines: 5
+    acceptance:
+      - general-settings-static-regression
+  - id: general-settings-news-section
+    path: Telegram/SourceFiles/dialogs/dialogs_news_section.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Close the live news section when it becomes hidden.
+    anchor: Api::NewsAvailableValue
+    budget:
+      max_hunks: 1
+      max_added_lines: 14
+    acceptance:
+      - general-settings-static-regression
   - id: translation-mtproto-ref
     path: Telegram/SourceFiles/lang/translate_mtproto_provider.h
     features:
@@ -3559,3 +3583,15 @@ hooks:
       max_added_lines: 2
     acceptance:
       - chat-settings-regression
+  - id: general-settings-saved-windows
+    path: Telegram/SourceFiles/window/window_saved_windows.cpp
+    features:
+      - general-settings
+    owner: desktop-settings
+    purpose: Skip restoring hidden news windows.
+    anchor: Api::NewsAvailable
+    budget:
+      max_hunks: 3
+      max_added_lines: 9
+    acceptance:
+      - general-settings-static-regression

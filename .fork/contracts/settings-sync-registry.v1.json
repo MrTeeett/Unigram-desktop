@@ -1,7 +1,7 @@
 {
   "version": 1,
   "sourceHashes": {
-    "nagram-general.v1.json": "966aaeb1198863f7e1bf7dcbd0f337f2de9365f39146d6b540bc2bc75e41fc84",
+    "nagram-general.v1.json": "8336fb86f82aa5664ba178c67d7f83f8c6ba466bfbd135370e74b4abcd8b0484",
     "nagram-chats.v1.json": "7b5c5fb2a8ce7c776044ca2cf5bbd85eb0da53ecb67cd18164602da29fb1c8f7",
     "nagram-translation.v1.json": "bf784db23a1e3220ac7853d7c289ad89c0806d0ee9d1cfe83b5dde5fa9408b06",
     "ghost-mode.v1.json": "543c912d3357785e30365eb6d7817e610f76978b0908734d0ed94920c8dc6c55",
@@ -4659,6 +4659,31 @@
       "maxUtf8Bytes": 4096,
       "aliases": [],
       "nativeDefault": true
+    },
+    {
+      "id": "general.HideNewsFeed",
+      "source": "general",
+      "key": "HideNewsFeed",
+      "category": "chats",
+      "scope": "sharedProfile",
+      "syncPolicy": "defaultShared",
+      "exportPolicy": "defaultShared",
+      "requiresE2EE": false,
+      "requiresEncryptedExport": false,
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "implemented": [
+        "android",
+        "desktop"
+      ],
+      "type": "boolean",
+      "adapter": "general",
+      "apply": "preference",
+      "maxUtf8Bytes": 4096,
+      "aliases": [],
+      "nativeDefault": false
     },
     {
       "id": "general.HidePhone",

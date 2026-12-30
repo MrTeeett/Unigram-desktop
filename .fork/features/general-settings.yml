@@ -59,6 +59,9 @@ integration_paths:
   - Telegram/SourceFiles/window/window_filters_menu.cpp
   - Telegram/SourceFiles/window/window_main_menu.cpp
   - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/api/api_news_feed.cpp
+  - Telegram/SourceFiles/dialogs/dialogs_news_section.cpp
+  - Telegram/SourceFiles/window/window_saved_windows.cpp
 hooks:
   - unigram-general-data-data-auto-download
   - unigram-general-dialogs-dialogs-entry
@@ -91,6 +94,9 @@ hooks:
   - unigram-general-telegram-sourcefiles-ui-image-image-location-cpp
   - unigram-general-telegram-sourcefiles-window-window-filters-menu-cpp
   - unigram-general-telegram-sourcefiles-ui-widgets-chat-filters-tabs-mode-h
+  - general-settings-news-api
+  - general-settings-news-section
+  - general-settings-saved-windows
 external_endpoints:
   - https://1.1.1.1/dns-query
   - https://1.0.0.1/dns-query
@@ -103,9 +109,9 @@ external_endpoints:
 dependencies:
   - unigram-settings
 upstream_touch_budget:
-  max_files: 31
-  max_hunks: 181
-  max_added_lines: 804
+  max_files: 34
+  max_hunks: 187
+  max_added_lines: 826
 acceptance_tests:
   - id: general-settings-static-regression
     kind: static

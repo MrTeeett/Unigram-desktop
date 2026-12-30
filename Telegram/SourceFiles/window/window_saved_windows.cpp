@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "base/call_delayed.h"
+#include "api/api_news_feed.h"
 #include "core/application.h"
 #include "core/launcher.h"
 #include "data/data_channel.h"
@@ -1037,6 +1038,9 @@ void SavedWindows::startStep(SavedWindow &&data) {
 	if (!session) {
 		return;
 	}
+	if (data.type == SeparateType::News && !Api::NewsAvailable(session)) {
+		return;
+	}
 	auto owned = std::make_unique<Step>();
 	const auto step = owned.get();
 	_steps.push_back(std::move(owned));
@@ -1175,6 +1179,11 @@ void SavedWindows::finishStep(not_null<Step*> step) {
 	const auto finishing = !step->dead
 		&& !step->shellClosed
 		&& !Core::Quitting();
+	if (finishing && step->data.type == SeparateType::News
+			&& !Api::NewsAvailable(step->session)) {
+		abortStep(step, false);
+		return;
+	}
 	const auto id = finishing
 		? StepSeparateId(step->data, step->session, step->slots[0].get())
 		: SeparateId(nullptr);

@@ -15,7 +15,7 @@
 namespace Unigram::Sync::Contracts {
 
 inline constexpr auto kVersion = 1;
-inline constexpr auto kSourceSha256 = "fe2896c0280bc147872aa1576ea7f2694611f14f06f343a283263c4439dd4085";
+inline constexpr auto kSourceSha256 = "6503e0d7b548b85496f3f9193265aef4cfa57f88693ffbd270a5950cb3e3e423";
 inline constexpr auto kDefaultEncryption = true;
 inline constexpr auto kDefaultEnabled = false;
 inline constexpr auto kDefaultAllowPlaintext = false;
@@ -237,6 +237,7 @@ inline const std::vector<Field> &Fields() {
         Field{"general.HideDialogsSearchField", "general", "HideDialogsSearchField", "chats", "general", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"general.HideDividers", "general", "HideDividers", "appearance", "general", Kind::Boolean, 3, 3, 1, false, false, 4096, 0, 0, {}, {}, false},
         Field{"general.HideHelpSection", "general", "HideHelpSection", "appearance", "general", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
+        Field{"general.HideNewsFeed", "general", "HideNewsFeed", "chats", "general", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"general.HidePhone", "general", "HidePhone", "appearance", "general", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
         Field{"general.HidePremiumSection", "general", "HidePremiumSection", "appearance", "general", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"general.IPv6", "general", "IPv6", "network", "general", Kind::Boolean, 0, 0, 3, false, true, 4096, 0, 0, {}, {}, false},

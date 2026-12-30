@@ -551,6 +551,20 @@ NewsSection::NewsSection(
 			st::dialogsBg->c);
 	});
 
+	Api::NewsAvailableValue(
+		&controller->session()
+	) | rpl::on_next([=](bool available) {
+		if (available) return;
+		crl::on_main(this, [=] {
+			if (Api::NewsAvailable(&controller->session())) return;
+			if (controller->windowId().type == Window::SeparateType::News) {
+				Core::App().closeWindow(&controller->window());
+			} else {
+				controller->closeNews();
+			}
+		});
+	}, lifetime());
+
 	_topBar->backRequests(
 	) | rpl::on_next([=] {
 		requestClose();

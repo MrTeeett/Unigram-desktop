@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_news_feed.h"
 
 #include "api/api_news_settings.h"
+#include "unigram/settings/general_settings.h"
 #include "apiwrap.h"
 #include "core/application.h"
 #include "data/components/sponsored_messages.h"
@@ -236,6 +237,9 @@ constexpr auto kVisitBackgroundTimeout = 5 * 60 * crl::time(1000);
 } // namespace
 
 bool NewsAvailable(not_null<Main::Session*> session) {
+	if (Unigram::General::Bool(u"HideNewsFeed"_q)) {
+		return false;
+	}
 	const auto value = session->appConfig().get<QString>(
 		u"news_feed"_q,
 		u"enabled"_q);
@@ -248,6 +252,7 @@ rpl::producer<bool> NewsAvailableValue(not_null<Main::Session*> session) {
 	const auto weak = base::make_weak(session);
 	return rpl::merge(
 		session->appConfig().value(),
+		Unigram::General::Changes(),
 		Data::AmPremiumValue(session) | rpl::to_empty
 	) | rpl::take_while([=] {
 		return weak != nullptr;
