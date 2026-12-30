@@ -135,6 +135,7 @@ integration_paths:
   - lib/xdg/org.unigram.desktop.metainfo.xml
   - .github/workflows/mac.yml
   - .github/workflows/mac_packaged.yml
+  - .github/workflows/docker.yml
   - snap/snapcraft.yaml
 hooks:
   - unigram-branding-readme
@@ -245,6 +246,7 @@ hooks:
   - unigram-lib-xdg-org-unigram-desktop-metainfo-xml
   - branding-mac-artifact
   - branding-mac-packaged-artifact
+  - branding-docker-image
   - branding-snap-artifact
 external_endpoints: []
 dependencies:

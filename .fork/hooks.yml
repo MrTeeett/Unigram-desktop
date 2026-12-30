@@ -3542,6 +3542,18 @@ hooks:
       max_added_lines: 3
     acceptance:
       - unigram-branding-assets
+  - id: branding-docker-image
+    path: .github/workflows/docker.yml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Publish the build image using a lowercase repository name and the workflow actor.
+    anchor: GITHUB_REPOSITORY,,
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - unigram-branding-assets
   - id: branding-snap-artifact
     path: snap/snapcraft.yaml
     features:
