@@ -135,6 +135,34 @@ if PLATFORM == 'android':
     for path in (ROOT / package).glob('*.java'):
         used.update(re.findall(r'R\.string\.(LocalTranscription\w+)', path.read_text()))
     require(used <= resources['values'], 'Missing Android transcription resources')
+    telegram = 'TMessagesProj/src/main/java/org/telegram/'
+    route = read(package + 'UnigramLocalTranscription.java')
+    button = read(telegram + 'ui/Components/TranscribeButton.java')
+    require('integer("TranscribeProvider") == 6' in route and 'provider == 5 || provider == 6' in route,
+            'Local provider IDs changed')
+    fallback = button.index('else if (UnigramLocalTranscription.tinyAsrSelected() || UnigramLocalTranscription.handles(')
+    require(fallback < button.index('new TLMethod_messages_transcribeAudio()')
+            and 'localFailed(messageObject)' in button[fallback:button.index('} else', fallback)],
+            'Explicit local transcription must not fall through to a cloud request')
+    require('final boolean share = !UnigramLocalTranscription.tinyAsrSelected()' in button
+            and 'if (share && !UnigramLocalTranscription.offlineSelected())' in button,
+            'Shared text must be disabled both at start and at publication')
+    require('cancelRunOnUIThread(publish)' in button and 'localCancels.remove(key)' in button,
+            'The delayed publication must be cancellable')
+    require('messageObject.messageOwner.voiceTranscriptionLocal' in read(telegram + 'messenger/TranslateController.java'),
+            'Exempt local transcripts from automatic chat translation')
+    helper = read('TMessagesProj/src/main/java/org/unigram/android/translation/donor/helpers/MessageHelper.java')
+    require('!messageObject.messageOwner.voiceTranscriptionLocal' in helper,
+            'Local transcripts may not be used as translation context')
+    failure = button.split('private static void localFailed(', 1)[1].split('}', 1)[0]
+    require('clearPartialTranscription(messageObject)' in failure, 'Clear failed partial transcripts')
+    dictation = read(telegram + 'ui/Dictation/DictationAsr.java')
+    after_wait = dictation.split('DictationLid.awaitLoad(LID_WAIT_MS)', 1)[1].split('DictationLid.predictNow(', 1)[0]
+    require('decoder.interrupt()' in dictation and 'cancelled.get()' in after_wait,
+            'Do not identify a cancelled recording after waiting for TinyLID')
+    require('if (n < 0) throw new java.io.IOException' in dictation
+            and 'if (r < 0)' in read('TMessagesProj/jni/tinyasr_jni.c'),
+            'Do not treat an Opus decoder error as end of audio')
     worker = read(package + 'LocalWhisperTranscriber.java')
     require(not any(word in worker for word in ('okhttp', 'HttpURLConnection', 'sendRequest(')),
             'Inference worker contains a network transport')
@@ -146,6 +174,16 @@ else:
     for path in (ROOT / 'Telegram/SourceFiles/unigram/transcription').iterdir():
         require(path.relative_to(ROOT / 'Telegram/SourceFiles').as_posix() in cmake,
                 'Unregistered transcription translation unit: ' + path.name)
+    transcribes = read('Telegram/SourceFiles/api/api_transcribes.cpp')
+    tiny = transcribes.split('else if (Unigram::Transcription::TinyAsrEnabled()) {', 1)[1].split('} else', 1)[0]
+    require('transcribeLocally(item)' in tiny and 'load(item)' not in tiny,
+            'Explicit TinyASR must stay on the device')
+    require('providerChanged' in transcribes and 'cancel()' in transcribes,
+            'Switching engines must invalidate pending requests')
+    require('voice.local || voice.unigram' in read('Telegram/SourceFiles/unigram/translation/message_translation.cpp'),
+            'Exempt local transcripts from automatic chat translation')
+    context = read('Telegram/SourceFiles/unigram/translation/message_translation.cpp').split('QString MessageContext(', 1)[1]
+    require('LocalTranscript(item)' in context, 'Exclude local transcripts from translation context')
     worker = read('Telegram/SourceFiles/unigram/transcription/local_transcriber.cpp')
     require('cache().get(document->cacheKey()' in worker, 'Downloaded audio in the local cache is not handled')
     require(not any(word in worker for word in ('QNetwork', 'MTPmessages_', 'QProcess')),

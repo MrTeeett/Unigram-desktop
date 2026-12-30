@@ -1,5 +1,21 @@
 # Local speech transcription
 
+## Telegram TinyASR
+
+In Unigram Settings → Chats → Transcription service, choose **Telegram TinyASR (offline)**.
+Open **Transcription models** to manage speech languages in Telegram's speech settings.
+Download the required languages while connected. Language availability depends on the
+Telegram account and the client’s speech catalog. Audio must also be on the device.
+
+The explicit TinyASR option runs the Telegram recognizer locally. If a language,
+model or message is unavailable, the client does not retry through cloud transcription.
+The provider selection and downloaded files stay on this device. Choose **Local (offline)**
+for the separate Whisper and GGUF model list. Changing services keeps downloaded files.
+
+To verify, download a language and a voice message, disconnect, open the transcript,
+cancel an in-progress request and retry. Repeat with a round video and a missing
+language. Check that the missing language prompts for setup or fails locally.
+
 ## Russian model additions — 2026-10-14
 
 Both clients now offer Parakeet TDT 0.6B v3 (Q4_K_M and Q8_0), Nemotron 3.5

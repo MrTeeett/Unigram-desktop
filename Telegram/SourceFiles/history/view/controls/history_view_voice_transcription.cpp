@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_transcription.h"
 #include "history/view/controls/history_view_voice_live_text.h"
 #include "speech/speech_recognizer.h"
+#include "unigram/transcription/local_transcriber.h"
 
 namespace HistoryView::Controls {
 namespace {
@@ -86,7 +87,10 @@ constexpr auto kTimeout = crl::time(2500);
 Fn<rpl::producer<HistoryTranscription>()> VoiceTranscription(
 		std::shared_ptr<Speech::Recognizer> recognizer,
 		const VoiceLiveText *liveText) {
-	auto snapshot = (recognizer && liveText)
+	// A local provider does not attach a transcript to an outgoing recording.
+	auto snapshot = (recognizer && liveText
+			&& !Unigram::Transcription::Enabled()
+			&& !Unigram::Transcription::TinyAsrEnabled())
 		? liveText->dictation()
 		: std::nullopt;
 	if (!snapshot) {

@@ -2,7 +2,7 @@
   "version": 1,
   "sourceHashes": {
     "nagram-general.v1.json": "8336fb86f82aa5664ba178c67d7f83f8c6ba466bfbd135370e74b4abcd8b0484",
-    "nagram-chats.v1.json": "7b5c5fb2a8ce7c776044ca2cf5bbd85eb0da53ecb67cd18164602da29fb1c8f7",
+    "nagram-chats.v1.json": "ee93e1d918992b28bcac7ce92cafed7c26a5a91b2f39ba447f0b10bb35c22fc3",
     "nagram-translation.v1.json": "bf784db23a1e3220ac7853d7c289ad89c0806d0ee9d1cfe83b5dde5fa9408b06",
     "ghost-mode.v1.json": "543c912d3357785e30365eb6d7817e610f76978b0908734d0ed94920c8dc6c55",
     "local-premium.v1.json": "ff8170b5341849d01c88813f34928db706a8883cde1ed1c68e6520d80ea2823d"
@@ -3248,6 +3248,10 @@
         {
           "id": "local-whisper",
           "nativeValue": 5
+        },
+        {
+          "id": "telegram-tinyasr",
+          "nativeValue": 6
         }
       ],
       "nativeDefault": 1

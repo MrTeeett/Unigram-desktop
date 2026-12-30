@@ -3076,6 +3076,8 @@ integration_paths:
   - Telegram/SourceFiles/storage/file_download.h
   - Telegram/SourceFiles/storage/file_download_mtproto.cpp
   - Telegram/SourceFiles/storage/file_download_mtproto.h
+  - Telegram/SourceFiles/history/view/controls/history_view_voice_transcription.cpp
+  - Telegram/SourceFiles/settings/sections/settings_dictation.cpp
 hooks:
   - unigram-cpu-linux-release-bundle
   - unigram-cpu-linux-docker-bundle
@@ -3098,16 +3100,19 @@ hooks:
   - unigram-local-transcription-telegram-sourcefiles-storage-file-download-h
   - unigram-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-cpp
   - unigram-local-transcription-telegram-sourcefiles-storage-file-download-mtproto-h
+  - local-transcription-voice-preview
+  - local-transcription-dictation-settings
 external_endpoints:
+  - Telegram speech model catalog and language files via the account file loader
   - huggingface.co (pinned model downloads)
   - HTTPS model CDN subdomains of huggingface.co and hf.co
 dependencies:
   - chat-settings
   - network-policy
 upstream_touch_budget:
-  max_files: 21
-  max_hunks: 88
-  max_added_lines: 350
+  max_files: 23
+  max_hunks: 92
+  max_added_lines: 359
 acceptance_tests:
   - id: cpu-runtime-dispatch
     kind: native

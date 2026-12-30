@@ -91,7 +91,7 @@ Transcribes::Transcribes(not_null<ApiWrap*> api)
 				return Unigram::Chats::Int(u"TranscribeProvider"_q);
 			}) | rpl::distinct_until_changed()
 		) | rpl::on_next([=](bool onDevice, int provider) {
-			setOnDevice(provider == 1 && onDevice, provider);
+			setOnDevice(provider == 6 || (provider == 1 && onDevice), provider);
 		}, _session->lifetime());
 
 		_session->account().sessionChanges(
@@ -105,7 +105,7 @@ Transcribes::Transcribes(not_null<ApiWrap*> api)
 bool Transcribes::localFor(not_null<HistoryItem*> item) const {
 	const auto &current = entry(item);
 	return (current.unigram && !current.localFailed)
-		|| (Unigram::Transcription::Enabled()
+		|| ((Unigram::Transcription::Enabled() || Unigram::Transcription::TinyAsrEnabled())
 			&& Unigram::Transcription::Eligible(item));
 }
 
@@ -270,6 +270,8 @@ void Transcribes::toggle(not_null<HistoryItem*> item) {
 	if (i == _map.end()) {
 		if (Unigram::Transcription::Enabled()) {
 			if (Unigram::Transcription::Eligible(item)) loadLocal(item);
+		} else if (Unigram::Transcription::TinyAsrEnabled()) {
+			if (Unigram::Transcription::Eligible(item)) transcribeLocally(item);
 		} else if (onDevice(item)) {
 			transcribeLocally(item);
 		} else {
@@ -374,6 +376,9 @@ void Transcribes::collapseSaved(not_null<History*> history) {
 }
 
 bool Transcribes::onDevice(not_null<HistoryItem*> item) const {
+	if (Unigram::Transcription::TinyAsrEnabled()) {
+		return Unigram::Transcription::Eligible(item);
+	}
 	if (!_onDevice || Unigram::Transcription::Enabled()) {
 		return false;
 	}

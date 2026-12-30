@@ -13,6 +13,7 @@ class FileLoader;
 namespace Unigram::Transcription {
 
 [[nodiscard]] bool Enabled();
+[[nodiscard]] bool TinyAsrEnabled();
 [[nodiscard]] bool Eligible(not_null<HistoryItem*> item);
 void Shutdown();
 

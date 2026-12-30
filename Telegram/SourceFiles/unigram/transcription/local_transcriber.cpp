@@ -333,6 +333,10 @@ bool Enabled() {
 	return Chats::Int(u"TranscribeProvider"_q) == 5;
 }
 
+bool TinyAsrEnabled() {
+	return Chats::Int(u"TranscribeProvider"_q) == 6;
+}
+
 void Shutdown() {
 	if (std::exchange(ShuttingDown, true)) return;
 	for (const auto transcriber : Transcribers) {

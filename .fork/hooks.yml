@@ -3547,6 +3547,18 @@ hooks:
       max_added_lines: 14
     acceptance:
       - general-settings-static-regression
+  - id: local-transcription-voice-preview
+    path: Telegram/SourceFiles/history/view/controls/history_view_voice_transcription.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Prevent sending private transcripts with outgoing audio.
+    anchor: Unigram::Transcription
+    budget:
+      max_hunks: 2
+      max_added_lines: 5
+    acceptance:
+      - local-transcription-static
   - id: translation-mtproto-ref
     path: Telegram/SourceFiles/lang/translate_mtproto_provider.h
     features:
@@ -3559,6 +3571,18 @@ hooks:
       max_added_lines: 1
     acceptance:
       - translation-donor-regression
+  - id: local-transcription-dictation-settings
+    path: Telegram/SourceFiles/settings/sections/settings_dictation.cpp
+    features:
+      - local-transcription
+    owner: desktop-transcription
+    purpose: Show language controls for the selected local engine.
+    anchor: Unigram::Transcription
+    budget:
+      max_hunks: 2
+      max_added_lines: 4
+    acceptance:
+      - local-transcription-static
   - id: chat-settings-moderation-undo
     path: Telegram/SourceFiles/window/window_moderation_undo.cpp
     features:

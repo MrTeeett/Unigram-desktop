@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_dictation.h"
+#include "unigram/transcription/local_transcriber.h"
 
 #include "boxes/edit_privacy_box.h"
 #include "boxes/premium_preview_box.h"
@@ -638,6 +639,9 @@ void DictationBox(
 	AddAutoDetect(content, languages);
 	AddLanguageRows(content, session, languages);
 	AddDeleteAll(content, show);
+	if (Unigram::Transcription::Enabled() || Unigram::Transcription::TinyAsrEnabled()) {
+		return;
+	}
 	Ui::AddSkip(content);
 	Ui::AddDivider(content);
 	Ui::AddSkip(content);

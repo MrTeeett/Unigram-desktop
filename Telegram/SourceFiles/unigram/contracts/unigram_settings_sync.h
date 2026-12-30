@@ -15,7 +15,7 @@
 namespace Unigram::Sync::Contracts {
 
 inline constexpr auto kVersion = 1;
-inline constexpr auto kSourceSha256 = "6503e0d7b548b85496f3f9193265aef4cfa57f88693ffbd270a5950cb3e3e423";
+inline constexpr auto kSourceSha256 = "ca65fce4a3391f9e4c0e117584eda7e3f30565067158b914f554612d319e97f2";
 inline constexpr auto kDefaultEncryption = true;
 inline constexpr auto kDefaultEnabled = false;
 inline constexpr auto kDefaultAllowPlaintext = false;
@@ -187,7 +187,7 @@ inline const std::vector<Field> &Fields() {
         Field{"chats.TextStyleOrder", "chats", "TextStyleOrder", "messages", "chats", Kind::String, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, std::string("translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,mention,date,regular")},
         Field{"chats.TextTranslate", "chats", "TextTranslate", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
         Field{"chats.TextUnderline", "chats", "TextUnderline", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, true},
-        Field{"chats.TranscribeProvider", "chats", "TranscribeProvider", "device", "chats", Kind::Enum, -1, 0, 3, false, false, 4096, 0, 0, {{"telegram", 1}, {"local-whisper", 5}}, {}, std::int64_t(1)},
+        Field{"chats.TranscribeProvider", "chats", "TranscribeProvider", "device", "chats", Kind::Enum, -1, 0, 3, false, false, 4096, 0, 0, {{"telegram", 1}, {"local-whisper", 5}, {"telegram-tinyasr", 6}}, {}, std::int64_t(1)},
         Field{"chats.TranslateMessageLLM", "chats", "TranslateMessageLLM", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.TypeMessageHintUseGroupName", "chats", "TypeMessageHintUseGroupName", "messages", "chats", Kind::Boolean, 3, 3, 3, false, false, 4096, 0, 0, {}, {}, false},
         Field{"chats.UseChatAttachEnterMenu", "chats", "UseChatAttachEnterMenu", "device", "chats", Kind::Boolean, -1, 0, 1, false, false, 4096, 0, 0, {}, {}, true},

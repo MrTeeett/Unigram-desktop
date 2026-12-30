@@ -16,6 +16,7 @@
 #include "unigram/settings/chat_formatting.h"
 #include "core/file_utilities.h"
 #include "settings/settings_builder.h"
+#include "settings/sections/settings_dictation.h"
 #include "settings/settings_common_session.h"
 #include "ui/boxes/single_choice_box.h"
 #include "ui/layers/generic_box.h"
@@ -63,7 +64,11 @@ QString Label(const QString &key) {
 			+ Chats::Localized({ { u"ru"_q, u" МБ"_q }, { u"en"_q, u" MB"_q } });
 	}
 	if (key == u"ResetMessageHistory"_q) return {};
-	if (key == u"LocalTranscriptionModel"_q) return Transcription::ModelName(Transcription::SelectedModel());
+	if (key == u"LocalTranscriptionModel"_q) {
+		return Transcription::TinyAsrEnabled()
+			? u"Telegram TinyASR"_q
+			: Transcription::ModelName(Transcription::SelectedModel());
+	}
 	const auto row = Chats::Metadata(key);
 	if (key == u"TextStyleOrder"_q) return Chats::Localized({ { u"ru"_q, u"Изменить порядок"_q }, { u"en"_q, u"Reorder"_q } });
 	const auto value = Chats::Get(key);
@@ -120,7 +125,14 @@ void Edit(
 		not_null<Window::SessionController*> controller,
 		const QString &key) {
 	if (key == u"ResetMessageHistory"_q) { Unigram::History::Reset(controller); return; }
-	if (key == u"LocalTranscriptionModel"_q) { Transcription::ShowModels(controller); return; }
+	if (key == u"LocalTranscriptionModel"_q) {
+		if (Transcription::TinyAsrEnabled()) {
+			controller->show(Box(::Settings::DictationBox, controller->uiShow()));
+		} else {
+			Transcription::ShowModels(controller);
+		}
+		return;
+	}
 	if (key == u"LocalTranscriptionThreads"_q) {
 		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 			const auto maximum = std::clamp(QThread::idealThreadCount(), 1, 16);
@@ -201,7 +213,11 @@ void Edit(
 rpl::producer<bool> Visible(const QJsonObject &row) {
 	const auto parent = row[u"parent"_q].toString();
 	if (parent.isEmpty()) return rpl::single(true);
-	const auto check = [=] { return Chats::Get(parent) == row[u"visibleWhen"_q]; };
+	const auto check = [=] {
+		return Chats::Get(parent) == row[u"visibleWhen"_q]
+			|| (row[u"key"_q] == u"LocalTranscriptionModel"_q
+				&& Transcription::TinyAsrEnabled());
+	};
 	return rpl::single(check()) | rpl::then(Chats::Changes() | rpl::map(check));
 }
 
