@@ -82,7 +82,7 @@ class PortableExecutable:
 MSVC_DLL = re.compile(r'(?i)(?:msvc[pr]\d+.*|vcruntime\d+.*|vccorlib\d+.*|concrt\d+.*|vcomp\d+.*|mfcm?\d+.*|atl\d+.*|ucrtbased)\.dll$')
 NOTICES = ('libxray-MIT.txt', 'xray-core-MPL-2.0.txt', 'xray-NOTICE.txt')
 WINDOWS_DLLS = set(('''
-    advapi32 authz avrt bcrypt cabinet cfgmgr32 comctl32 comdlg32 crypt32 cryptbase
+    advapi32 authz avrt bcrypt bcryptprimitives cabinet cfgmgr32 comctl32 comdlg32 crypt32 cryptbase
     cryptsp d2d1 d3d11 d3d12 d3dcompiler_47 dbghelp dhcpcsvc dnsapi dwmapi dwrite dxgi
     dxva2 gdi32 gdiplus hid icu imm32 iphlpapi kernel32 kernelbase mf mfplat mfreadwrite
     mpr msacm32 msvcrt ncrypt netapi32 normaliz ntdll ole32 oleacc oleaut32 opengl32
@@ -98,7 +98,8 @@ def audit(source, system_directory=None):
     executable = PortableExecutable(source / 'Unigram.exe')
     if executable.machine not in (0x14c, 0x8664, 0xaa64):
         raise ValueError('Unsupported executable architecture')
-    queued = [Path('Unigram.exe')]
+    arch = {0x14c: 'x86', 0x8664: 'x64', 0xaa64: 'arm64'}[executable.machine]
+    queued = [Path('Unigram.exe'), Path('modules') / arch / 'TelegramWidgetHelper.exe']
     if (source / 'Updater.exe').is_file():
         queued.append(Path('Updater.exe'))
     if executable.machine != 0x14c:

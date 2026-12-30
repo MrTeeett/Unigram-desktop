@@ -50,10 +50,16 @@ class PortableTests(unittest.TestCase):
         self.system.mkdir()
         (self.system / 'kernel32.dll').write_bytes(b'OS fixture')
         pe(self.source / 'Unigram.exe', ['unigram_gguf.dll'], ['kernel32.dll'])
+        pe(self.source / 'modules/x64/TelegramWidgetHelper.exe', ['kernel32.dll'])
         pe(self.source / 'unigram_gguf.dll', ['kernel32.dll'])
         pe(self.source / 'unigram-xray/libXray.dll', ['api-ms-win-crt-runtime-l1-1-0.dll'])
         for name in portable.NOTICES:
             (self.source / 'unigram-xray' / name).write_text('notice')
+
+    def test_widget_helper_matches_application_architecture(self):
+        pe(self.source / 'modules/x64/TelegramWidgetHelper.exe', machine=0xaa64)
+        with self.assertRaisesRegex(ValueError, 'Architecture mismatch'):
+            portable.audit(self.source, self.system)
 
     def test_direct_and_delayed_imports(self):
         self.assertEqual(portable.PortableExecutable(self.source / 'Unigram.exe').dependencies(), {'unigram_gguf.dll', 'kernel32.dll'})
@@ -105,10 +111,11 @@ class PortableTests(unittest.TestCase):
         with zipfile.ZipFile(target) as archive:
             names = archive.namelist()
             self.assertFalse(any(name.endswith(('.pdb', 'log.txt', 'key_data')) for name in names))
-            self.assertEqual(len(names), 7)
+            self.assertEqual(len(names), 8)
+            self.assertIn('Unigram/modules/x64/TelegramWidgetHelper.exe', names)
             self.assertTrue(all(name.startswith('Unigram/') for name in names))
             report = json.loads(archive.read('Unigram/dependencies.json'))
-            self.assertEqual(len(report['files']), 6)
+            self.assertEqual(len(report['files']), 7)
             self.assertIn('unigram_gguf.dll', report['modules'])
 
 
