@@ -255,6 +255,18 @@ hooks:
       max_added_lines: 24
     acceptance:
       - upstream-touch-budget
+  - id: unigram-dependency-diagnostics
+    path: CMakeLists.txt
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Keep directory-wide flags in external dependencies from breaking strict CMake builds.
+    anchor: macro(unigram_add_dependency)
+    budget:
+      max_hunks: 1
+      max_added_lines: 17
+    acceptance:
+      - upstream-touch-budget
   - id: unigram-foundation-cmake
     path: Telegram/CMakeLists.txt
     features:

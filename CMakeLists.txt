@@ -63,5 +63,21 @@ set(desktop_app_skip_libs
     variant
 )
 
-add_subdirectory(cmake)
+# cppgir and Whisper still use directory-wide compiler flags.
+macro(unigram_add_dependency)
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+        block(SCOPE_FOR DIAGNOSTICS)
+            cmake_diagnostic(DEMOTE CMD_NON_TARGET_DIRECTIVE WARN)
+            add_subdirectory(${ARGV})
+        endblock()
+    else()
+        add_subdirectory(${ARGV})
+    endif()
+endmacro()
+
+if (LINUX)
+    # Keep cppgir's ignore data in the generator instead of a system install path.
+    set(BUILD_EMBED_IGNORE ON)
+endif()
+unigram_add_dependency(cmake)
 add_subdirectory(Telegram)
