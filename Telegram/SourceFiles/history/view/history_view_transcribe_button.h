@@ -43,8 +43,6 @@ public:
 	[[nodiscard]] bool contains(const QPoint &p);
 
 private:
-	[[nodiscard]] bool hasLock() const;
-
 	const not_null<HistoryItem*> _item;
 	const bool _roundview = false;
 	const bool _summarize = false;
@@ -65,5 +63,10 @@ private:
 	bool _summaryShown = false;
 
 };
+
+void PaintTranscribePill(
+	QPainter &p,
+	const PaintContext &context,
+	QRect rect);
 
 } // namespace HistoryView

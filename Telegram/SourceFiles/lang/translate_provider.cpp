@@ -21,7 +21,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Ui {
 
 std::unique_ptr<TranslateProvider> CreateTranslateProvider(
-		not_null<Main::Session*> session) {
+		not_null<Main::Session*> session,
+		Fn<QString()> ref) {
+	if (ref && Unigram::Translation::SelectedProvider() == Unigram::Translation::Provider::kTelegram) {
+		return CreateMTProtoTranslateProvider(session, std::move(ref));
+	}
 	return Unigram::Translation::CreateProvider(session);
 }
 
@@ -31,6 +35,11 @@ auto CreateAutomaticTranslateProvider(
 -> std::unique_ptr<TranslateProvider> {
 	const auto weak = base::make_weak(history);
 	const auto peerId = history->peer->id;
+	if (Unigram::Translation::AutomaticProviderFor(session, peerId) == Unigram::Translation::Provider::kTelegram) {
+		return CreateMTProtoTranslateProvider(session, [=] {
+			return weak && weak->newsTranslateTo() ? u"news"_q : QString();
+		});
+	}
 	const auto providerTag = Unigram::Translation::AutomaticProviderCacheTag(
 		session,
 		peerId);

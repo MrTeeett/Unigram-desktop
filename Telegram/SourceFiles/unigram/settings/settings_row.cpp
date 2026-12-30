@@ -139,7 +139,7 @@ void SettingsRow::onStateChanged(State was, StateChangeSource source) {
 }
 
 void SettingsRow::paintEvent(QPaintEvent *event) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto over = (isOver() || isDown()) && !isDisabled();
 	p.fillRect(event->rect(), over
 		? _style.button.textBgOver

@@ -8,23 +8,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_replies_list.h"
 #include "unigram/settings/ghost_mode.h"
 
+#include "apiwrap.h"
+#include "core/application.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
+#include "data/data_histories.h"
+#include "data/data_messages.h"
+#include "data/data_session.h"
+#include "data/data_unread_value.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "main/main_session.h"
 #include "unigram/history/message_history.h"
-#include "data/data_histories.h"
-#include "data/data_session.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_messages.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_unread_value.h"
 #include "window/notifications_manager.h"
-#include "core/application.h"
 #include "lang/lang_keys.h"
-#include "apiwrap.h"
 
 namespace Data {
 namespace {
@@ -1018,6 +1018,19 @@ bool RepliesList::canDeleteMyTopic() const {
 		}
 	}
 	return true;
+}
+
+bool RepliesList::hasNonServiceMessage() const {
+	const auto owner = &_history->owner();
+	const auto peerId = _history->peer->id;
+	for (const auto &id : _list) {
+		if (const auto item = owner->message(peerId, id)) {
+			if (!item->isService() && item->topicRootId() == _rootId) {
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 } // namespace Data

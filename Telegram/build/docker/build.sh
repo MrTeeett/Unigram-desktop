@@ -48,6 +48,10 @@ if [ ! -f "$ReleasePath/Updater" ]; then
   Error "Updater not found!"
 fi
 
+if [ ! -f "$ReleasePath/TelegramHelpers/TelegramWidgetHelper" ]; then
+  Error "TelegramWidgetHelper not found!"
+fi
+
 rm -rf "$ReleasePath/root"
 mkdir "$ReleasePath/root"
 mv "$ReleasePath/$BinaryName" "$ReleasePath/root/"
@@ -59,3 +63,5 @@ mv "$ReleasePath/unigram-xray" "$ReleasePath/root/"
 for runtime in libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so; do
   if [ -f "$ReleasePath/$runtime" ]; then mv "$ReleasePath/$runtime" "$ReleasePath/root/"; fi
 done
+mkdir "$ReleasePath/root/TelegramHelpers"
+mv "$ReleasePath/TelegramHelpers/TelegramWidgetHelper" "$ReleasePath/root/TelegramHelpers/"

@@ -13,10 +13,12 @@ owned_paths:
   - Telegram/SourceFiles/unigram/privacy_policy.h
 integration_paths:
   - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/api/api_feed_events.cpp
 hooks:
   - optional-telemetry-premium-app-log
   - optional-telemetry-read-metrics
   - optional-telemetry-call-debug-upload
+  - optional-telemetry-feed-events
 blocked_rpc_methods:
   - help.saveAppLog
   - messages.reportReadMetrics

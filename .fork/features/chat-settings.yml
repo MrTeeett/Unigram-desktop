@@ -103,6 +103,8 @@ integration_paths:
   - Telegram/SourceFiles/dialogs/dialogs_row.cpp
   - Telegram/SourceFiles/dialogs/dialogs_row.h
   - Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+  - Telegram/SourceFiles/window/window_moderation_undo.cpp
+  - Telegram/SourceFiles/window/window_moderation_undo.h
 hooks:
   - unigram-chats-main-history-forward
   - unigram-chats-telegram-sourcefiles-apiwrap-cpp
@@ -163,14 +165,16 @@ hooks:
   - unigram-chats-dialog-presence-source
   - unigram-chats-dialog-presence-cache
   - unigram-general-dialogs-dialogs-inner-widget
+  - chat-settings-moderation-undo
+  - chat-settings-moderation-undo-api
 external_endpoints: []
 dependencies:
   - unigram-settings
   - translation
 upstream_touch_budget:
-  max_files: 59
-  max_hunks: 284
-  max_added_lines: 1311
+  max_files: 61
+  max_hunks: 288
+  max_added_lines: 1321
 acceptance_tests:
   - id: chat-settings-regression
     kind: static

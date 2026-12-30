@@ -9,43 +9,40 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_photo.h"
 
 #include "boxes/send_credits_box.h"
-#include "history/history_item_components.h"
-#include "history/history_item.h"
-#include "history/history.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/media/history_view_media_common.h"
-#include "history/view/media/history_view_media_spoiler.h"
-#include "lang/lang_keys.h"
-#include "media/streaming/media_streaming_instance.h"
-#include "media/streaming/media_streaming_player.h"
-#include "media/streaming/media_streaming_document.h"
-#include "media/streaming/media_streaming_utility.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "ui/image/image.h"
-#include "ui/effects/spoiler_mess.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/chat/chat_style.h"
-#include "ui/text/text_utilities.h"
-#include "ui/grouped_layout.h"
-#include "ui/rect.h"
-#include "ui/cached_round_corners.h"
-#include "ui/painter.h"
-#include "ui/power_saving.h"
-#include "ui/ui_utility.h"
+#include "core/application.h"
+#include "core/ui_integration.h"
+#include "data/data_auto_download.h"
+#include "data/data_file_click_handler.h"
+#include "data/data_file_origin.h"
+#include "data/data_photo.h"
+#include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_streaming.h"
-#include "data/data_photo.h"
-#include "data/data_photo_media.h"
-#include "data/data_file_click_handler.h"
-#include "data/data_file_origin.h"
-#include "data/data_auto_download.h"
 #include "data/data_web_page.h"
-#include "core/application.h"
-#include "core/ui_integration.h"
+#include "history/view/media/history_view_media_common.h"
+#include "history/view/media/history_view_media_spoiler.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_element.h"
+#include "history/view/history_view_message.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "media/streaming/media_streaming_document.h"
+#include "media/streaming/media_streaming_instance.h"
+#include "media/streaming/media_streaming_player.h"
+#include "media/streaming/media_streaming_utility.h"
+#include "ui/chat/chat_style.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/effects/spoiler_mess.h"
+#include "ui/image/image.h"
+#include "ui/grouped_layout.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/ui_utility.h"
+
 #include "styles/style_chat.h"
 
 namespace HistoryView {
@@ -104,7 +101,7 @@ struct Photo::Enlarge final {
 	void press(QPoint origin);
 	void release();
 	void paint(
-		Painter &p,
+		QPainter &p,
 		int outerWidth,
 		const style::icon &icon,
 		const QColor &rippleColor);
@@ -168,7 +165,7 @@ void Photo::Enlarge::release() {
 }
 
 void Photo::Enlarge::paint(
-		Painter &p,
+		QPainter &p,
 		int outerWidth,
 		const style::icon &icon,
 		const QColor &rippleColor) {
@@ -194,7 +191,6 @@ struct Photo::Streamed {
 	::Media::Streaming::Instance instance;
 	::Media::Streaming::FrameRequest frozenRequest;
 	QImage frozenFrame;
-	std::array<QImage, 4> roundingCorners;
 	QImage roundingMask;
 };
 
@@ -341,16 +337,17 @@ QSize Photo::countOptimalSize() {
 	const auto maxMediaWidth = hostedInstantView
 		? std::max(scaled.width(), st::maxMediaSize)
 		: st::maxMediaSize;
+	const auto bubble = _parent->hasBubble() && !_parent->bubbleless();
 	const auto minWidth = std::clamp(
 		_parent->minWidthForMedia(),
-		(_parent->hasBubble()
+		(bubble
 			? st::historyPhotoBubbleMinWidth
 			: st::minPhotoSize),
 		maxMediaWidth);
 	const auto maxActualWidth = std::max(scaled.width(), minWidth);
 	auto maxWidth = std::max(maxActualWidth, scaled.height());
 	auto minHeight = std::max(scaled.height(), st::minPhotoSize);
-	if (_parent->hasBubble()) {
+	if (bubble) {
 		const auto botTop = _parent->Get<FakeBotAboutTop>();
 		const auto captionMaxWidth = _parent->textualMaxWidth();
 		if (botTop || !_parent->data()->isFakeAboutView()) {
@@ -380,9 +377,10 @@ QSize Photo::countCurrentSize(int newWidth) {
 	const auto thumbMaxWidth = hostedInstantView
 		? std::max(newWidth, 1)
 		: std::min(newWidth, st::maxMediaSize);
+	const auto bubble = _parent->hasBubble() && !_parent->bubbleless();
 	const auto minWidth = std::clamp(
 		_parent->minWidthForMedia(),
-		std::min(thumbMaxWidth, _parent->hasBubble()
+		std::min(thumbMaxWidth, bubble
 			? st::historyPhotoBubbleMinWidth
 			: st::minPhotoSize),
 		thumbMaxWidth);
@@ -398,7 +396,7 @@ QSize Photo::countCurrentSize(int newWidth) {
 			hostedInstantView ? newWidth : maxWidth());
 	newWidth = std::max(pix.width(), minWidth);
 	auto newHeight = std::max(pix.height(), st::minPhotoSize);
-	if (_parent->hasBubble()) {
+	if (bubble) {
 		auto captionMaxWidth = _parent->textualMaxWidth();
 		const auto botTop = _parent->Get<FakeBotAboutTop>();
 		if (botTop) {
@@ -433,7 +431,7 @@ int Photo::adjustHeightForLessCrop(QSize dimensions, QSize current) const {
 		current.width() * dimensions.height() / dimensions.width());
 }
 
-void Photo::draw(Painter &p, const PaintContext &context) const {
+void Photo::draw(QPainter &p, const PaintContext &context) const {
 	if (width() < st::msgPadding.left() + st::msgPadding.right() + 1) {
 		return;
 	} else if (_storyId && _data->isNull()) {
@@ -526,7 +524,7 @@ void Photo::draw(Painter &p, const PaintContext &context) const {
 		p.setOpacity(radialOpacity * p.opacity());
 
 		{
-			PainterHighQualityEnabler hq(p);
+			auto hq = PainterHighQualityEnabler(p);
 			p.drawEllipse(inner);
 		}
 
@@ -604,7 +602,7 @@ void Photo::draw(Painter &p, const PaintContext &context) const {
 }
 
 void Photo::drawSpoilerTag(
-		Painter &p,
+		QPainter &p,
 		QRect rthumb,
 		const PaintContext &context,
 		Fn<QImage()> generateBackground) const {
@@ -627,21 +625,24 @@ void Photo::validateUserpicImageCache(QSize size, bool forum) const {
 		&& _imageCacheBlurred == blurredValue) {
 		return;
 	}
-	auto original = [&] {
+	const auto image = [&] {
 		if (large) {
-			return large->original();
+			return large;
 		} else if (const auto thumbnail = _dataMedia->image(
 				PhotoSize::Thumbnail)) {
-			return thumbnail->original();
+			return thumbnail;
 		} else if (const auto small = _dataMedia->image(
 				PhotoSize::Small)) {
-			return small->original();
-		} else if (const auto blurred = _dataMedia->thumbnailInline()) {
-			return blurred->original();
+			return small;
 		} else {
-			return Image::Empty()->original();
+			return _dataMedia->thumbnailInline();
 		}
 	}();
+	if (!image) {
+		_imageCache = QImage();
+		return;
+	}
+	auto original = image->original();
 	auto args = Images::PrepareArgs();
 	if (blurredValue) {
 		args = args.blurred();
@@ -724,8 +725,8 @@ QImage Photo::prepareImageCacheWithLarge(QSize outer, Image *large) const {
 	return PrepareWithBlurredBackground(outer, resize, large, blurred);
 }
 
-void Photo::paintUserpicFrame(
-	Painter &p,
+bool Photo::paintUserpicFrame(
+	QPainter &p,
 	QPoint photoPosition,
 	bool markFrameShown) const {
 	const auto autoplay = _data->videoCanBePlayed()
@@ -750,11 +751,8 @@ void Photo::paintUserpicFrame(
 		if (forum) {
 			const auto radius = int(std::min(size.width(), size.height())
 				* Ui::ForumUserpicRadiusMultiplier());
-			if (_streamed->roundingCorners[0].width() != radius * ratio) {
-				_streamed->roundingCorners = Images::CornersMask(radius);
-			}
 			request.rounding = Images::CornersMaskRef(
-				_streamed->roundingCorners);
+				Ui::CachedCornersMasks(radius));
 		} else {
 			if (_streamed->roundingMask.size() != request.outer) {
 				_streamed->roundingMask = Images::EllipseMask(size);
@@ -775,17 +773,34 @@ void Photo::paintUserpicFrame(
 				_streamed->instance.markFrameShown();
 			}
 		}
-		return;
+		return true;
 	}
 	validateUserpicImageCache(size, forum);
+	if (_imageCache.isNull()) {
+		return false;
+	}
 	p.drawImage(rect, _imageCache);
+	return true;
 }
 
 void Photo::paintUserpicFrame(
-	Painter &p,
+	QPainter &p,
 	const PaintContext &context,
 	QPoint photoPosition) const {
-	paintUserpicFrame(p, photoPosition, !context.paused);
+	if (!paintUserpicFrame(p, photoPosition, !context.paused)
+		&& !_realParent->isUserpicSuggestion()) {
+		const auto rect = QRect(photoPosition, QSize(width(), height()));
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(context.st->msgServiceBg());
+		if (_parent->data()->history()->isForum()) {
+			const auto radius = int(std::min(width(), height())
+				* Ui::ForumUserpicRadiusMultiplier());
+			p.drawRoundedRect(rect, radius, radius);
+		} else {
+			p.drawEllipse(rect);
+		}
+	}
 
 	if (_data->videoCanBePlayed() && !_streamed) {
 		const auto st = context.st;
@@ -804,7 +819,7 @@ void Photo::paintUserpicFrame(
 			p.setBrush(over ? st->msgDateImgBgOver() : st->msgDateImgBg());
 		}
 		{
-			PainterHighQualityEnabler hq(p);
+			auto hq = PainterHighQualityEnabler(p);
 			p.drawEllipse(inner);
 		}
 		sti->historyFileThumbPlay.paintInCenter(p, inner);
@@ -914,7 +929,7 @@ QSize Photo::sizeForGrouping(int width) const {
 }
 
 void Photo::drawGrouped(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &geometry,
 		RectParts sides,
@@ -1005,7 +1020,7 @@ void Photo::drawGrouped(
 		p.setOpacity(backOpacity * p.opacity());
 
 		{
-			PainterHighQualityEnabler hq(p);
+			auto hq = PainterHighQualityEnabler(p);
 			p.drawEllipse(inner);
 		}
 
@@ -1171,6 +1186,10 @@ bool Photo::createStreamingObjects() {
 		history()->owner().streaming().sharedDocument(
 			_data,
 			_realParent->fullId())));
+	if (!_streamed->instance.valid()) {
+		stopAnimation();
+		return false;
+	}
 	_streamed->instance.player().updates(
 	) | rpl::on_next_error([=](Update &&update) {
 		handleStreamingUpdate(std::move(update));
@@ -1179,10 +1198,6 @@ bool Photo::createStreamingObjects() {
 	}, _streamed->instance.lifetime());
 	if (_streamed->instance.ready()) {
 		streamingReady(base::duplicate(_streamed->instance.info()));
-	}
-	if (!_streamed->instance.valid()) {
-		stopAnimation();
-		return false;
 	}
 	checkStreamedIsStarted();
 	return true;

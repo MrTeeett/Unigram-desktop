@@ -7,24 +7,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "data/data_types.h"
-#include "data/data_peer.h"
-#include "data/data_drafts.h"
-#include "data/data_thread.h"
-#include "history/view/history_view_send_action.h"
-#include "base/variant.h"
-#include "base/flat_set.h"
 #include "base/flags.h"
+#include "base/flat_set.h"
+#include "base/variant.h"
+#include "data/data_drafts.h"
+#include "data/data_peer.h"
+#include "data/data_thread.h"
+#include "data/data_types.h"
+#include "history/view/history_view_send_action.h"
+#include "spellcheck/spellcheck_types.h"
 
+class QPainter;
 class History;
 class HistoryBlock;
 class HistoryTranslation;
 class HistoryItem;
 struct HistoryItemCommonFields;
 struct HistoryMessageMarkupData;
+struct HistoryNewsTranslation;
 class HistoryMainElementDelegateMixin;
 class HistoryStreamedDrafts;
-struct LanguageId;
+class HistoryTopMessageHint;
 
 namespace Data {
 struct Draft;
@@ -154,7 +157,9 @@ public:
 	void destroyMessage(not_null<HistoryItem*> item);
 	void destroyMessagesByDates(TimeId minDate, TimeId maxDate);
 	void destroyMessagesByTopic(MsgId topicRootId);
-	void destroyMessagesBySublist(not_null<PeerData*> sublistPeer);
+	void destroyMessagesBySublist(
+		not_null<PeerData*> sublistPeer,
+		MsgId tillId = 0);
 
 	void unpinMessagesFor(MsgId topicRootId, PeerId monoforumPeerId);
 
@@ -235,7 +240,9 @@ public:
 	// Some old unread count is known, but we read history till some place.
 	[[nodiscard]] bool unreadCountRefreshNeeded(MsgId readTillId) const;
 
-	void setUnreadCount(int newUnreadCount);
+	void setUnreadCount(int newUnreadCount, MsgId removedId = 0);
+	[[nodiscard]] MsgId pendingReadTill() const;
+	void setPendingReadTill(MsgId till);
 	void setUnreadMark(bool unread);
 	void setFakeUnreadWhileOpened(bool enabled);
 	[[nodiscard]] bool fakeUnreadWhileOpened() const;
@@ -260,8 +267,14 @@ public:
 	[[nodiscard]] bool lastMessageKnown() const;
 	[[nodiscard]] bool lastServerMessageKnown() const;
 	void unknownMessageDeleted(MsgId messageId);
-	[[nodiscard]] bool isUnknownMessageDeleted(MsgId messageId) const;
+	void rememberDeletedMessage(MsgId messageId);
+	[[nodiscard]] bool isMessageDeleted(MsgId messageId) const;
 	void applyDialogTopMessage(MsgId topMessageId);
+	[[nodiscard]] bool applyTopMessageHint(MsgId id, TimeId date);
+	[[nodiscard]] bool topMessageHintActive(MsgId id) const;
+	void topMessageHintLoaded(MsgId id, const MTPMessage *message);
+	void clearTopMessageHint();
+	[[nodiscard]] TimeId topMessageHintDate() const;
 	void applyDialog(Data::Folder *requestFolder, const MTPDdialog &data);
 	void applyPinnedUpdate(const MTPDupdateDialogPinned &data);
 	void applyDialogFields(
@@ -302,6 +315,9 @@ public:
 
 	void clearLastKeyboard();
 	void setLastKeyboard(MsgId id, PeerId from);
+	void initLastKeyboard(
+		const std::vector<FullMsgId> &ids,
+		bool clearOnMiss = true);
 	void clearUnreadMentionsFor(MsgId topicRootId);
 	void clearUnreadReactionsFor(
 		MsgId topicRootId,
@@ -417,6 +433,9 @@ public:
 	Dialogs::BadgesState chatListBadgesState() const override;
 	HistoryItem *chatListMessage() const override;
 	bool chatListMessageKnown() const override;
+	[[nodiscard]] HistoryItem *chatListPreviewMessage() const;
+	[[nodiscard]] bool chatListPreviewMessageUnread(
+		not_null<const HistoryItem*> item);
 	const QString &chatListName() const override;
 	const QString &chatListNameSortKey() const override;
 	int chatListNameVersion() const override;
@@ -424,7 +443,7 @@ public:
 	const base::flat_set<QChar> &chatListFirstLetters() const override;
 	void chatListPreloadData() override;
 	void paintUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		const Dialogs::Ui::PaintContext &context) const override;
 
@@ -484,6 +503,13 @@ public:
 	[[nodiscard]] LanguageId translateOfferedFrom() const;
 	void translateTo(LanguageId id);
 	[[nodiscard]] LanguageId translatedTo() const;
+	[[nodiscard]] bool translationOffered() const;
+	void chooseTranslateTo(LanguageId id, bool translate);
+
+	void startNewsTranslation(LanguageId to, std::vector<LanguageId> skip);
+	bool offerNewsTranslation(LanguageId from);
+	void finishNewsTranslation();
+	[[nodiscard]] LanguageId newsTranslateTo() const;
 
 	[[nodiscard]] HistoryTranslation *translation() const;
 
@@ -521,6 +547,7 @@ public:
 
 private:
 	friend class HistoryBlock;
+	friend class HistoryTopMessageHint;
 
 	enum class Flag : ushort {
 		HasPendingResizedItems = (1 << 0),
@@ -635,6 +662,10 @@ private:
 	void addEdgesToSharedMedia();
 
 	void addItemsToLists(const std::vector<not_null<HistoryItem*>> &items);
+	void applyLoadedReplyKeyboard(
+		not_null<HistoryItem*> item,
+		base::flat_set<not_null<PeerData*>> *markupSenders);
+	void reinitLastKeyboard();
 	bool clearUnreadOnClientSide() const;
 	bool skipUnreadUpdate() const;
 
@@ -689,6 +720,8 @@ private:
 	std::optional<MsgId> _inboxReadBefore;
 	std::optional<MsgId> _outboxReadBefore;
 	std::optional<int> _unreadCount;
+	MsgId _pendingReadTill = 0;
+	int _pendingReadCount = 0;
 	int _unreadPollVotesCount = 0;
 	std::optional<HistoryItem*> _lastMessage;
 	std::optional<HistoryItem*> _lastServerMessage;
@@ -697,6 +730,7 @@ private:
 
 	std::unique_ptr<Data::HistoryMessages> _messages;
 	std::unique_ptr<HistoryStreamedDrafts> _streamedDrafts;
+	std::unique_ptr<HistoryTopMessageHint> _topMessageHint;
 
 	// This almost always is equal to _lastMessage. The only difference is
 	// for a group that migrated to a supergroup. Then _lastMessage can
@@ -714,6 +748,9 @@ private:
 	};
 	std::unique_ptr<BuildingBlock> _buildingFrontBlock;
 	std::unique_ptr<HistoryTranslation> _translation;
+	std::unique_ptr<HistoryNewsTranslation> _newsTranslation;
+	LanguageId _translateToChosen;
+	bool _translateTurnedOff = false;
 
 	Data::HistoryDrafts _drafts;
 	base::flat_map<Data::DraftKey, TimeId> _acceptCloudDraftsAfter;
@@ -723,7 +760,7 @@ private:
 		Data::DraftKey,
 		std::unique_ptr<Data::ComposeStash>> _composeStashes;
 
-	base::flat_map<MsgId, TimeId> _unknownDeletedMessages;
+	base::flat_map<MsgId, TimeId> _deletedMessages;
 
 	QString _topPromotedMessage;
 	QString _topPromotedType;

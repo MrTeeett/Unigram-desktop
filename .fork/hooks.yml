@@ -69,7 +69,7 @@ hooks:
     purpose: Extend Telegram native proxy rows, selection, connection mode and menus with in-process Xray subscriptions; preserve manual disable and scroll position.
     anchor: refreshXrayRows
     budget:
-      max_hunks: 27
+      max_hunks: 32
       max_added_lines: 230
     acceptance:
       - xray-runtime
@@ -134,8 +134,8 @@ hooks:
     purpose: Include the portable and accelerated CPU runtimes in the Linux executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: libunigram_gguf_avx2.so
     budget:
-      max_hunks: 1
-      max_added_lines: 4
+      max_hunks: 2
+      max_added_lines: 6
     acceptance:
       - xray-runtime
       - cpu-runtime-dispatch
@@ -161,8 +161,8 @@ hooks:
     purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: unigram_gguf.dll
     budget:
-      max_hunks: 1
-      max_added_lines: 3
+      max_hunks: 2
+      max_added_lines: 5
     acceptance:
       - xray-runtime
       - windows-runtime-bundle
@@ -274,7 +274,7 @@ hooks:
     anchor: Unigram::Settings::AddMainSectionButton(builder)
     budget:
       max_hunks: 6
-      max_added_lines: 18
+      max_added_lines: 20
     acceptance:
       - general-settings-static-regression
   - id: optional-telemetry-premium-app-log
@@ -324,8 +324,8 @@ hooks:
     purpose: Route manual and explicit automatic translation through the Unigram provider registry.
     anchor: Unigram::Translation::CreateProvider(session)
     budget:
-      max_hunks: 4
-      max_added_lines: 53
+      max_hunks: 6
+      max_added_lines: 59
     acceptance:
       - translation-donor-regression
   - id: unigram-translation-provider-header
@@ -348,7 +348,7 @@ hooks:
     purpose: Refresh and cancel the selected automatic provider with source and cache correlation.
     anchor: Ui::CreateAutomaticTranslateProvider
     budget:
-      max_hunks: 29
+      max_hunks: 33
       max_added_lines: 138
     acceptance:
       - translation-donor-regression
@@ -413,7 +413,7 @@ hooks:
     anchor: EnableChatTranslation
     budget:
       max_hunks: 6
-      max_added_lines: 39
+      max_added_lines: 41
     acceptance:
       - translation-donor-regression
   - id: unigram-translation-peer-menu-consent
@@ -428,8 +428,8 @@ hooks:
     purpose: Connect translation, encrypted message history and account-scoped ghost exceptions to the native chat menu.
     anchor: EnableChatTranslation
     budget:
-      max_hunks: 17
-      max_added_lines: 99
+      max_hunks: 31
+      max_added_lines: 142
     acceptance:
       - message-history-archive
       - message-history-runtime
@@ -445,8 +445,8 @@ hooks:
     purpose: Keep counts, read cursors, unread marks and notifications when the account blocks local read receipts.
     anchor: Unigram::Ghost::KeepUnread
     budget:
-      max_hunks: 7
-      max_added_lines: 7
+      max_hunks: 8
+      max_added_lines: 9
     acceptance:
       - ghost-mode-runtime
   - id: unigram-ghost-unread-sublists
@@ -496,8 +496,8 @@ hooks:
     purpose: Route rich-message translation through the donor provider and preserve native preview.
     anchor: Unigram::Translation
     budget:
-      max_hunks: 6
-      max_added_lines: 17
+      max_hunks: 8
+      max_added_lines: 20
     acceptance:
       - translation-donor-regression
   - id: unigram-translation-message-menu
@@ -511,8 +511,8 @@ hooks:
     purpose: Attach donor inline and selected-message translation actions to the native context menu; port the NagramX General setting at the native runtime boundary. Preserve account-scoped encrypted message history and connect its native actions.
     anchor: Unigram::Translation
     budget:
-      max_hunks: 28
-      max_added_lines: 357
+      max_hunks: 33
+      max_added_lines: 407
     acceptance:
       - message-history-inline-menu
       - message-history-archive
@@ -590,8 +590,8 @@ hooks:
     purpose: Attach input translation to native compose and send-menu extension points. Also resolve account-local Premium presentation and editor behavior.
     anchor: Unigram::Translation
     budget:
-      max_hunks: 16
-      max_added_lines: 41
+      max_hunks: 17
+      max_added_lines: 42
     acceptance:
       - translation-donor-regression
       - chat-settings-regression
@@ -654,8 +654,8 @@ hooks:
     purpose: Adapt general preferences and install Unigram chat-list presence refresh. Also resolve account-local Premium presentation and editor behavior.
     anchor: Unigram::General
     budget:
-      max_hunks: 6
-      max_added_lines: 13
+      max_hunks: 9
+      max_added_lines: 32
     acceptance:
       - general-settings-static-regression
       - chat-settings-runtime
@@ -681,7 +681,7 @@ hooks:
     purpose: Adapt Nagram general preferences at the existing native behavior boundary.
     anchor: Unigram::General
     budget:
-      max_hunks: 10
+      max_hunks: 11
       max_added_lines: 56
     acceptance:
       - general-settings-static-regression
@@ -720,7 +720,7 @@ hooks:
     anchor: Unigram::General
     budget:
       max_hunks: 20
-      max_added_lines: 33
+      max_added_lines: 37
     acceptance:
       - general-settings-static-regression
       - local-premium-runtime
@@ -747,8 +747,8 @@ hooks:
     purpose: Adapt Nagram general preferences and add an account-scoped reactive ghost toggle to the native side menu.
     anchor: Unigram::General
     budget:
-      max_hunks: 4
-      max_added_lines: 10
+      max_hunks: 9
+      max_added_lines: 21
     acceptance:
       - unigram-branding-assets
       - general-settings-static-regression
@@ -778,8 +778,8 @@ hooks:
     purpose: Render translated summary text separately from the original summary.
     anchor: Unigram::Translation::AuxiliaryText
     budget:
-      max_hunks: 7
-      max_added_lines: 12
+      max_hunks: 9
+      max_added_lines: 15
     acceptance:
       - translation-donor-regression
       - chat-settings-regression
@@ -857,8 +857,8 @@ hooks:
     purpose: Port the NagramX General setting at the native runtime boundary.
     anchor: Unigram::General
     budget:
-      max_hunks: 21
-      max_added_lines: 36
+      max_hunks: 22
+      max_added_lines: 37
     acceptance:
       - general-settings-static-regression
   - id: unigram-general-telegram-sourcefiles-dialogs-dialogs-widget-h
@@ -1018,7 +1018,7 @@ hooks:
     anchor: Unigram::General
     budget:
       max_hunks: 13
-      max_added_lines: 21
+      max_added_lines: 25
     acceptance:
       - general-settings-static-regression
       - local-premium-runtime
@@ -1044,7 +1044,7 @@ hooks:
     anchor: unigram/settings/chat_settings.h
     budget:
       max_hunks: 8
-      max_added_lines: 87
+      max_added_lines: 89
     acceptance:
       - chat-settings-regression
       - local-premium-runtime
@@ -1106,7 +1106,7 @@ hooks:
     purpose: Apply Chats preferences at the native UI or behavior boundary.
     anchor: unigram/settings/chat_settings.h
     budget:
-      max_hunks: 2
+      max_hunks: 4
       max_added_lines: 16
     acceptance:
       - chat-settings-regression
@@ -1142,8 +1142,8 @@ hooks:
     purpose: Apply Chats preferences at the native UI or behavior boundary.
     anchor: unigram/settings/chat_settings.h
     budget:
-      max_hunks: 3
-      max_added_lines: 3
+      max_hunks: 5
+      max_added_lines: 5
     acceptance:
       - chat-settings-regression
   - id: unigram-chats-telegram-sourcefiles-chat-helpers-stickers-list-widget-cpp
@@ -1276,8 +1276,8 @@ hooks:
     purpose: Apply Chats preferences at the native UI or behavior boundary.
     anchor: unigram/settings/chat_settings.h
     budget:
-      max_hunks: 6
-      max_added_lines: 14
+      max_hunks: 7
+      max_added_lines: 15
     acceptance:
       - chat-settings-regression
   - id: unigram-chats-telegram-sourcefiles-history-view-controls-history-view-webpage-processor-cpp
@@ -1327,8 +1327,8 @@ hooks:
     purpose: Apply Chats preferences at the native UI or behavior boundary. Carry archived deletion status in native bottom-info flags.
     anchor: int64 messageId = 0;
     budget:
-      max_hunks: 2
-      max_added_lines: 2
+      max_hunks: 3
+      max_added_lines: 3
     acceptance:
       - chat-settings-regression
       - message-history-runtime
@@ -1376,8 +1376,8 @@ hooks:
     purpose: Apply Chats preferences at the native UI or behavior boundary.
     anchor: unigram/settings/chat_settings.h
     budget:
-      max_hunks: 10
-      max_added_lines: 76
+      max_hunks: 12
+      max_added_lines: 81
     acceptance:
       - chat-settings-regression
   - id: unigram-chats-telegram-sourcefiles-history-view-history-view-list-widget-h
@@ -1386,10 +1386,10 @@ hooks:
       - chat-settings
     owner: desktop-settings
     purpose: Apply Chats preferences at the native UI or behavior boundary.
-    anchor: void showContextMenu(QContextMenuEvent *e, bool showFromTouch = false, bool forceReactions = false);
+    anchor: bool forceReactions = false);
     budget:
       max_hunks: 1
-      max_added_lines: 1
+      max_added_lines: 2
     acceptance:
       - chat-settings-regression
   - id: unigram-chats-telegram-sourcefiles-history-view-history-view-message-cpp
@@ -1672,7 +1672,7 @@ hooks:
     purpose: Own cancellable local transcription with the native session service.
     anchor: LocalTranscriber
     budget:
-      max_hunks: 6
+      max_hunks: 8
       max_added_lines: 14
     acceptance:
       - local-transcription-static
@@ -1685,8 +1685,8 @@ hooks:
     purpose: Route local transcription to the worker and show progress and retryable results without cloud fallback.
     anchor: loadLocal
     budget:
-      max_hunks: 4
-      max_added_lines: 82
+      max_hunks: 21
+      max_added_lines: 131
     acceptance:
       - local-transcription-static
       - local-transcription-runtime
@@ -1699,7 +1699,7 @@ hooks:
     anchor: localFor
     budget:
       max_hunks: 14
-      max_added_lines: 41
+      max_added_lines: 42
     acceptance:
       - local-transcription-static
       - local-transcription-runtime
@@ -1738,8 +1738,8 @@ hooks:
     purpose: Capture ordinary received messages and previous edits before native update or deletion; keep the encrypted archive outside native chat history.
     anchor: Unigram::History
     budget:
-      max_hunks: 13
-      max_added_lines: 22
+      max_hunks: 14
+      max_added_lines: 23
     acceptance:
       - message-history-archive
       - message-history-runtime
@@ -1808,8 +1808,8 @@ hooks:
     purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
     anchor: Unigram::Profile::CommitRoot
     budget:
-      max_hunks: 28
-      max_added_lines: 100
+      max_hunks: 30
+      max_added_lines: 105
     acceptance:
       - device-profile-source
       - device-profile-runtime
@@ -1834,7 +1834,7 @@ hooks:
     purpose: Route profile initialization and persistence through device-bound authenticated storage; preserve files on missing keys.
     anchor: Unigram::Profile::DeviceKey::ErrorText()
     budget:
-      max_hunks: 7
+      max_hunks: 10
       max_added_lines: 23
     acceptance:
       - device-profile-source
@@ -2015,8 +2015,8 @@ hooks:
     purpose: Include local deletion copies in topic slices, preserve original ordering and keep unread state when ghost read receipts are blocked.
     anchor: Unigram::History::RestoreInline
     budget:
-      max_hunks: 6
-      max_added_lines: 10
+      max_hunks: 8
+      max_added_lines: 11
     acceptance:
       - message-history-runtime
       - ghost-mode-runtime
@@ -2052,8 +2052,8 @@ hooks:
     purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 25
-      max_added_lines: 102
+      max_hunks: 26
+      max_added_lines: 115
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-create-ai-box
@@ -2076,8 +2076,8 @@ hooks:
     purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 3
-      max_added_lines: 21
+      max_hunks: 4
+      max_added_lines: 22
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-sponsored-messages
@@ -2088,8 +2088,8 @@ hooks:
     purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 6
-      max_added_lines: 19
+      max_hunks: 7
+      max_added_lines: 20
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-sponsored-messages-header
@@ -2112,8 +2112,8 @@ hooks:
     purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 2
-      max_added_lines: 9
+      max_hunks: 3
+      max_added_lines: 10
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-data-peer
@@ -2161,7 +2161,7 @@ hooks:
     anchor: Unigram::Premium
     budget:
       max_hunks: 14
-      max_added_lines: 53
+      max_added_lines: 54
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-compose-ai-button-factory
@@ -2221,7 +2221,7 @@ hooks:
     anchor: Unigram::LocalFolders
     budget:
       max_hunks: 2
-      max_added_lines: 5
+      max_added_lines: 9
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-choose-filter-box
@@ -2232,8 +2232,8 @@ hooks:
     purpose: Resolve local Premium presentation and native editor actions.
     anchor: Unigram::LocalFolders
     budget:
-      max_hunks: 7
-      max_added_lines: 18
+      max_hunks: 9
+      max_added_lines: 27
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-choose-filter-box-header
@@ -2268,8 +2268,8 @@ hooks:
     purpose: Resolve local Premium presentation and native editor actions.
     anchor: Unigram::LocalFolders
     budget:
-      max_hunks: 13
-      max_added_lines: 41
+      max_hunks: 14
+      max_added_lines: 44
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-data-chat-filters-header
@@ -2328,8 +2328,8 @@ hooks:
     purpose: Resolve local Premium presentation and native editor actions.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 4
-      max_added_lines: 22
+      max_hunks: 6
+      max_added_lines: 24
     acceptance:
       - local-premium-runtime
   - id: unigram-telegram-resources-art-icon128-png
@@ -3245,17 +3245,6 @@ hooks:
       max_added_lines: 5
     acceptance:
       - unigram-branding-assets
-  - id: unigram-ffmpeg-channel-layout-result
-    path: Telegram/build/prepare/prepare.py
-    features:
-      - unigram-foundation
-    owner: desktop-foundation
-    purpose: Apply the FFmpeg channel-layout return-value fix before preparing the new dependency.
-    budget:
-      max_hunks: 2
-      max_added_lines: 6
-    acceptance:
-      - ffmpeg-channel-layout-build
   - id: unigram-patch-line-endings
     path: .gitattributes
     features:
@@ -3266,7 +3255,7 @@ hooks:
       max_hunks: 2
       max_added_lines: 7
     acceptance:
-      - ffmpeg-channel-layout-build
+      - upstream-touch-budget
   - id: unigram-mac-build-identity
     path: Telegram/build/build_mac.py
     features:
@@ -3348,7 +3337,7 @@ hooks:
     anchor: tupdates/temp/Unigram.app
     budget:
       max_hunks: 1
-      max_added_lines: 1
+      max_added_lines: 2
     acceptance:
       - unigram-branding-assets
   - id: unigram-mac-store-download-folder
@@ -3407,7 +3396,7 @@ hooks:
     purpose: Keep resource and platform integration aligned with the Unigram identity.
     anchor: Unigram LLC
     budget:
-      max_hunks: 1
+      max_hunks: 2
       max_added_lines: 3
     acceptance:
       - unigram-branding-assets
@@ -3480,7 +3469,7 @@ hooks:
     purpose: Separate Unigram development branding from the upstream Telegram version.
     anchor: box->setTitle(u"Unigram Desktop"_q)
     budget:
-      max_hunks: 2
+      max_hunks: 3
       max_added_lines: 12
     acceptance:
       - unigram-branding-assets
@@ -3510,3 +3499,63 @@ hooks:
       max_added_lines: 5
     acceptance:
       - unigram-branding-assets
+  - id: branding-mac-artifact
+    path: .github/workflows/mac.yml
+    features:
+      - branding
+    owner: desktop-settings
+    purpose: Collect the branded application in macOS CI.
+    anchor: Unigram.app
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: optional-telemetry-feed-events
+    path: Telegram/SourceFiles/api/api_feed_events.cpp
+    features:
+      - optional-telemetry
+    owner: desktop-privacy
+    purpose: Gate passive feed metrics while retaining user feedback.
+    anchor: Allowed(FeedAction
+    budget:
+      max_hunks: 8
+      max_added_lines: 22
+    acceptance:
+      - optional-telemetry-static-regression
+  - id: translation-mtproto-ref
+    path: Telegram/SourceFiles/lang/translate_mtproto_provider.h
+    features:
+      - translation
+    owner: desktop-translation
+    purpose: Match the reference callback in the provider implementation.
+    anchor: Fn<QString()>
+    budget:
+      max_hunks: 1
+      max_added_lines: 1
+    acceptance:
+      - translation-donor-regression
+  - id: chat-settings-moderation-undo
+    path: Telegram/SourceFiles/window/window_moderation_undo.cpp
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Preserve pre-existing restrictions when reversing moderation.
+    anchor: preserveExisting
+    budget:
+      max_hunks: 3
+      max_added_lines: 8
+    acceptance:
+      - chat-settings-regression
+  - id: chat-settings-moderation-undo-api
+    path: Telegram/SourceFiles/window/window_moderation_undo.h
+    features:
+      - chat-settings
+    owner: desktop-settings
+    purpose: Expose restriction preservation to the moderation caller.
+    anchor: preserveExisting
+    budget:
+      max_hunks: 1
+      max_added_lines: 2
+    acceptance:
+      - chat-settings-regression

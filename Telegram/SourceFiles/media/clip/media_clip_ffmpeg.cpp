@@ -8,8 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/clip/media_clip_ffmpeg.h"
 
 #include "core/file_location.h"
-#include "media/media_common.h"
 #include "logs.h"
+#include "media/media_common.h"
 
 namespace Media {
 namespace Clip {
@@ -129,7 +129,8 @@ void FFMpegReaderImplementation::processReadFrame() {
 	_currentFrameDelay = _nextFrameDelay;
 	if (_frameMs + _currentFrameDelay < frameMs) {
 		_currentFrameDelay = int32(frameMs - _frameMs);
-	} else if (frameMs < _frameMs + _currentFrameDelay) {
+	} else if ((frameMs < _frameMs + _currentFrameDelay)
+		&& (_hadFrame || frameMs < 0)) {
 		frameMs = _frameMs + _currentFrameDelay;
 	}
 

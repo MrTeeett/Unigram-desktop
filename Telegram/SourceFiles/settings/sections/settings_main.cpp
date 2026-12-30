@@ -18,10 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
 #include "apiwrap.h"
-#include "base/call_delayed.h"
 #include "base/platform/base_platform_info.h"
-#include "boxes/language_box.h"
+#include "base/call_delayed.h"
 #include "boxes/keys_legend.h"
+#include "boxes/language_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/username_box.h"
 #include "core/application.h"
@@ -32,70 +32,72 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_cloud_themes.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "info/info_memento.h"
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_phone_menu.h"
 #include "info/profile/info_profile_values.h"
 #include "info/stories/info_stories_widget.h"
+#include "info/info_memento.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
-#include "menu/menu_checked_action.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "settings/settings_builder.h"
+#include "menu/menu_checked_action.h"
 #include "settings/cloud_password/settings_cloud_password_input.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/sections/settings_chat.h"
-#include "settings/settings_codes.h"
-#include "settings/settings_faq_suggestions.h"
 #include "settings/sections/settings_credits.h"
 #include "settings/sections/settings_folders.h"
+#include "settings/sections/settings_gift_market.h"
 #include "settings/sections/settings_information.h"
+#include "settings/sections/settings_language.h"
 #include "settings/sections/settings_notifications.h"
-#include "settings/settings_power_saving.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_codes.h"
+#include "settings/settings_faq_suggestions.h"
+#include "settings/settings_power_saving.h"
 #include "settings/settings_scale_preview.h"
 #include "storage/localstorage.h"
-#include "ui/basic_click_handlers.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/controls/userpic_button.h"
+#include "ui/effects/ripple_animation.h"
 #include "ui/layers/generic_box.h"
-#include "ui/new_badges.h"
-#include "ui/power_saving.h"
-#include "ui/rect.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_item_base.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/new_badges.h"
+#include "ui/power_saving.h"
+#include "ui/rect.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
-#include <QtGui/QClipboard>
-#include <QtGui/QGuiApplication>
-#include <QtGui/QWindow>
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QWindow>
 
 namespace Settings {
 namespace {
@@ -455,26 +457,21 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/power"_q,
 		.title = tr::lng_settings_power_menu(),
+		.targetSection = PowerSavingId(),
 		.icon = { &st::menuIconPowerUsage },
-		.onClick = [=] {
-			controller->show(Box(PowerSavingBox, PowerSaving::Flags()));
-		},
 		.keywords = { u"battery"_q, u"animations"_q, u"power"_q, u"saving"_q },
 	});
 
 	builder.addButton({
 		.id = u"main/language"_q,
 		.title = tr::lng_settings_language(),
+		.targetSection = LanguageSectionId(),
 		.icon = { &st::menuIconTranslate },
 		.label = rpl::single(
 			Lang::GetInstance().id()
 		) | rpl::then(
 			Lang::GetInstance().idChanges()
 		) | rpl::map([] { return Lang::GetInstance().nativeName(); }),
-		.onClick = [=] {
-			static auto Guard = base::binary_guard();
-			Guard = LanguageBox::Show(controller);
-		},
 		.keywords = { u"translate"_q, u"localization"_q, u"language"_q },
 	});
 }
@@ -566,16 +563,36 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/business"_q,
 		.title = tr::lng_business_title(),
-		.icon = { .icon = &st::menuIconShop },
+		.icon = { .icon = &st::menuIconEarn },
 		.onClick = [=] { showOther(BusinessId()); },
 		.keywords = { u"work"_q, u"company"_q },
 	});
+
+	const auto marketEnabled = session->appConfig().get<bool>(
+		u"stargifts_merged_resale_enabled"_q,
+		true);
+	if (marketEnabled) {
+		const auto market = builder.addButton({
+			.id = u"main/gift-market"_q,
+			.title = tr::lng_settings_gift_market(),
+			.icon = { .icon = &st::menuIconShop },
+			.onClick = [=] { showOther(GiftMarketId()); },
+			.keywords = { u"collectibles"_q, u"resale"_q, u"buy"_q },
+		});
+		if (market) {
+			Ui::NewBadge::AddAfterButtonText(
+				market,
+				tr::lng_settings_gift_market(),
+				st::settingsButton,
+				QDate(2026, 12, 11));
+		}
+	}
 
 	if (session->premiumCanBuy()) {
 		builder.addButton({
 			.id = u"main/send-gift"_q,
 			.title = tr::lng_settings_gift_premium(),
-			.icon = { .icon = &st::menuIconGiftPremium, .newBadge = true },
+			.icon = { .icon = &st::menuIconGiftPremium },
 			.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
 			.keywords = { u"present"_q, u"send"_q },
 		});
@@ -718,7 +735,7 @@ void Main::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto window = &controller()->window();
 	const auto logout = addAction({
 		.text = tr::lng_settings_logout(tr::now),
-		.handler = [=] { window->showLogoutConfirmation(); },
+		.handler = [=] { window->showLogoutOptions(); },
 		.icon = &st::menuIconLeaveAttention,
 		.isAttention = true,
 	});
@@ -802,12 +819,10 @@ void Main::showFinished() {
 	if (controller()->takeHighlightControlId(emojiId)) {
 		if (const auto popupMenu = _userpic->showChangePhotoMenu()) {
 			const auto menu = popupMenu->menu();
-			for (const auto &action : menu->actions()) {
+			for (const auto &action : menu->items()) {
 				const auto controlId = "highlight-control-id";
 				if (action->property(controlId).toString() == emojiId) {
-					if (const auto item = menu->itemForAction(action)) {
-						HighlightWidget(item);
-					}
+					HighlightWidget(action.get());
 					break;
 				}
 			}
@@ -860,13 +875,12 @@ void SetupLanguageButton(
 		) | rpl::map([] { return Lang::GetInstance().nativeName(); }),
 		st::settingsButton,
 		{ &st::menuIconTranslate });
-	const auto guard = Ui::CreateChild<base::binary_guard>(button.get());
 	button->addClickHandler([=] {
 		const auto m = button->clickModifiers();
 		if ((m & Qt::ShiftModifier) && (m & Qt::AltModifier)) {
 			Lang::CurrentCloudManager().switchToLanguage({ u"#custom"_q });
 		} else {
-			*guard = LanguageBox::Show(window->sessionController());
+			LanguageBox::Show(window->sessionController());
 		}
 	});
 }

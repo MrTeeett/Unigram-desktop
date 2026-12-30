@@ -36,7 +36,6 @@ historyPollFillingMin: 4px;
 historyPollFillingHeight: 4px;
 historyPollFillingRadius: 2px;
 historyPollFillingBgOpacity: 0.15;
-historyPollFillingBottom: 2px;
 historyPollFillingTop: 6px;
 historyPollFillingRight: 4px;
 historyPollRadio: Radio(defaultRadio) {
@@ -236,6 +235,9 @@ createPollLinkUrlField: InputField(dialogsFilter) {
 	textMargins: margins(14px, 8px, 14px, 5px);
 	placeholderMargins: margins(0px, 0px, 2px, 0px);
 	heightMin: 36px;
+}
+createPollLinkDescription: FlatLabel(defaultFlatLabel) {
+	minWidth: 1px;
 }
 
 createTodoOptionField: InputField(createPollOptionField) {

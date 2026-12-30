@@ -26,6 +26,14 @@ feature = read('.fork/features/translation.yml')
 hooks = read('.fork/hooks.yml')
 cmake = read('Telegram/cmake/unigram.cmake')
 source = ROOT / 'Telegram/SourceFiles'
+bar = (source / 'history/view/history_view_translate_bar.cpp').read_text()
+disable = bar.split('if (history->translatedTo() && cloudGranted)', 1)[1].split('return;', 1)[0]
+require(disable.index('translateTo({})') < disable.index('CancelDialogTranslation('),
+        'Clear the active target before notifying automatic translation observers')
+tracker = (source / 'history/view/history_view_translate_tracker.cpp').read_text()
+skip = tracker.split('void TranslateTracker::trackSkipLanguages()', 1)[1].split('void TranslateTracker::trackTranslationDisabled()', 1)[0]
+require(skip.index('stopAndRevert()') < skip.index('CancelDialogTranslation('),
+        'An ignored language must not requeue its translation')
 for path in (source / 'unigram/translation').glob('*'):
     if path.suffix in ['.h', '.cpp']:
         require(path.relative_to(ROOT).as_posix() in feature, f'unowned translator file: {path.name}')

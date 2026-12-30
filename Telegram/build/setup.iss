@@ -90,6 +90,7 @@ Source: "{#ReleasePath}\Unigram.exe"; DestDir: "{app}"; Flags: ignoreversion
 #ifndef UnigramDebugBuild
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
+Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion
 Source: "{#MyWebView2Installer}"; DestName: "Unigram-WebView2-Setup.exe"; Flags: dontcopy nocompression
 Source: "{#ReleasePath}\dependencies.json"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 #if MyBuildTarget != "win"
@@ -118,6 +119,16 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 Type: files; Name: "{app}\data"
 Type: files; Name: "{app}\data_config"
 Type: files; Name: "{app}\log.txt"
+Type: files; Name: "{app}\log_start0.txt"
+Type: files; Name: "{app}\log_start1.txt"
+Type: files; Name: "{app}\log_start2.txt"
+Type: files; Name: "{app}\log_start3.txt"
+Type: files; Name: "{app}\log_start4.txt"
+Type: files; Name: "{app}\log_start5.txt"
+Type: files; Name: "{app}\log_start6.txt"
+Type: files; Name: "{app}\log_start7.txt"
+Type: files; Name: "{app}\log_start8.txt"
+Type: files; Name: "{app}\log_start9.txt"
 Type: filesandordirs; Name: "{app}\DebugLogs"
 Type: filesandordirs; Name: "{app}\tupdates"
 Type: filesandordirs; Name: "{app}\tdata"
@@ -125,6 +136,26 @@ Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
 Type: filesandordirs; Name: "{app}\modules"
 Type: dirifempty; Name: "{app}"
+Type: files; Name: "{userappdata}\{#MyAppName}\data"
+Type: files; Name: "{userappdata}\{#MyAppName}\data_config"
+Type: files; Name: "{userappdata}\{#MyAppName}\log.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start0.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start1.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start2.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start3.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start4.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start5.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start6.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start7.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start8.txt"
+Type: files; Name: "{userappdata}\{#MyAppName}\log_start9.txt"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\DebugLogs"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tupdates"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdata"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tcache"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdumps"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\modules"
+Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
 
 [Code]
 function HasWebView2At(Root: Integer): Boolean;

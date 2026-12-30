@@ -4,6 +4,8 @@
 #include "boxes/translate_box.h"
 #include "apiwrap.h"
 #include "api/api_transcribes.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
 #include "data/data_peer.h"
@@ -50,6 +52,11 @@ Surface CurrentSurface(not_null<const HistoryItem*> item) {
 		if (entry.shown && !entry.pending && !entry.failed && !entry.result.isEmpty()) return Surface::Transcript;
 	}
 	return Surface::Message;
+}
+bool LocalTranscript(not_null<HistoryItem*> item) {
+	if (CurrentSurface(item) != Surface::Transcript) return false;
+	const auto &voice = item->history()->session().api().transcribes().entry(item);
+	return voice.local || voice.unigram;
 }
 void Refresh(not_null<HistoryItem*> item);
 class Engine;
@@ -143,6 +150,7 @@ TextWithEntities AuxiliaryText(not_null<const HistoryItem*> item, const TextWith
 	return entry && entry->surface != Surface::Message && entry->source == source ? entry->text : source;
 }
 TextWithEntities MessageSource(not_null<const HistoryItem*> item) {
+	if (!item->computeUnavailableReason().isEmpty()) return {};
 	switch (CurrentSurface(item)) {
 	case Surface::Summary: return item->summaryEntry().result;
 	case Surface::Transcript: return { item->history()->session().api().transcribes().entry(const_cast<HistoryItem*>(item.get())).result };
@@ -183,6 +191,15 @@ uint64 PollTranslationVersion(not_null<const HistoryItem*> item) {
 }
 
 void TranslateMessage(not_null<HistoryItem*> item, LanguageId to, Provider provider, bool manual, Fn<void(bool)> done) {
+	const auto history = item->history();
+	if (!item->computeUnavailableReason().isEmpty()
+		|| (!manual && (history->translatedTo() != to
+			|| !Core::App().settings().translateChatEnabled()
+			|| history->peer->translationFlag() == PeerData::TranslationFlag::Disabled
+			|| LocalTranscript(item)))) {
+		if (done) done(false);
+		return;
+	}
 	const auto engine = Get(&item->history()->session());
 	const auto weak = QPointer<Engine>(engine);
 	const auto id = item->fullId();
@@ -348,7 +365,7 @@ QString MessageContext(not_null<Main::Session*> session, uint64 peerId, int64 ms
 	for (const auto &block : history->blocks) {
 		for (const auto &view : block->messages) {
 			const auto item = view->data();
-			if (item->isService() || (msgId && item->id.bare >= msgId)) continue;
+			if (item->isService() || (msgId && item->id.bare >= msgId) || LocalTranscript(item)) continue;
 			const auto text = MessageSource(item).text;
 			if (text.trimmed().isEmpty()) continue;
 			context.push_back(text);

@@ -8,26 +8,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_folder.h"
 #include "unigram/settings/local_folders.h"
 
-#include "data/data_session.h"
-#include "data/data_channel.h"
-#include "data/data_histories.h"
+#include "apiwrap.h"
 #include "data/data_changes.h"
-#include "dialogs/dialogs_key.h"
+#include "data/data_histories.h"
+#include "data/data_session.h"
 #include "dialogs/ui/dialogs_layout.h"
+#include "dialogs/dialogs_key.h"
 #include "history/history.h"
 #include "history/history_item.h"
-#include "ui/painter.h"
-#include "ui/text/text_options.h"
-#include "ui/text/text_utilities.h"
 #include "lang/lang_keys.h"
-#include "storage/storage_facade.h"
-#include "core/application.h"
-#include "core/core_settings.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
-#include "mtproto/mtproto_config.h"
-#include "apiwrap.h"
-#include "mainwidget.h"
+#include "ui/text/text_options.h"
+#include "ui/painter.h"
+
 #include "styles/style_dialogs.h"
 
 namespace Data {
@@ -58,9 +52,12 @@ constexpr auto kShowChatNamesCount = 8;
 		return {};
 	}
 
+	const auto chats = folder->chatsList();
+	const auto &all = chats->indexed()->all();
+	const auto hidden = all.fullSize() - all.size();
 	const auto count = std::max(
 		int(list.size()),
-		folder->chatsList()->fullSize().current());
+		chats->fullSize().current() - hidden);
 
 	const auto throwAwayLastName = (list.size() > 1)
 		&& (count == list.size() + 1);
@@ -71,9 +68,12 @@ constexpr auto kShowChatNamesCount = 8;
 	);
 	const auto wrapName = [](not_null<History*> history) {
 		const auto name = history->peer->name();
+		const auto unread = !history->pendingClear()
+			&& !history->pendingRemoval()
+			&& history->chatListBadgesState().unread;
 		return st::wrap_rtl(TextWithEntities{
 			.text = name,
-			.entities = (history->chatListBadgesState().unread
+			.entities = (unread
 				? EntitiesInText{
 					{ EntityType::Semibold, 0, int(name.size()), QString() },
 					{ EntityType::Colorized, 0, int(name.size()), QString() },
@@ -132,10 +132,11 @@ Folder::Folder(not_null<Session*> owner, FolderId id)
 
 	_chatsList.setAllAreMuted(true);
 
-	_chatsList.unreadStateChanges(
-	) | rpl::filter([=] {
-		return inChatList();
-	}) | rpl::on_next([=](const Dialogs::UnreadState &old) {
+	_chatsList.visibleUnreadStateValue(
+	) | rpl::combine_previous(
+	) | rpl::filter([=] { return inChatList(); }) | rpl::on_next([=](
+			const Dialogs::UnreadState &old,
+			const Dialogs::UnreadState &) {
 		++_chatListViewVersion;
 		notifyUnreadStateChange(old);
 	}, _lifetime);
@@ -162,7 +163,7 @@ void Folder::indexNameParts() {
 }
 
 void Folder::registerOne(not_null<History*> history) {
-	if (_chatsList.indexed()->size() == 1) {
+	if (_chatsList.indexed()->all().fullSize() == 1) {
 		updateChatListSortPosition();
 		if (!_chatsList.cloudUnreadKnown()) {
 			owner().histories().requestDialogEntry(this);
@@ -242,7 +243,7 @@ void Folder::chatListPreloadData() {
 }
 
 void Folder::paintUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		const Dialogs::Ui::PaintContext &context) const {
 	paintUserpic(
@@ -252,12 +253,12 @@ void Folder::paintUserpic(
 		context.st->photoSize);
 }
 
-void Folder::paintUserpic(Painter &p, int x, int y, int size) const {
+void Folder::paintUserpic(QPainter &p, int x, int y, int size) const {
 	paintUserpic(p, x, y, size, nullptr, nullptr);
 }
 
 void Folder::paintUserpic(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int size,
@@ -267,7 +268,7 @@ void Folder::paintUserpic(
 }
 
 void Folder::paintUserpic(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int size,
@@ -276,7 +277,7 @@ void Folder::paintUserpic(
 	p.setPen(Qt::NoPen);
 	p.setBrush(overrideBg ? *overrideBg : st::historyPeerArchiveUserpicBg);
 	{
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
 		p.drawEllipse(x, y, size, size);
 	}
 	if (size == st::defaultDialogRow.photoSize) {
@@ -388,12 +389,12 @@ bool Folder::shouldBeInChatList() const {
 }
 
 Dialogs::UnreadState Folder::chatListUnreadState() const {
-	return _chatsList.unreadState();
+	return _chatsList.visibleUnreadState();
 }
 
 Dialogs::BadgesState Folder::chatListBadgesState() const {
 	auto result = Dialogs::BadgesForUnread(
-		chatListUnreadState(),
+		_chatsList.visibleUnreadState(),
 		Dialogs::CountInBadge::Chats,
 		Dialogs::IncludeInBadge::All);
 	result.unreadMuted

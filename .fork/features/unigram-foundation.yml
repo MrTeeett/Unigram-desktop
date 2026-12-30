@@ -9,7 +9,6 @@ platforms:
 owners:
   - desktop-foundation
 owned_paths:
-  - .fork/patches/ffmpeg-chnl-result.patch
   - .fork/contracts/translation-providers.v1.json
   - .fork/contracts.lock.json
   - .fork/schemas/translation-provider-catalog.schema.json
@@ -26,11 +25,9 @@ owned_paths:
   - Telegram/SourceFiles/unigram/contracts/unigram_translation_provider.h
   - Telegram/cmake/unigram.cmake
 integration_paths:
-  - Telegram/build/prepare/prepare.py
   - .gitattributes
   - .gitmodules
 hooks:
-  - unigram-ffmpeg-channel-layout-result
   - unigram-patch-line-endings
   - unigram-foundation-cmake
   - unigram-build-artifacts-ignore
@@ -40,9 +37,6 @@ dependencies:
   - repository: nx-shared
     commit: de1bc1313ac189d35da8285d1a19629402d96856
 acceptance_tests:
-  - id: ffmpeg-channel-layout-build
-    kind: build
-    requirement: Rebuild FFmpeg 8.1.3 with no uninitialized return value in mov_read_chnl; preserve the channel-layout parser result.
   - id: shared-contract-lock
     kind: static
     command: python3 .fork/tests/check_contract_lock.py

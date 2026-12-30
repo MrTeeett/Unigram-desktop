@@ -39,6 +39,7 @@ namespace Core {
 
 inline constexpr auto kScreenReaderModeDisabledKey
 	= "screen-reader-mode-disabled"_cs;
+inline constexpr auto kTranslateButtonChosenKey = "translate_button_chosen"_cs;
 
 struct WindowPosition {
 	int32 moncrc = 0;
@@ -425,6 +426,13 @@ public:
 	[[nodiscard]] Ui::SendFilesWay sendFilesWay() const {
 		return _sendFilesWay;
 	}
+	[[nodiscard]] bool sendSilentByDefault() const {
+		return _sendSilentByDefault;
+	}
+	void setSendSilentByDefault(bool silent) {
+		_sendSilentByDefault = silent;
+	}
+
 	void setSendSubmitWay(Ui::InputSubmitSettings value) {
 		_sendSubmitWay = value;
 	}
@@ -533,6 +541,13 @@ public:
 	}
 	[[nodiscard]] rpl::producer<bool> cornerReplyValue() const {
 		return _cornerReply.value();
+	}
+	void setPlainMode(bool value);
+	[[nodiscard]] bool plainMode() const {
+		return _plainMode.current();
+	}
+	[[nodiscard]] rpl::producer<bool> plainModeValue() const {
+		return _plainMode.value();
 	}
 	void setPullToNextChannel(bool value) {
 		_pullToNextChannel = value;
@@ -1111,6 +1126,7 @@ private:
 	crl::time _groupCallPushToTalkDelay = 20;
 	Window::Theme::AccentColors _themesAccentColors;
 	bool _lastSeenWarningSeen = false;
+	bool _sendSilentByDefault = false;
 	Ui::SendFilesWay _sendFilesWay = Ui::SendFilesWay();
 	rpl::variable<Ui::InputSubmitSettings> _sendSubmitWay
 		= Ui::InputSubmitSettings();
@@ -1125,6 +1141,7 @@ private:
 	bool _suggestStickersByEmoji = true;
 	bool _suggestAnimatedEmoji = true;
 	rpl::variable<bool> _cornerReply = true;
+	rpl::variable<bool> _plainMode = false;
 	rpl::variable<bool> _cornerReaction = true;
 	rpl::variable<bool> _pullToNextChannel = true;
 	rpl::variable<bool> _spellcheckerEnabled = true;
@@ -1166,11 +1183,11 @@ private:
 	rpl::variable<Media::OrderMode> _playerOrderMode;
 	bool _macWarnBeforeQuit = true;
 	std::vector<uint64> _accountsOrder;
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 	bool _hardwareAcceleratedVideo = true;
-#else // Q_OS_MAC
+#else // Q_OS_MACOS
 	bool _hardwareAcceleratedVideo = false;
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 	HistoryView::DoubleClickQuickAction _chatQuickAction
 		= HistoryView::DoubleClickQuickAction();
 	bool _translateButtonEnabled = false;

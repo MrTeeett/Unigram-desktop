@@ -8,8 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "unigram/translation/message_translation.h"
 #include "history/view/history_view_translate_tracker.h"
 
-#include "apiwrap.h"
 #include "api/api_transcribes.h"
+#include "apiwrap.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_changes.h"
@@ -19,10 +19,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_media_types.h"
 #include "data/data_peer_values.h" // Data::AmPremiumValue.
 #include "data/data_session.h"
+#include "history/view/history_view_element.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
-#include "history/view/history_view_element.h"
 #include "iv/iv_rich_page.h"
 #include "lang/translate_provider.h"
 #include "main/main_session.h"
@@ -38,6 +38,43 @@ constexpr auto kMaxCheckInBunch = 100;
 constexpr auto kRequestLengthLimit = 24 * 1024;
 constexpr auto kRequestCountLimit = 20;
 
+struct TranslationSource {
+	TextWithEntities text;
+	std::shared_ptr<const Iv::RichPage> page;
+
+	friend inline bool operator==(
+		const TranslationSource &,
+		const TranslationSource &) = default;
+};
+
+[[nodiscard]] HistoryItem *LookupTranslatable(
+		not_null<Data::Session*> owner,
+		FullMsgId id,
+		LanguageId to) {
+	const auto item = owner->message(id);
+	const auto translation = item ? item->translation() : nullptr;
+	if (!translation || !translation->requested) {
+		return nullptr;
+	} else if (item->history()->translatedTo() == to
+		&& item->computeUnavailableReason().isEmpty()) {
+		return (translation->to == to) ? item : nullptr;
+	}
+	item->translationShowRequiresRequest({});
+	return nullptr;
+}
+
+[[nodiscard]] TranslationSource LookupSource(not_null<HistoryItem*> item) {
+	auto text = item->originalText();
+	// Syntax highlighting adds these without an edit.
+	text.entities.erase(
+		ranges::remove(
+			text.entities,
+			EntityType::Colorized,
+			&EntityInText::type),
+		text.entities.end());
+	return { .text = std::move(text), .page = item->richPage() };
+}
+
 } // namespace
 
 TranslateTracker::TranslateTracker(not_null<History*> history)
@@ -49,6 +86,7 @@ TranslateTracker::TranslateTracker(not_null<History*> history)
 	&_history->session(),
 	_history->peer))
 , _api(&_history->session().mtp())
+, _shownTo(_history->translatedTo())
 , _limit(kEnoughForRecognition) {
 	setup();
 }
@@ -70,26 +108,40 @@ void TranslateTracker::setup() {
 		return (data.value & ChannelDataFlag::AutoTranslation);
 	}) | rpl::distinct_until_changed();
 
-	using namespace rpl::mappers;
-	_trackingLanguage = rpl::combine(
+	_tracking = rpl::combine(
 		Core::App().settings().translateChatEnabledValue(),
 		Data::AmPremiumValue(&_history->session()),
 		std::move(autoTranslationValue),
-		Unigram::Translation::SelectedProviderValue(
-		) | rpl::map([](Unigram::Translation::Provider provider) {
-			return std::pair{
-				Unigram::Translation::Option(u"TelegramUIAutoTranslate"_q).toBool(true),
-				Unigram::Translation::IsCloudProvider(provider),
-			};
-		}),
-		[](bool enabled, bool premium, auto server, std::pair<bool, bool> donor) {
-			return enabled && donor.first && (premium || server || donor.second);
-		});
-	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
+		Unigram::Translation::SelectedProviderValue(),
+		rpl::single(
+			rpl::empty
+		) | rpl::then(_history->session().changes().realtimeHistoryUpdates(
+			Data::HistoryUpdate::Flag::TranslatedTo
+		) | rpl::filter([=](const Data::HistoryUpdate &update) {
+			return (update.history == _history);
+		}) | rpl::to_empty)
+	) | rpl::map([=](
+			bool enabled,
+			bool premium,
+			const auto &automatic,
+			Unigram::Translation::Provider provider,
+			rpl::empty_value) {
+		return _history->newsTranslateTo()
+			? Tracking::News
+			: (enabled && Unigram::Translation::Option(u"TelegramUIAutoTranslate"_q).toBool(true)
+				&& (premium || automatic || Unigram::Translation::IsCloudProvider(provider)))
+			? Tracking::Chat
+			: Tracking::None;
+	});
+	_tracking.value() | rpl::on_next([=](Tracking tracking) {
 		_trackingLifetime.destroy();
-		if (tracking) {
-			recognizeCollected();
-			trackSkipLanguages();
+		if (tracking != Tracking::None) {
+			cancelToRequest();
+			cancelSentRequest();
+			if (tracking == Tracking::Chat) {
+				recognizeCollected();
+				trackSkipLanguages();
+			}
 			trackTranslationDisabled();
 		} else {
 			checkRecognized({});
@@ -110,12 +162,14 @@ bool TranslateTracker::enoughForRecognition() const {
 
 void TranslateTracker::startBunch() {
 	_addedInBunch = 0;
-	_bunchTranslatedTo = _history->translatedTo();
 	++_generation;
 }
 
 bool TranslateTracker::add(not_null<Element*> view) {
-	const auto item = view->data();
+	const auto text = _history->newsTranslateTo()
+		? view->textItem()
+		: nullptr;
+	const auto item = text ? not_null(text) : view->data();
 	const auto only = view->isOnlyEmojiAndSpaces();
 	if (only != OnlyEmojiAndSpaces::Unknown) {
 		item->cacheOnlyEmojiAndSpaces(only == OnlyEmojiAndSpaces::Yes);
@@ -133,17 +187,14 @@ bool TranslateTracker::add(
 	Expects(_addedInBunch >= 0);
 
 	const auto cloudAutomatic = Unigram::Translation::IsCloudProvider(Unigram::Translation::SelectedProvider());
-	if ((item->out()
-			&& (cloudAutomatic || !item->history()->peer->autoTranslation()))
+	const auto news = !!_history->newsTranslateTo();
+	if (news && item->history() != _history) {
+		return false;
+	} else if ((item->out() && (cloudAutomatic || !item->history()->peer->autoTranslation()))
 		|| item->isService()
 		|| !item->isRegular()
 		|| (item->isOnlyEmojiAndSpaces() && !Unigram::Translation::HasAuxiliarySource(item))) {
 		return false;
-	}
-	if (item->translationShowRequiresCheck(
-			_bunchTranslatedTo,
-			_providerCacheTag)) {
-		_switchTranslations[item] = _bunchTranslatedTo;
 	}
 	if (!skipDependencies) {
 		if (const auto reply = item->Get<HistoryMessageReply>()) {
@@ -163,53 +214,59 @@ bool TranslateTracker::add(
 		}
 #endif
 	}
-	const auto id = item->fullId();
-	const auto i = _itemsForRecognize.find(id);
-	if (i != end(_itemsForRecognize)) {
-		i->second.generation = _generation;
-		return true;
+	if (!item->computeUnavailableReason().isEmpty()) {
+		return false;
 	}
-	const auto text = Unigram::Translation::MessageSource(item).text;
-	_itemsForRecognize.emplace(id, ItemForRecognize{
-		.generation = _generation,
-		.id = (_trackingLanguage.current()
-			? Platform::Language::Recognize(text)
-			: MaybeLanguageId{ text }),
-	});
-	++_addedInBunch;
+	const auto [i, added] = _itemsForRecognize.emplace(item->fullId());
+	auto &entry = i->second;
+	entry.generation = _generation;
+	if (entry.text != Unigram::Translation::MessageSource(item).text) {
+		entry.text = Unigram::Translation::MessageSource(item).text;
+		entry.language = std::nullopt;
+	}
+	if (_tracking.current() != Tracking::None) {
+		recognize(entry);
+	}
+	if (added) {
+		++_addedInBunch;
+	}
+	const auto excluded = news
+		&& !_history->offerNewsTranslation(recognize(entry));
+	if (_shownTo != _history->translatedTo()) {
+		_shownTo = _history->translatedTo();
+		_shownToChanged = true;
+	}
+	const auto to = excluded ? LanguageId() : _shownTo;
+	if (item->history()->translatedTo() == _shownTo
+		&& (item->translationShowRequiresCheck(to, _providerCacheTag)
+			|| (_shownToChanged && entry.shown != to))) {
+		_switchTranslations[item] = {
+			.to = to,
+			.summary = (news && !excluded)
+				|| !item->history()->newsTranslateTo(),
+		};
+	}
+	entry.shown = to;
 	return true;
 }
 
 void TranslateTracker::switchTranslation(
 		not_null<HistoryItem*> item,
-		LanguageId id) {
-	if (Unigram::Translation::SelectedProvider()
-			== Unigram::Translation::Provider::kTelegram) {
+		TranslationSwitch data) {
+	if (data.summary && Unigram::Translation::SelectedProvider() == Unigram::Translation::Provider::kTelegram) {
 		_history->session().api().transcribes().checkSummaryToTranslate(
 			item->fullId());
 	}
+	const auto translation = item->translation();
+	const auto shown = data.to && translation && translation->used;
+	const auto id = data.to;
 	if (item->translationShowRequiresRequest(id, _providerCacheTag)) {
-		if (!_provider->supportsMessageId()
-				&& (item->richPage() || (item->media() && item->media()->poll())
-					|| Unigram::Translation::HasAuxiliarySource(item))) {
-			const auto cacheTag = _providerCacheTag;
-			const auto owner = &_history->owner();
-			const auto fullId = item->fullId();
-			Unigram::Translation::TranslateMessage(item, id,
-				Unigram::Translation::AutomaticProviderFor(&_history->session(), _history->peer->id), false,
-				[=](bool success) {
-					if (const auto current = owner->message(fullId)) {
-						current->translationDone(id, success
-							? current->originalText() : TextWithEntities(), cacheTag);
-					}
-				});
-			return;
-		}
 		_itemsToRequest.emplace(item->fullId(), ItemToRequest{
 			.length = int(item->originalText().text.size()),
-			.rich = (_provider->supportsMessageId()
-				&& (item->richPage() != nullptr)),
 		});
+	} else if (shown) {
+		// This list could lay the text out while its language was not shown.
+		_history->owner().requestItemTextRefresh(item);
 	}
 }
 
@@ -218,14 +275,14 @@ void TranslateTracker::finishBunch() {
 		accumulate_max(_limit, _addedInBunch + kEnoughForRecognition);
 		_addedInBunch = -1;
 		applyLimit();
-		if (_trackingLanguage.current()) {
+		if (_tracking.current() == Tracking::Chat) {
 			checkRecognized();
 		}
 	}
 	if (!_switchTranslations.empty()) {
 		auto switching = base::take(_switchTranslations);
-		for (const auto &[item, id] : switching) {
-			switchTranslation(item, id);
+		for (const auto &[item, data] : switching) {
+			switchTranslation(item, data);
 		}
 		_switchTranslations = std::move(switching);
 		_switchTranslations.clear();
@@ -321,7 +378,10 @@ void TranslateTracker::refreshAutomaticProvider() {
 	const auto owner = &_history->owner();
 	for (const auto &[id, entry] : _itemsForRecognize) {
 		if (const auto item = owner->message(id)) {
-			switchTranslation(item, translatedTo);
+			switchTranslation(item, {
+				.to = _history->newsTranslateTo() ? entry.shown : translatedTo,
+				.summary = !_history->newsTranslateTo() || bool(entry.shown),
+			});
 		}
 	}
 	requestSome();
@@ -353,17 +413,26 @@ void TranslateTracker::requestSome() {
 	if (!to) {
 		cancelToRequest();
 		return;
+	} else if (_history->newsTranslateTo()
+		&& (_history->peer->translationFlag()
+			!= PeerData::TranslationFlag::Enabled)) {
+		return;
 	}
 	_requested.clear();
 	_requested.reserve(_itemsToRequest.size());
 	const auto session = &_history->session();
+	const auto owner = &session->data();
+	const auto isRich = [&](FullMsgId id) {
+		const auto item = owner->message(id);
+		return _provider->supportsMessageId() && item && item->richPage();
+	};
 	const auto peerId = _itemsToRequest.back().first.peer;
-	const auto rich = _itemsToRequest.back().second.rich;
+	const auto rich = isRich(_itemsToRequest.back().first);
 	auto length = 0;
 	for (auto i = _itemsToRequest.end(); i != _itemsToRequest.begin();) {
 		--i;
 		if (i->first.peer != peerId
-			|| i->second.rich != rich) {
+			|| isRich(i->first) != rich) {
 			break;
 		}
 		length += i->second.length;
@@ -381,15 +450,28 @@ void TranslateTracker::requestSome() {
 		requestSomeRich(to, peerId);
 		return;
 	}
-	const auto owner = &session->data();
 	auto requests = std::vector<Ui::TranslateProviderRequest>();
 	requests.reserve(_requested.size());
 	auto ids = std::vector<FullMsgId>();
 	ids.reserve(_requested.size());
-	auto sourceTexts = std::vector<QString>();
-	sourceTexts.reserve(_requested.size());
+	auto sources = std::vector<TranslationSource>();
+	sources.reserve(_requested.size());
 	for (const auto &id : _requested) {
-		if (const auto item = owner->message(id)) {
+		if (const auto item = LookupTranslatable(owner, id, to)) {
+			if (!_provider->supportsMessageId()
+					&& (item->richPage() || (item->media() && item->media()->poll())
+						|| Unigram::Translation::HasAuxiliarySource(item))) {
+				const auto tag = _providerCacheTag;
+				const auto fullId = item->fullId();
+				const auto provider = Unigram::Translation::AutomaticProviderFor(session, peerId);
+				Unigram::Translation::TranslateMessage(item, to, provider, false, [=](bool success) {
+					if (const auto current = LookupTranslatable(owner, fullId, to)) {
+						current->translationDone(to, success
+							? current->originalText() : TextWithEntities(), tag);
+					}
+				});
+				continue;
+			}
 			const auto original = item->originalText();
 			auto prepared = Ui::PrepareTranslateProviderRequest(
 				_provider.get(),
@@ -400,7 +482,7 @@ void TranslateTracker::requestSome() {
 			prepared.msgId = id.msg.bare;
 			requests.push_back(std::move(prepared));
 			ids.push_back(id);
-			sourceTexts.push_back(original.text);
+			sources.push_back(LookupSource(item));
 		}
 	}
 	_requested = std::move(ids);
@@ -421,12 +503,8 @@ void TranslateTracker::requestSome() {
 			if (index < 0 || index >= _requested.size()) {
 				return;
 			}
-			const auto &id = _requested[index];
-			if (const auto item = owner->message(id)) {
-				if (_providerCacheTag != providerCacheTag
-					|| item->originalText().text != sourceTexts[index]) {
-					return;
-				}
+			const auto item = owner->message(_requested[index]);
+			if (item && _providerCacheTag == providerCacheTag && LookupSource(item) == sources[index]) {
 				item->translationDone(
 					to,
 					Unigram::Translation::WithOriginal(item->originalText(), result.text.value_or(TextWithEntities()), false),
@@ -464,11 +542,14 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 	mtpIds.reserve(_requested.size());
 	auto ids = std::vector<FullMsgId>();
 	ids.reserve(_requested.size());
+	auto sources = std::vector<TranslationSource>();
+	sources.reserve(_requested.size());
 	for (const auto &id : _requested) {
-		const auto item = owner->message(id);
+		const auto item = LookupTranslatable(owner, id, to);
 		if (item && item->richPage()) {
 			mtpIds.push_back(MTP_int(id.msg));
 			ids.push_back(id);
+			sources.push_back(LookupSource(item));
 		}
 	}
 	_requested = std::move(ids);
@@ -478,49 +559,39 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 	}
 	_requestInProcess = true;
 	const auto requestToken = ++_requestToken;
-	const auto finish = [=] {
+	const auto finish = [=](const QVector<MTPRichMessage> &list) {
+		if (!_requestInProcess || (_requestToken != requestToken)) {
+			return;
+		}
+		for (auto i = 0, count = int(_requested.size()); i != count; ++i) {
+			const auto item = owner->message(_requested[i]);
+			if (item && _providerCacheTag == providerCacheTag && LookupSource(item) == sources[i]) {
+				item->translationDone(to, (i < list.size())
+					? Iv::ParseRichPage(session, list[i])
+					: nullptr, providerCacheTag);
+			}
+		}
 		_richRequestId = 0;
 		_requestInProcess = false;
 		_requested.clear();
 		requestSome();
 	};
 	using Flag = MTPmessages_TranslateRichMessage::Flag;
+	const auto ref = this->ref();
 	_richRequestId = _api.request(MTPmessages_TranslateRichMessage(
-		MTP_flags(Flag::f_peer | Flag::f_id),
+		MTP_flags(Flag::f_peer
+			| Flag::f_id
+			| (ref.isEmpty() ? Flag() : Flag::f_ref)),
 		peer->input(),
 		MTP_vector<MTPint>(mtpIds),
 		MTPVector<MTPInputRichMessage>(),
 		MTP_string(to.twoLetterCode()),
-		MTPstring()
+		MTPstring(), // tone
+		MTP_string(ref)
 	)).done([=](const MTPmessages_TranslatedRichMessage &result) {
-		if (!_requestInProcess || (_requestToken != requestToken)) {
-			return;
-		}
-		const auto &list = result.data().vresult().v;
-		for (auto i = 0, count = int(_requested.size()); i != count; ++i) {
-			if (const auto item = owner->message(_requested[i])) {
-				item->translationDone(
-					to,
-					(i < list.size())
-						? Iv::ParseRichPage(session, list[i])
-						: nullptr,
-					providerCacheTag);
-			}
-		}
-		finish();
-	}).fail([=](const MTP::Error &) {
-		if (!_requestInProcess || (_requestToken != requestToken)) {
-			return;
-		}
-		for (const auto &id : _requested) {
-			if (const auto item = owner->message(id)) {
-				item->translationDone(
-					to,
-					TextWithEntities(),
-					providerCacheTag);
-			}
-		}
-		finish();
+		finish(result.data().vresult().v);
+	}).fail([=] {
+		finish({});
 	}).send();
 }
 
@@ -557,10 +628,19 @@ void TranslateTracker::applyLimit() {
 
 void TranslateTracker::recognizeCollected() {
 	for (auto &[id, entry] : _itemsForRecognize) {
-		if (const auto text = std::get_if<QString>(&entry.id)) {
-			entry.id = Platform::Language::Recognize(*text);
-		}
+		recognize(entry);
 	}
+}
+
+LanguageId TranslateTracker::recognize(ItemForRecognize &entry) {
+	if (!entry.language) {
+		entry.language = Platform::Language::Recognize(entry.text);
+	}
+	return *entry.language;
+}
+
+QString TranslateTracker::ref() const {
+	return _history->newsTranslateTo() ? u"news"_q : QString();
 }
 
 void TranslateTracker::trackSkipLanguages() {
@@ -573,6 +653,9 @@ void TranslateTracker::trackSkipLanguages() {
 			&& wasOfferedFrom
 			&& !_history->translateOfferedFrom()) {
 			stopAndRevert();
+			Unigram::Translation::CancelDialogTranslation(
+				&_history->session(),
+				_history->peer->id);
 		}
 	}, _trackingLifetime);
 }
@@ -582,21 +665,27 @@ void TranslateTracker::trackTranslationDisabled() {
 	const auto revokeIfDisabled = [=] {
 		using TranslationFlag = PeerData::TranslationFlag;
 		if (_history->peer->translationFlag() == TranslationFlag::Disabled) {
-			Unigram::Translation::CancelDialogTranslation(
-				&_history->session(),
-				_history->peer->id);
 			if (_history->translatedTo()) {
 				stopAndRevert();
 			}
+			Unigram::Translation::CancelDialogTranslation(
+				&_history->session(),
+				_history->peer->id);
 		}
 	};
 	revokeIfDisabled();
 	_history->session().changes().peerFlagsValue(
 		_history->peer,
 		PeerFlag::TranslationDisabled
-	) | rpl::skip(1) | rpl::on_next(
-		revokeIfDisabled,
-		_trackingLifetime);
+	) | rpl::skip(1) | rpl::on_next([=] {
+		using TranslationFlag = PeerData::TranslationFlag;
+		if (_history->peer->translationFlag() == TranslationFlag::Disabled) {
+			_history->finishNewsTranslation();
+			revokeIfDisabled();
+		} else {
+			requestSome();
+		}
+	}, _trackingLifetime);
 }
 
 void TranslateTracker::checkRecognized() {
@@ -604,15 +693,15 @@ void TranslateTracker::checkRecognized() {
 }
 
 void TranslateTracker::checkRecognized(const std::vector<LanguageId> &skip) {
-	if (!_trackingLanguage.current()) {
+	if (_tracking.current() == Tracking::None) {
 		_history->translateOfferFrom({});
 		return;
 	}
 	auto languages = base::flat_map<LanguageId, int>();
 	for (const auto &[id, entry] : _itemsForRecognize) {
-		if (const auto id = std::get_if<LanguageId>(&entry.id)) {
-			if (*id && !ranges::contains(skip, *id)) {
-				++languages[*id];
+		if (const auto language = entry.language.value_or(LanguageId())) {
+			if (!ranges::contains(skip, language)) {
+				++languages[language];
 			}
 		}
 	}

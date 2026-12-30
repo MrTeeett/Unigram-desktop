@@ -272,6 +272,7 @@ if defined UnigramRuntimePack (
 
 if %BuildUWP% equ 0 (
   call :sign "Updater.exe"
+  call :sign "modules\%Platform%\TelegramWidgetHelper.exe"
 
   if %AlphaVersion% equ 0 (
     if not defined UnigramWebView2Installer (
@@ -283,9 +284,9 @@ if %BuildUWP% equ 0 (
   )
 
   if %BuildARM% neq 0 (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -path "modules\%Platform%\TelegramWidgetHelper.exe" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   ) else (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe %UnigramRuntimePack% -path "modules\%Platform%\TelegramWidgetHelper.exe" -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   )
   call :signupdate
   call Packer.exe -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -unsigned "%UpdateFile%.unsigned" -embed-signatures %ReleaseCloudKeyId%:release-cloud.sig -local-key "%ReleaseLocalKey%" -local-key-id %ReleaseLocalKeyId% || goto error
@@ -306,6 +307,7 @@ if %BuildUWP% equ 0 (
   )
 ) else (
   call :sign "StartupTask.exe"
+  call :sign "modules\%Platform%\TelegramWidgetHelper.exe"
 )
 
 for /f ^"usebackq^ eol^=^
@@ -327,7 +329,9 @@ if %BuildUWP% neq 0 (
   cd "%HomePath%"
 
   if %BuildARM% equ 0 (
-    mkdir "%ReleasePath%\AppX\modules\%Platform%\d3d"
+    mkdir "%ReleasePath%\AppX\modules\%Platform%\d3d" || goto error
+  ) else (
+    mkdir "%ReleasePath%\AppX\modules\%Platform%" || goto error
   )
   xcopy "Resources\uwp\AppX\*" "%ReleasePath%\AppX\" /E
   set "ResourcePath=%ReleasePath%\AppX\AppxManifest.xml"
@@ -339,6 +343,7 @@ if %BuildUWP% neq 0 (
   if defined UnigramRuntimePack xcopy "%ReleasePath%\unigram-xray" "%ReleasePath%\AppX\unigram-xray\" /E /I /Y || goto error
   for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" xcopy "%ReleasePath%\%%L" "%ReleasePath%\AppX\" || goto error
   xcopy "%ReleasePath%\StartupTask.exe" "%ReleasePath%\AppX\"
+  xcopy "%ReleasePath%\modules\%Platform%\TelegramWidgetHelper.exe" "%ReleasePath%\AppX\modules\%Platform%\" || goto error
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%ReleasePath%\AppX\modules\%Platform%\d3d\"
   )
@@ -365,7 +370,7 @@ if %BuildUWP% neq 0 (
   if not exist "%ReleasePath%\deploy" mkdir "%ReleasePath%\deploy"
   if not exist "%ReleasePath%\deploy\%AppVersionStrMajor%" mkdir "%ReleasePath%\deploy\%AppVersionStrMajor%"
   if %BuildARM% neq 0 (
-    mkdir "%DeployPath%\%BinaryName%" || goto error
+    mkdir "%DeployPath%\%BinaryName%\modules\%Platform%" || goto error
   ) else (
     mkdir "%DeployPath%\%BinaryName%\modules\%Platform%\d3d" || goto error
   )
@@ -374,6 +379,7 @@ if %BuildUWP% neq 0 (
   if defined UnigramRuntimePack move "%ReleasePath%\unigram_gguf.dll" "%DeployPath%\%BinaryName%\" || goto error
   if defined UnigramRuntimePack move "%ReleasePath%\unigram-xray" "%DeployPath%\%BinaryName%\unigram-xray" || goto error
   for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%ReleasePath%\%%L" move "%ReleasePath%\%%L" "%DeployPath%\%BinaryName%\" || goto error
+  xcopy "%ReleasePath%\modules\%Platform%\TelegramWidgetHelper.exe" "%DeployPath%\%BinaryName%\modules\%Platform%\" || goto error
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%DeployPath%\%BinaryName%\modules\%Platform%\d3d\" || goto error
   )

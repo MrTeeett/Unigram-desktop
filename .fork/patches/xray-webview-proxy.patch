@@ -91,14 +91,14 @@
  	bool _debug = false;
  	bool _destroying = false;
  	bool _permissionAsking = false;
-@@ -391,6 +392,7 @@
+@@ -403,6 +404,7 @@
  , _readyHandler(std::move(readyHandler))
  , _opaqueBg(config.opaqueBg)
  , _restrictedOrigin(std::move(config.restrictedOrigin))
 +, _proxy(std::move(config.proxy))
- , _debug(config.debug) {
+ , _debug(config.debug)
+ , _savedPermissionsTimer([=] { fireReady(); }) {
  	saveThis(this);
- 	setOpaqueBg(_opaqueBg);
 @@ -510,6 +512,13 @@
  		}
  	}

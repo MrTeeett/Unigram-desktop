@@ -4,9 +4,9 @@
   "canonical_url": "https://github.com/telegramdesktop/tdesktop.git",
   "tracked_ref": "refs/tags/v*",
   "integrated": {
-    "tag": "v7.4.4",
-    "commit": "bf4f714036f21c750d535dab199c811b3f9bfdd4",
-    "version": "7.4.4"
+    "tag": "v7.6.0",
+    "commit": "9c7a5c6e2981217889822d18931b10a25316fadd",
+    "version": "7.6.0"
   },
   "probe": {
     "ref": "refs/heads/dev",

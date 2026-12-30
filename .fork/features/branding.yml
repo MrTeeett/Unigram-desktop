@@ -133,6 +133,7 @@ integration_paths:
   - Telegram/build/setup.iss
   - lib/xdg/org.unigram.desktop.desktop
   - lib/xdg/org.unigram.desktop.metainfo.xml
+  - .github/workflows/mac.yml
 hooks:
   - unigram-branding-readme
   - unigram-branding-about-box
@@ -240,6 +241,7 @@ hooks:
   - unigram-telegram-telegram-images-xcassets-icon-appiconset-icon512@2x-png
   - unigram-lib-xdg-org-unigram-desktop-desktop
   - unigram-lib-xdg-org-unigram-desktop-metainfo-xml
+  - branding-mac-artifact
 external_endpoints: []
 dependencies:
   - feature: ghost-mode

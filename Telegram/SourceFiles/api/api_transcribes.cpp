@@ -7,70 +7,144 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_transcribes.h"
 
-#include "apiwrap.h"
+#include "api/api_common.h"
 #include "api/api_text_entities.h"
+#include "apiwrap.h"
+#include "data/components/ephemeral_messages.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
+#include "history/history_item_transcription.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "unigram/transcription/local_transcriber.h"
+#include "unigram/settings/chat_settings.h"
 #include "unigram/transcription/model_manager.h"
+#include "settings/sections/settings_dictation.h"
+#include "core/application.h"
+#include "speech/speech_catalog.h"
+#include "speech/speech_settings.h"
+#include "speech/speech_transcriber.h"
 #include "spellcheck/spellcheck_types.h"
+#include "ui/layers/generic_box.h"
+#include "ui/text/text.h"
+#include "window/window_session_controller.h"
 
 namespace Api {
+namespace {
+
+constexpr auto kShownTextLimit = 0x8000; // Ui::Text::String parses no more
+
+[[nodiscard]] DocumentData *ItemDocument(not_null<HistoryItem*> item) {
+	const auto media = item->media();
+	return media ? media->document() : nullptr;
+}
+
+[[nodiscard]] int Milliseconds(float64 seconds) {
+	return int(base::SafeRound(seconds * 1000.));
+}
+
+void AppendUnits(
+		Transcribes::Entry &entry,
+		const std::vector<Speech::Transcriber::Unit> &units) {
+	for (const auto &unit : units) {
+		if (!entry.result.isEmpty() && !unit.join) {
+			entry.result.append(QChar(' '));
+		}
+		entry.units.push_back(AppendTranscriptionUnit(
+			entry.result,
+			unit.text,
+			unit.start,
+			unit.end));
+	}
+}
+
+void ShowDictationSettings(not_null<HistoryItem*> item) {
+	const auto peer = item->history()->peer;
+	if (const auto window = peer->session().tryResolveWindow(peer)) {
+		if (!Core::App().speechCatalog().supported(&peer->session())) {
+			window->showToast(Unigram::Transcription::Text("LocalTranscriptionNativeError"));
+			return;
+		}
+		window->show(Box(Settings::DictationBox, window->uiShow()));
+	}
+}
+
+} // namespace
 
 Transcribes::Transcribes(not_null<ApiWrap*> api)
 : _session(&api->session())
 , _api(&api->instance())
-, _local(std::make_unique<Unigram::Transcription::LocalTranscriber>()) {
+, _unigram(std::make_unique<Unigram::Transcription::LocalTranscriber>()) {
+	crl::on_main(_session, [=] {
+		rpl::combine(
+			Speech::VoiceOnDeviceValue(_session),
+			(rpl::single(rpl::empty) | rpl::then(Unigram::Chats::Changes())) | rpl::map([] {
+				return Unigram::Chats::Int(u"TranscribeProvider"_q);
+			}) | rpl::distinct_until_changed()
+		) | rpl::on_next([=](bool onDevice, int provider) {
+			setOnDevice(provider == 1 && onDevice, provider);
+		}, _session->lifetime());
+
+		_session->account().sessionChanges(
+		) | rpl::on_next([=] {
+			_localId = FullMsgId();
+			_local = nullptr;
+		}, _session->lifetime());
+	});
 }
 
-Transcribes::~Transcribes() = default;
-
 bool Transcribes::localFor(not_null<HistoryItem*> item) const {
-	return entry(item).local
-		|| (Unigram::Transcription::Enabled() && Unigram::Transcription::Eligible(item));
+	const auto &current = entry(item);
+	return (current.unigram && !current.localFailed)
+		|| (Unigram::Transcription::Enabled()
+			&& Unigram::Transcription::Eligible(item));
 }
 
 void Transcribes::loadLocal(not_null<HistoryItem*> item) {
 	const auto id = item->fullId();
-	if (_localId != FullMsgId() && _localId != id) {
+	if (_unigramId != FullMsgId() && _unigramId != id) {
 		auto &entry = _map[id];
 		entry = Entry();
-		entry.local = entry.shown = entry.localFailed = true;
+		entry.unigram = entry.shown = entry.localFailed = true;
 		entry.result = Unigram::Transcription::Text("LocalTranscriptionBusy");
 		entry.roundview = item->media() && item->media()->document()
 			&& item->media()->document()->isVideoMessage();
 		if (entry.roundview) _session->data().requestItemViewRefresh(item);
 		return;
 	}
-	_localId = id;
+	_unigramId = id;
 	auto &entry = _map[id];
 	entry = Entry();
-	entry.local = entry.shown = entry.pending = true;
+	entry.unigram = entry.shown = entry.pending = true;
 	const auto generation = entry.localGeneration = ++_localGeneration;
 	entry.roundview = item->media() && item->media()->document()
 		&& item->media()->document()->isVideoMessage();
-	_local->start(item, [=](Unigram::Transcription::Result result) {
-		auto &entry = _map[id];
+	_unigram->start(item, [=](Unigram::Transcription::Result result) {
+		const auto i = _map.find(id);
+		if (i == _map.end()) return;
+		auto &entry = i->second;
 		if (entry.localGeneration != generation) return;
 		entry.pending = false;
 		entry.localFailed = !result.error.isEmpty();
 		entry.result = entry.localFailed ? result.error : result.text;
-		if (_localId == id) _localId = FullMsgId();
+		if (_unigramId == id) _unigramId = FullMsgId();
 		if (const auto current = _session->data().message(id)) {
 			if (entry.roundview) _session->data().requestItemViewRefresh(current);
 			_session->data().requestItemResize(current);
 		}
 	}, [=](QString progress) {
-		auto &entry = _map[id];
+		const auto i = _map.find(id);
+		if (i == _map.end()) return;
+		auto &entry = i->second;
 		if (entry.localGeneration != generation
 			|| !entry.pending || entry.localCancelling) {
 			return;
@@ -82,30 +156,26 @@ void Transcribes::loadLocal(not_null<HistoryItem*> item) {
 	});
 }
 
+Transcribes::~Transcribes() = default;
+
 bool Transcribes::isRated(not_null<HistoryItem*> item) const {
-	const auto fullId = item->fullId();
-	for (const auto &[transcribeId, id] : _ids) {
-		if (id == fullId) {
-			return _session->settings().isTranscriptionRated(transcribeId);
-		}
-	}
-	return false;
+	const auto transcriptionId = entry(item).transcriptionId;
+	return transcriptionId
+		&& _session->settings().isTranscriptionRated(transcriptionId);
 }
 
 void Transcribes::rate(not_null<HistoryItem*> item, bool isGood) {
-	const auto fullId = item->fullId();
-	for (const auto &[transcribeId, id] : _ids) {
-		if (id == fullId) {
-			_api.request(MTPmessages_RateTranscribedAudio(
-				item->history()->peer->input(),
-				MTP_int(item->id),
-				MTP_long(transcribeId),
-				MTP_bool(isGood))).send();
-			_session->settings().markTranscriptionAsRated(transcribeId);
-			_session->saveSettings();
-			return;
-		}
+	const auto transcriptionId = entry(item).transcriptionId;
+	if (!transcriptionId) {
+		return;
 	}
+	_api.request(MTPmessages_RateTranscribedAudio(
+		item->history()->peer->input(),
+		MTP_int(item->id),
+		MTP_long(transcriptionId),
+		MTP_bool(isGood))).send();
+	_session->settings().markTranscriptionAsRated(transcriptionId);
+	_session->saveSettings();
 }
 
 bool Transcribes::freeFor(not_null<HistoryItem*> item) const {
@@ -156,14 +226,21 @@ crl::time Transcribes::trialsMaxLengthMs() const {
 
 void Transcribes::toggle(not_null<HistoryItem*> item) {
 	const auto id = item->fullId();
+	if (item->Has<HistoryMessageTranscription>()) {
+		auto &entry = _map[id];
+		entry.saved = true;
+		entry.shown = !entry.shown;
+		_session->data().requestItemResize(item);
+		return;
+	}
 	auto i = _map.find(id);
-	if (i != _map.end() && i->second.local && i->second.pending
+	if (i != _map.end() && i->second.unigram && i->second.pending
 		&& !i->second.localCancelling) {
 		i->second.localCancelling = i->second.shown = true;
 		i->second.result = Unigram::Transcription::Text("LocalTranscriptionCancelling");
 		const auto generation = i->second.localGeneration;
-		_localId = FullMsgId();
-		_local->cancel([=] {
+		_unigramId = FullMsgId();
+		_unigram->cancel([=] {
 			const auto i = _map.find(id);
 			if (i == _map.end() || i->second.localGeneration != generation
 				|| !i->second.localCancelling) return;
@@ -179,9 +256,29 @@ void Transcribes::toggle(not_null<HistoryItem*> item) {
 		_session->data().requestItemResize(item);
 		return;
 	}
-	if (i == _map.end() || (i->second.local
-		&& (i->second.localFailed || i->second.localCancelling || i->second.result.isEmpty()))) {
-		load(item);
+	if (i != _map.end() && i->second.saved) {
+		retireSaved(id);
+		i = _map.find(id);
+	}
+	if (i != _map.end() && i->second.unigram && i->second.localCancelling) {
+		return;
+	}
+	if (i != _map.end() && i->second.unigram && i->second.localFailed) {
+		forget(id);
+		i = _map.end();
+	}
+	if (i == _map.end()) {
+		if (Unigram::Transcription::Enabled()) {
+			if (Unigram::Transcription::Eligible(item)) loadLocal(item);
+		} else if (onDevice(item)) {
+			transcribeLocally(item);
+		} else {
+			load(item);
+		}
+		_session->data().requestItemResize(item);
+	} else if (i->second.local
+		&& (i->second.pending || i->second.result.isEmpty())) {
+		forget(id);
 		_session->data().requestItemResize(item);
 	} else if (!i->second.requestId) {
 		i->second.shown = !i->second.shown;
@@ -218,6 +315,72 @@ const Transcribes::Entry &Transcribes::entry(
 	return (i != _map.end()) ? i->second : empty;
 }
 
+bool Transcribes::savedShown(not_null<HistoryItem*> item) {
+	const auto id = item->fullId();
+	const auto i = _map.find(id);
+	if (i == _map.end()) {
+		return false;
+	} else if (!item->Has<HistoryMessageTranscription>()) {
+		if (i->second.saved) {
+			retireSaved(id);
+		}
+		return false;
+	}
+	i->second.saved = true;
+	return i->second.shown;
+}
+
+void Transcribes::markSearched(not_null<HistoryItem*> item) {
+	auto &entry = _map[item->fullId()];
+	entry.saved = true;
+	entry.searched = true;
+}
+
+void Transcribes::collapseSaved(not_null<History*> history) {
+	auto changed = std::vector<FullMsgId>();
+	auto retired = std::vector<FullMsgId>();
+	const auto collapse = [&](PeerId peer) {
+		auto i = _map.lower_bound(
+			FullMsgId(peer, std::numeric_limits<int64>::min()));
+		for (; i != _map.end() && i->first.peer == peer; ++i) {
+			auto &entry = i->second;
+			if (!entry.saved) {
+				const auto item = _session->data().message(i->first);
+				if (!item || !item->Has<HistoryMessageTranscription>()) {
+					continue;
+				}
+			}
+			if (entry.shown || entry.searched) {
+				changed.push_back(i->first);
+			}
+			if (entry.requestId || entry.transcriptionId) {
+				entry.shown = false;
+				entry.searched = false;
+			} else {
+				retired.push_back(i->first);
+			}
+		}
+	};
+	collapse(history->peer->id);
+	if (const auto migrated = history->migrateFrom()) {
+		collapse(migrated->peer->id);
+	}
+	for (const auto &id : retired) {
+		forget(id);
+	}
+	for (const auto &id : changed) {
+		requestResize(id);
+	}
+}
+
+bool Transcribes::onDevice(not_null<HistoryItem*> item) const {
+	if (!_onDevice || Unigram::Transcription::Enabled()) {
+		return false;
+	}
+	const auto document = ItemDocument(item);
+	return document && document->isVoiceMessage();
+}
+
 const SummaryEntry &Transcribes::summary(
 		not_null<const HistoryItem*> item) const {
 	static const auto empty = SummaryEntry();
@@ -236,6 +399,9 @@ void Transcribes::apply(const MTPDupdateTranscribedAudio &update) {
 		return;
 	}
 	const auto text = qs(update.vtext());
+	j->second.units = TranscriptionUnits(
+		text,
+		j->second.round ? nullptr : update.vtimestamps());
 	j->second.result = text;
 	j->second.pending = update.is_pending();
 	if (const auto item = _session->data().message(i->second)) {
@@ -246,11 +412,30 @@ void Transcribes::apply(const MTPDupdateTranscribedAudio &update) {
 	}
 }
 
-void Transcribes::load(not_null<HistoryItem*> item) {
-	if (Unigram::Transcription::Enabled() || entry(item).local) {
-		loadLocal(item);
+void Transcribes::whenSent(
+		rpl::producer<HistoryTranscription> transcription,
+		const SendAction &action,
+		Fn<void(HistoryTranscription)> send) {
+	const auto plain = !transcription
+		|| action.options.ttlSeconds
+		|| _session->ephemeralMessages().isEphemeralBotReply(
+			action.replyTo.messageId);
+	if (plain) {
+		send({});
 		return;
 	}
+	const auto id = ++_sendingId;
+	std::move(transcription) | rpl::take(
+		1
+	) | rpl::on_next([=](HistoryTranscription value) {
+		crl::on_main(_session, [=] {
+			_sending.remove(id);
+		});
+		send(std::move(value));
+	}, _sending[id]);
+}
+
+void Transcribes::load(not_null<HistoryItem*> item) {
 	if (!item->isHistoryEntry() || item->isLocal()) {
 		return;
 	}
@@ -291,7 +476,11 @@ void Transcribes::load(not_null<HistoryItem*> item) {
 		entry.requestId = 0;
 		entry.pending = data.is_pending();
 		entry.result = qs(data.vtext());
-		_ids.emplace(data.vtranscription_id().v, id);
+		entry.units = TranscriptionUnits(
+			entry.result,
+			entry.round ? nullptr : data.vtimestamps());
+		entry.transcriptionId = data.vtranscription_id().v;
+		_ids.emplace(entry.transcriptionId, id);
 		if (const auto item = _session->data().message(id)) {
 			toggleRound(item, entry);
 			_session->data().requestItemResize(item);
@@ -309,11 +498,135 @@ void Transcribes::load(not_null<HistoryItem*> item) {
 			_session->data().requestItemResize(item);
 		}
 	}).send();
+	const auto document = ItemDocument(item);
 	auto &entry = _map.emplace(id).first->second;
 	entry.requestId = requestId;
 	entry.shown = true;
 	entry.failed = false;
 	entry.pending = false;
+	entry.round = document && document->isVideoMessage();
+}
+
+void Transcribes::transcribeLocally(not_null<HistoryItem*> item) {
+	if (!item->isHistoryEntry() || item->isLocal()) {
+		return;
+	} else if (const auto previous = _localId) {
+		forget(previous);
+		requestResize(previous);
+	}
+	const auto id = item->fullId();
+	auto &entry = _map.emplace(id).first->second;
+	entry.shown = true;
+	entry.pending = true;
+	entry.local = true;
+	entry.round = ItemDocument(item)->isVideoMessage();
+	entry.roundview = entry.round;
+	if (entry.roundview) _session->data().requestItemViewRefresh(item);
+	_localId = id;
+	_local = std::make_unique<Speech::Transcriber>(
+		ItemDocument(item),
+		id,
+		[=](std::vector<Speech::Transcriber::Unit> units) {
+			auto &entry = _map[id];
+			const auto shown = (entry.result.size() < kShownTextLimit);
+			AppendUnits(entry, units);
+			if (shown) {
+				requestResize(id);
+			}
+		},
+		[=](Speech::TranscriptionResult result) {
+			localFinished(id, result);
+		});
+	_local->start();
+}
+
+void Transcribes::localFinished(
+		FullMsgId id,
+		Speech::TranscriptionResult result) {
+	using Result = Speech::TranscriptionResult;
+	_localId = FullMsgId();
+	_local = nullptr;
+	auto &entry = _map[id];
+	entry.pending = false;
+	const auto round = entry.round;
+	if (result == Result::Done) {
+		entry.unrecognized = entry.result.isEmpty();
+	} else if (result == Result::TooLong) {
+		entry.failed = true;
+		entry.toolong = true;
+	} else {
+		_map.remove(id);
+	}
+	if (const auto item = _session->data().message(id)) {
+		if (round) _session->data().requestItemViewRefresh(item);
+		_session->data().requestItemResize(item);
+		if (result == Result::Unavailable) {
+			ShowDictationSettings(item);
+		}
+	}
+}
+
+void Transcribes::setOnDevice(bool onDevice, int provider) {
+	const auto providerChanged = (_provider != provider);
+	if (!providerChanged && _onDevice == onDevice) {
+		return;
+	}
+	_provider = provider;
+	_onDevice = onDevice;
+	auto forgotten = std::vector<FullMsgId>();
+	for (const auto &[id, entry] : _map) {
+		if (entry.saved) continue;
+		if (providerChanged
+			|| (!entry.unigram && !entry.round && entry.local != onDevice)) {
+			forgotten.push_back(id);
+		}
+	}
+	for (const auto &id : forgotten) {
+		const auto i = _map.find(id);
+		const auto round = i != _map.end() && i->second.roundview;
+		forget(id);
+		if (const auto item = _session->data().message(id); item && round) {
+			_session->data().requestItemViewRefresh(item);
+		}
+	}
+	_session->data().requestVoiceMessagesResize();
+}
+
+void Transcribes::retireSaved(FullMsgId id) {
+	auto &entry = _map[id];
+	if ((entry.requestId || entry.transcriptionId)
+		&& (entry.round || entry.local == _onDevice)) {
+		entry.saved = false;
+		entry.shown = false;
+	} else {
+		forget(id);
+	}
+}
+
+void Transcribes::forget(FullMsgId id) {
+	const auto entry = _map.take(id);
+	if (!entry) {
+		return;
+	} else if (entry->requestId) {
+		_api.request(entry->requestId).cancel();
+	}
+	if (entry->transcriptionId) {
+		_ids.remove(entry->transcriptionId);
+	}
+	if (_unigramId == id) {
+		_unigramId = FullMsgId();
+		_unigram->cancel();
+	}
+	if (_localId == id) {
+		_localId = FullMsgId();
+		_local = nullptr;
+	}
+}
+
+void Transcribes::requestResize(FullMsgId id) {
+	if (const auto item = _session->data().message(id)) {
+		_session->data().requestItemResize(item);
+	}
 }
 
 void Transcribes::summarize(not_null<HistoryItem*> item) {
@@ -384,6 +697,111 @@ void Transcribes::checkSummaryToTranslate(FullMsgId id) {
 		i->second.result = tr::lng_contacts_loading(tr::now, tr::italic);
 		summarize(item);
 	}
+}
+
+std::vector<Data::TranscriptionUnit> TranscriptionUnits(
+		const QString &text,
+		const MTPVector<MTPTranscriptionTimestamp> *timestamps) {
+	if (!timestamps) {
+		return {};
+	}
+	struct Stamp {
+		int offset = 0;
+		int time = 0;
+	};
+	const auto size = int(text.size());
+	auto stamps = std::vector<Stamp>();
+	stamps.reserve(timestamps->v.size());
+	for (const auto &timestamp : timestamps->v) {
+		const auto &data = timestamp.data();
+		auto offset = data.voffset().v;
+		const auto time = data.vtime_ms().v;
+		if (offset > 0 && offset < size && text[offset].isLowSurrogate()) {
+			--offset;
+		}
+		if (offset < 0
+			|| offset >= size
+			|| time < 0
+			|| (!stamps.empty()
+				&& (offset <= stamps.back().offset
+					|| time < stamps.back().time))) {
+			continue;
+		}
+		stamps.push_back({ offset, time });
+	}
+	const auto separator = [&](int position) {
+		return text[position].isSpace()
+			|| Ui::Text::IsWordSeparator(text, position);
+	};
+	auto result = std::vector<Data::TranscriptionUnit>();
+	result.reserve(stamps.size());
+	for (auto i = 0, count = int(stamps.size()); i != count; ++i) {
+		const auto next = (i + 1 < count) ? &stamps[i + 1] : nullptr;
+		const auto limit = next ? next->offset : size;
+		auto from = stamps[i].offset;
+		while (from < limit && separator(from)) {
+			++from;
+		}
+		auto till = from;
+		while (till < limit && !separator(till)) {
+			++till;
+		}
+		if (from < till) {
+			result.push_back({
+				.from = from,
+				.till = till,
+				.startMs = stamps[i].time,
+				.endMs = (next ? next : &stamps[i])->time,
+			});
+		}
+	}
+	return result;
+}
+
+Data::TranscriptionUnit AppendTranscriptionUnit(
+		QString &text,
+		const QString &unit,
+		float64 start,
+		float64 end) {
+	const auto from = int(text.size());
+	text.append(unit);
+	return {
+		.from = from,
+		.till = int(text.size()),
+		.startMs = Milliseconds(start),
+		.endMs = Milliseconds(end),
+	};
+}
+
+MTPVector<MTPTranscriptionTimestamp> TranscriptionTimestamps(
+		const HistoryMessageTranscription *saved) {
+	auto result = QVector<MTPTranscriptionTimestamp>();
+	if (saved) {
+		result.reserve(saved->units.size());
+		for (const auto &unit : saved->units) {
+			result.push_back(MTP_transcriptionTimestamp(
+				MTP_int(unit.from),
+				MTP_int(unit.startMs)));
+		}
+	}
+	return MTP_vector<MTPTranscriptionTimestamp>(std::move(result));
+}
+
+bool IsTranscriptionError(const QString &type) {
+	const auto list = std::array{
+		u"MESSAGE_EMPTY"_q,
+		u"MESSAGE_TOO_LONG"_q,
+		u"TRANSCRIPTION_TIMESTAMPS_INVALID"_q,
+		u"MEDIA_INVALID"_q,
+		u"TTL_MEDIA_INVALID"_q,
+	};
+	return ranges::contains(list, type);
+}
+
+void ClearSentTranscription(not_null<HistoryItem*> item) {
+	item->setText({});
+	item->invalidateChatListEntry();
+	item->history()->owner().requestItemTextRefresh(item);
 }
 
 } // namespace Api

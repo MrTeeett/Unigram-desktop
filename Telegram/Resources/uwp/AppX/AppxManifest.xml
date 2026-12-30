@@ -10,7 +10,7 @@
   <Identity Name="UnigramLLC.UnigramDesktop"
     ProcessorArchitecture="ARCHITECTURE"
     Publisher="CN=Unigram LLC"
-    Version="7.4.4.0" />
+    Version="7.6.0.0" />
   <Properties>
     <DisplayName>Unigram Desktop</DisplayName>
     <PublisherDisplayName>Unigram LLC</PublisherDisplayName>

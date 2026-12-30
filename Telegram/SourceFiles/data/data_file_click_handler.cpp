@@ -8,15 +8,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_file_click_handler.h"
 #include "unigram/settings/general_settings.h"
 
+#include "chat_helpers/compose/compose_show.h"
+#include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/file_utilities.h"
-#include "core/application.h"
 #include "data/data_document.h"
 #include "data/data_document_resolver.h"
-#include "data/data_session.h"
 #include "data/data_download_manager.h"
 #include "data/data_photo.h"
+#include "data/data_session.h"
 #include "main/main_session.h"
+#include "window/window_session_controller.h"
 
 FileClickHandler::FileClickHandler(FullMsgId context)
 : _context(context) {
@@ -82,12 +84,12 @@ void DocumentSaveClickHandler::Save(
 		return;
 	}
 
-	if (data->forbidsFileSave()) {
+	const auto toCache = (mode == Mode::ToCacheOrFile && data->saveToCache());
+	if (data->forbidsFileSave() && !(toCache && data->isVideoMessage())) {
 		return;
 	}
-	auto savename = QString();
-	if (mode == Mode::ToCacheOrFile && data->saveToCache()) {
-		data->save(origin, savename);
+	if (toCache) {
+		data->save(origin, QString());
 		return;
 	}
 	InvokeQueued(qApp, crl::guard(&data->session(), [=] {
@@ -95,7 +97,7 @@ void DocumentSaveClickHandler::Save(
 		// background thread timers from working which would
 		// stop audio playback in voice chats / live streams.
 		if (mode != Mode::ToNewFile
-			&& !Unigram::General::Bool(u"SaveToChatSubfolder"_q) && data->saveFromData()) {
+			&& !Unigram::General::Bool(u"SaveToChatSubfolder"_q) && data->saveFromDataSilent()) {
 			if (started) {
 				started();
 			}
@@ -109,12 +111,16 @@ void DocumentSaveClickHandler::Save(
 		const auto filename = filepath.isEmpty()
 			? QString()
 			: fileinfo.fileName();
+		const auto weak = base::make_weak(&data->session());
 		const auto savename = DocumentFileNameForSave(
 			data,
 			(mode == Mode::ToNewFile),
 			filename,
 			filedir,
 			origin);
+		if (!weak) {
+			return;
+		}
 		if (!savename.isEmpty()) {
 			data->save(origin, savename);
 			if (started) {
@@ -182,7 +188,13 @@ void DocumentOpenWithClickHandler::Open(
 			? v::get<FullMsgId>(origin.data)
 			: FullMsgId();
 		File::OpenWith(path, crl::guard(session, [=] {
-			Data::LaunchWithWarning(path, session->data().message(itemId));
+			const auto resolve = ChatHelpers::ResolveWindowDefault();
+			if (const auto controller = resolve(session)) {
+				Data::LaunchWithWarning(
+					controller->uiShow(),
+					path,
+					session->data().message(itemId));
+			}
 		}));
 	} else {
 		DocumentSaveClickHandler::Save(

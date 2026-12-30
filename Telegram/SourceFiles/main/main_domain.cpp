@@ -9,24 +9,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/application.h"
 #include "core/core_settings.h"
-#include "core/shortcuts.h"
 #include "core/crash_reports.h"
+#include "core/shortcuts.h"
+#include "data/data_changes.h"
+#include "data/data_peer_values.h" // Data::AmPremiumValue.
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "export/export_settings.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
-#include "data/data_session.h"
-#include "data/data_changes.h"
-#include "data/data_user.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dc_options.h"
-#include "storage/storage_domain.h"
-#include "storage/storage_account.h"
 #include "storage/localstorage.h"
-#include "export/export_settings.h"
+#include "storage/storage_account.h"
+#include "storage/storage_domain.h"
+#include "test/test_session_end.h"
 #include "wallet/wallet_unlock.h"
 #include "wallet/wallet_vault.h"
 #include "window/notifications_manager.h"
 #include "window/window_controller.h"
-#include "data/data_peer_values.h" // Data::AmPremiumValue.
 
 namespace Main {
 
@@ -243,6 +244,22 @@ Account *Domain::maybeLastOrSomeAuthedAccount() {
 	return result;
 }
 
+Account *Domain::maybeProductionAccount() const {
+	const auto production = [](not_null<Account*> account) {
+		return account->sessionExists() && !account->mtp().isTestMode();
+	};
+	const auto active = _active.current();
+	if (active && production(active)) {
+		return active;
+	}
+	for (const auto &[index, account] : _accounts) {
+		if (production(account.get())) {
+			return account.get();
+		}
+	}
+	return nullptr;
+}
+
 int Domain::accountsAuthedCount() const {
 	auto result = 0;
 	for (const auto &[index, account] : _accounts) {
@@ -420,6 +437,9 @@ void Domain::watchSession(not_null<Account*> account) {
 	) | rpl::filter([=](Session *session) {
 		return !session;
 	}) | rpl::on_next([=] {
+		if (Test::KeepAccountAfterSessionEnd(account)) {
+			return;
+		}
 		scheduleUpdateUnreadBadge();
 		closeAccountWindows(account);
 		if (!Core::Quitting()) {
@@ -432,11 +452,13 @@ void Domain::watchSession(not_null<Account*> account) {
 
 void Domain::closeAccountWindows(not_null<Main::Account*> account) {
 	auto another = (Main::Account*)nullptr;
+	auto otherHasWindow = false;
 	for (auto i = _accounts.begin(); i != _accounts.end(); ++i) {
 		const auto other = not_null(i->account.get());
 		if (other == account) {
 			continue;
 		} else if (Core::App().separateWindowFor(other)) {
+			otherHasWindow = true;
 			const auto that = Core::App().separateWindowFor(account);
 			if (that) {
 				that->close();
@@ -446,7 +468,7 @@ void Domain::closeAccountWindows(not_null<Main::Account*> account) {
 			another = other;
 		}
 	}
-	if (another) {
+	if (another && !otherHasWindow) {
 		activate(another);
 	}
 }

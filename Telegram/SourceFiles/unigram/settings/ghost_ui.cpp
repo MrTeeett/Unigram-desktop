@@ -122,7 +122,7 @@ int TitleBadge::reserveWidth(int availableWidth) const {
 }
 
 void TitleBadge::paint(
-		Painter &p,
+		QPainter &p,
 		not_null<PeerData*> peer,
 		QPoint position) {
 	_peerKey = PeerKey(peer);

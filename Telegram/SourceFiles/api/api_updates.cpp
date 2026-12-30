@@ -7,22 +7,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_updates.h"
 
+#include "api/api_agent_providers.h"
+#include "api/api_ai_compose_styles.h"
 #include "api/api_authorizations.h"
-#include "api/api_user_names.h"
 #include "api/api_chat_participants.h"
+#include "api/api_filter_updates.h"
 #include "api/api_global_privacy.h"
+#include "api/api_news_feed.h"
+#include "api/api_news_settings.h"
 #include "api/api_ringtones.h"
 #include "api/api_text_entities.h"
-#include "api/api_user_privacy.h"
-#include "api/api_unread_things.h"
 #include "api/api_transcribes.h"
-#include "main/main_session.h"
-#include "main/main_account.h"
-#include "main/main_app_config.h"
-#include "mtproto/mtp_instance.h"
-#include "mtproto/mtproto_config.h"
-#include "mtproto/mtproto_dc_options.h"
+#include "api/api_unread_things.h"
+#include "api/api_user_names.h"
+#include "api/api_user_privacy.h"
+#include "apiwrap.h"
+#include "base/unixtime.h"
+#include "calls/calls_instance.h"
+#include "chat_helpers/emoji_interactions.h"
 #include "chat_helpers/stickers_dice_pack.h"
+#include "core/application.h"
+#include "data/business/data_business_chatbots.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/credits.h"
 #include "data/components/ephemeral_messages.h"
@@ -33,51 +38,52 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/notify/data_notify_settings.h"
 #include "data/stickers/data_stickers.h"
 #include "data/data_ai_compose_tones.h"
-#include "data/data_saved_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "data/data_chat.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
+#include "data/data_chat.h"
 #include "data/data_chat_filters.h"
 #include "data/data_cloud_themes.h"
-#include "data/data_emoji_statuses.h"
-#include "data/data_group_call.h"
 #include "data/data_drafts.h"
-#include "data/data_histories.h"
+#include "data/data_emoji_statuses.h"
 #include "data/data_folder.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
-#include "data/data_send_action.h"
-#include "data/data_stories.h"
+#include "data/data_group_call.h"
+#include "data/data_histories.h"
 #include "data/data_message_reactions.h"
-#include "inline_bots/bot_attach_web_view.h"
-#include "chat_helpers/emoji_interactions.h"
-#include "lang/lang_cloud_manager.h"
+#include "data/data_saved_messages.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_send_action.h"
+#include "data/data_session.h"
+#include "data/data_stories.h"
+#include "data/data_user.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "history/history_streamed_drafts.h"
 #include "history/history_unread_things.h"
-#include "core/application.h"
+#include "inline_bots/bot_attach_web_view.h"
+#include "iv/editor/iv_editor_session.h"
+#include "lang/lang_cloud_manager.h"
+#include "main/main_account.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_dc_options.h"
 #include "storage/storage_account.h"
 #include "storage/storage_facade.h"
-#include "storage/storage_user_photos.h"
 #include "storage/storage_shared_media.h"
-#include "calls/calls_instance.h"
-#include "base/unixtime.h"
+#include "storage/storage_user_photos.h"
 #include "tgw/tgw_state.h"
 #include "tgw/tgw_storage.h"
-#include "window/window_session_controller.h"
-#include "window/window_controller.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/text/format_values.h" // Ui::FormatPhone
 #include "wallet/wallet_panel.h"
 #include "wallet/wallet_session.h"
 #include "wallet/wallet_transfer_messages.h"
-#include "iv/editor/iv_editor_session.h"
-#include "ui/boxes/confirm_box.h"
-#include "apiwrap.h"
-#include "ui/text/format_values.h" // Ui::FormatPhone
+#include "window/window_controller.h"
+#include "window/window_session_controller.h"
 
 namespace Api {
 namespace {
@@ -92,13 +98,6 @@ constexpr auto kNoUpdatesTimeout = 60 * 1000;
 
 // If nothing is received in 1 min when was a sleepmode we ping.
 constexpr auto kNoUpdatesAfterSleepTimeout = 60 * crl::time(1000);
-
-enum class DataIsLoadedResult {
-	NotLoaded = 0,
-	FromNotLoaded = 1,
-	MentionNotLoaded = 2,
-	Ok = 3,
-};
 
 [[nodiscard]] bool PeerDataIsLoaded(
 		not_null<Data::Session*> owner,
@@ -231,6 +230,28 @@ bool HasForceLogoutNotification(const MTPUpdates &updates) {
 	return false;
 }
 
+[[nodiscard]] const MTPMessage *ProcessTopMessageReply(
+		not_null<Data::Session*> owner,
+		const MTPmessages_Messages &result,
+		PeerId peerId,
+		MsgId id) {
+	return result.match([](const MTPDmessages_messagesNotModified &)
+	-> const MTPMessage* {
+		return nullptr;
+	}, [&](const auto &data) -> const MTPMessage* {
+		owner->processUsers(data.vusers());
+		owner->processChats(data.vchats());
+		for (const auto &message : data.vmessages().v) {
+			if ((message.type() != mtpc_messageEmpty)
+				&& (IdFromMessage(message) == id)
+				&& (PeerFromMessage(message) == peerId)) {
+				return &message;
+			}
+		}
+		return nullptr;
+	});
+}
+
 } // namespace
 
 Updates::Updates(not_null<Main::Session*> session)
@@ -255,10 +276,9 @@ Updates::Updates(not_null<Main::Session*> session)
 		mtpNewSessionCreated();
 	}, _lifetime);
 
-	api().request(MTPupdates_GetState(
-	)).done([=](const MTPupdates_State &result) {
-		stateDone(result);
-	}).send();
+	requestState();
+
+	requestSimBindState();
 
 	using namespace rpl::mappers;
 	session->changes().peerUpdates(
@@ -409,6 +429,11 @@ void Updates::channelDifferenceDone(
 	}, [&](const MTPDupdates_channelDifferenceTooLong &data) {
 		session().data().processUsers(data.vusers());
 		session().data().processChats(data.vchats());
+		Data::ApplyResponseTopics(
+			&session().data(),
+			data.vtopics(),
+			{},
+			channel);
 		const auto history = session().data().historyLoaded(channel->id);
 		if (history) {
 			history->setNotLoadedAtBottom();
@@ -430,9 +455,14 @@ void Updates::channelDifferenceDone(
 			forum->reloadTopics();
 		}
 	}, [&](const MTPDupdates_channelDifference &data) {
-		feedChannelDifference(data);
+		feedChannelDifference(channel, data);
 		channel->ptsInit(data.vpts().v);
 	});
+	if (isFinal) {
+		if (const auto history = session().data().historyLoaded(channel->id)) {
+			history->clearTopMessageHint();
+		}
+	}
 
 	channel->ptsSetRequesting(false);
 
@@ -451,9 +481,11 @@ void Updates::channelDifferenceDone(
 }
 
 void Updates::feedChannelDifference(
+		not_null<ChannelData*> channel,
 		const MTPDupdates_channelDifference &data) {
 	session().data().processUsers(data.vusers());
 	session().data().processChats(data.vchats());
+	Data::ApplyResponseTopics(&session().data(), data.vtopics(), {}, channel);
 
 	_handlingChannelDifference = true;
 	applyConvertToScheduledOnSend(data.vother_updates());
@@ -465,6 +497,7 @@ void Updates::feedChannelDifference(
 		data.vother_updates(),
 		SkipUpdatePolicy::SkipMessageIds);
 	_handlingChannelDifference = false;
+	Data::ApplyResponseTopics(&session().data(), data.vtopics(), {}, channel);
 }
 
 void Updates::channelDifferenceFail(
@@ -477,6 +510,35 @@ void Updates::channelDifferenceFail(
 	failDifferenceStartTimerFor(channel);
 }
 
+void Updates::applyChannelTopMessageHint(
+		not_null<ChannelData*> channel,
+		const MTPDupdateChannelTooLong &data) {
+	const auto id = MsgId(data.vlast_msg_id().value_or_empty());
+	const auto date = TimeId(data.vlast_msg_date().value_or_empty());
+	if (!IsServerMsgId(id) || (date <= 0) || !channel->amIn()) {
+		return;
+	}
+	const auto history = session().data().historyLoaded(channel->id);
+	if (!history || !history->applyTopMessageHint(id, date)) {
+		return;
+	}
+	api().request(MTPchannels_GetMessages(
+		channel->inputChannel(),
+		MTP_vector<MTPInputMessage>(1, MTP_inputMessageID(MTP_int(id)))
+	)).done([=](const MTPmessages_Messages &result) {
+		const auto message = history->topMessageHintActive(id)
+			? ProcessTopMessageReply(
+				&history->owner(),
+				result,
+				history->peer->id,
+				id)
+			: nullptr;
+		history->topMessageHintLoaded(id, message);
+	}).fail([=] {
+		history->topMessageHintLoaded(id, nullptr);
+	}).send();
+}
+
 void Updates::stateDone(const MTPupdates_State &state) {
 	const auto &d = state.c_updates_state();
 	setState(d.vpts().v, d.vdate().v, d.vqts().v, d.vseq().v);
@@ -485,7 +547,30 @@ void Updates::stateDone(const MTPupdates_State &state) {
 	_noUpdatesTimer.callOnce(kNoUpdatesTimeout);
 	_ptsWaiter.setRequesting(false);
 
-	session().api().requestDialogs();
+	if (_repeatStartPending && !simRestricted()) {
+		repeatStart();
+	} else {
+		session().api().requestDialogs();
+	}
+
+	// A dropped message would wait for a later gap or never be fetched again.
+	if (const auto dropped = base::take(_droppedBeforeState)) {
+		const auto owner = &session().data();
+		for (const auto &[peerId, pts] : *dropped) {
+			const auto history = owner->historyLoaded(peerId);
+			if (!history
+				|| !history->inChatList()
+				|| !history->peer->isLoaded()) {
+				continue;
+			} else if (const auto channel = history->peer->asChannel()) {
+				if (channel->pts() < pts) {
+					getChannelDifference(channel);
+				}
+			} else if (pts <= d.vpts().v) {
+				owner->histories().requestDialogEntry(history);
+			}
+		}
+	}
 	updateOnline();
 }
 
@@ -501,10 +586,18 @@ void Updates::differenceDone(const MTPupdates_Difference &result) {
 		_noUpdatesTimer.callOnce(kNoUpdatesTimeout);
 
 		_ptsWaiter.setRequesting(false);
+		if (_repeatStartPending && !simRestricted()) {
+			repeatStart();
+		}
 	} break;
 	case mtpc_updates_differenceSlice: {
 		const auto &d = result.c_updates_differenceSlice();
-		feedDifference(d.vusers(), d.vchats(), d.vnew_messages(), d.vother_updates());
+		feedDifference(
+			d.vusers(),
+			d.vchats(),
+			d.vnew_messages(),
+			d.vother_updates(),
+			d.vtopics());
 
 		const auto &s = d.vintermediate_state().c_updates_state();
 		setState(s.vpts().v, s.vdate().v, s.vqts().v, s.vseq().v);
@@ -518,7 +611,12 @@ void Updates::differenceDone(const MTPupdates_Difference &result) {
 	} break;
 	case mtpc_updates_difference: {
 		const auto &d = result.c_updates_difference();
-		feedDifference(d.vusers(), d.vchats(), d.vnew_messages(), d.vother_updates());
+		feedDifference(
+			d.vusers(),
+			d.vchats(),
+			d.vnew_messages(),
+			d.vother_updates(),
+			d.vtopics());
 
 		stateDone(d.vstate());
 	} break;
@@ -617,14 +715,20 @@ void Updates::feedDifference(
 		const MTPVector<MTPUser> &users,
 		const MTPVector<MTPChat> &chats,
 		const MTPVector<MTPMessage> &msgs,
-		const MTPVector<MTPUpdate> &other) {
+		const MTPVector<MTPUpdate> &other,
+		const MTPVector<MTPForumTopic> *topics) {
 	Core::App().checkAutoLock();
 	session().data().processUsers(users);
 	session().data().processChats(chats);
+	Data::ApplyResponseTopics(&session().data(), topics, msgs.v);
 	applyConvertToScheduledOnSend(other);
 	feedMessageIds(other);
 	session().data().processMessages(msgs, NewMessageType::Unread);
 	feedUpdateVector(other, SkipUpdatePolicy::SkipMessageIds);
+	// WHY: applying before the messages spares them a topic request, but
+	// older service edits and other_updates then overwrite the entries,
+	// which hold the current state, so they are applied again on top.
+	Data::ApplyResponseTopics(&session().data(), topics, msgs.v);
 }
 
 void Updates::differenceFail(const MTP::Error &error) {
@@ -859,6 +963,7 @@ void Updates::channelRangeDifferenceDone(
 
 		_session->data().processUsers(d.vusers());
 		_session->data().processChats(d.vchats());
+		Data::ApplyResponseTopics(&_session->data(), d.vtopics(), {}, channel);
 
 		nextRequestPts = d.vdialog().match([&](const MTPDdialog &data) {
 			return data.vpts().value_or_empty();
@@ -873,7 +978,7 @@ void Updates::channelRangeDifferenceDone(
 	case mtpc_updates_channelDifference: {
 		const auto &d = result.c_updates_channelDifference();
 
-		feedChannelDifference(d);
+		feedChannelDifference(channel, d);
 
 		nextRequestPts = d.vpts().v;
 		isFinal = d.is_final();
@@ -895,6 +1000,66 @@ void Updates::mtpNewSessionCreated() {
 	MTP_LOG(0, ("getDifference { after new_session_created }%1"
 		).arg(_session->mtp().isTestMode() ? " TESTMODE" : ""));
 	getDifference();
+	requestSimBindState();
+}
+
+void Updates::requestState() {
+	const auto repeated = base::take(_stateRefused);
+	api().request(MTPupdates_GetState(
+	)).done([=](const MTPupdates_State &result) {
+		stateDone(result);
+	}).fail([=] {
+		_stateRefused = true;
+		if (!repeated && _repeatStartPending && !simRestricted()) {
+			repeatStart();
+		}
+	}).send();
+}
+
+void Updates::repeatStart() {
+	_repeatStartPending = requestingDifference();
+	if (_repeatStartPending) {
+		if (_stateRefused) {
+			requestState();
+		}
+		return;
+	}
+	api().requestDialogs();
+	api().retryPinnedDialogsIfRefused();
+	if (!session().data().chatsFilters().loaded()) {
+		session().data().chatsFilters().load();
+	}
+	const auto &settings = session().data().notifySettings();
+	for (const auto type : {
+		Data::DefaultNotify::User,
+		Data::DefaultNotify::Group,
+		Data::DefaultNotify::Broadcast,
+	}) {
+		if (!settings.defaultSettings(type).muteUntil().has_value()) {
+			api().requestNotifySettings(Data::DefaultNotifyToMTP(type));
+		}
+	}
+}
+
+void Updates::requestSimBindState() {
+	if (_simBindRequestId) {
+		return;
+	}
+	_simBindRequestId = api().request(MTPaccount_GetSimBindState(
+	)).done([=](const MTPUpdates &result) {
+		_simBindRequestId = 0;
+		feedSimBindState(result);
+	}).fail([=] {
+		_simBindRequestId = 0;
+	}).send();
+}
+
+void Updates::feedSimBindState(const MTPUpdates &updates) {
+	ForEachUpdate(updates, [&](const MTPUpdate &update) {
+		if (update.type() == mtpc_updateSimBindState) {
+			feedUpdate(update);
+		}
+	});
 }
 
 void Updates::mtpUpdateReceived(const MTPUpdates &updates) {
@@ -906,6 +1071,10 @@ void Updates::mtpUpdateReceived(const MTPUpdates &updates) {
 		applyUpdates(updates);
 	} else {
 		applyGroupCallParticipantUpdates(updates);
+		if (_droppedBeforeState) {
+			rememberDroppedMessages(updates);
+		}
+		feedSimBindState(updates);
 	}
 }
 
@@ -976,6 +1145,31 @@ void Updates::applyGroupCallParticipantUpdates(const MTPUpdates &updates) {
 	});
 }
 
+void Updates::rememberDroppedMessages(const MTPUpdates &updates) {
+	auto &dropped = *_droppedBeforeState;
+	const auto remember = [&](PeerId peerId, const MTPint &pts) {
+		accumulate_max(dropped[peerId], pts.v);
+	};
+	updates.match([&](const MTPDupdateShortMessage &data) {
+		remember(peerFromUser(data.vuser_id()), data.vpts());
+	}, [&](const MTPDupdateShortChatMessage &data) {
+		remember(peerFromChat(data.vchat_id()), data.vpts());
+	}, [](const auto &) {
+	});
+	ForEachUpdate(updates, [&](const MTPUpdate &update) {
+		update.match([&](const auto &data) {
+			using Data = decltype(data);
+			if constexpr (MTPDupdateNewMessage::Is<Data>()
+				|| MTPDupdateNewChannelMessage::Is<Data>()) {
+				const auto &message = data.vmessage();
+				if (message.type() != mtpc_messageEmpty) {
+					remember(PeerFromMessage(message), data.vpts());
+				}
+			}
+		});
+	});
+}
+
 int32 Updates::pts() const {
 	return _ptsWaiter.current();
 }
@@ -990,6 +1184,14 @@ bool Updates::isIdle() const {
 
 rpl::producer<bool> Updates::isIdleValue() const {
 	return _isIdle.value();
+}
+
+bool Updates::simRestricted() const {
+	return _simRestricted.current();
+}
+
+rpl::producer<bool> Updates::simRestrictionChanges() const {
+	return _simRestricted.changes();
 }
 
 void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
@@ -1239,6 +1441,7 @@ void Updates::applyUpdatesNoPtsCheck(const MTPUpdates &updates) {
 				d.vreply_to() ? *d.vreply_to() : MTPMessageReplyHeader(),
 				d.vdate(),
 				d.vmessage(),
+				MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 				MTP_messageMediaEmpty(),
 				MTPReplyMarkup(),
 				MTP_vector<MTPMessageEntity>(d.ventities().value_or_empty()),
@@ -1284,6 +1487,7 @@ void Updates::applyUpdatesNoPtsCheck(const MTPUpdates &updates) {
 				d.vreply_to() ? *d.vreply_to() : MTPMessageReplyHeader(),
 				d.vdate(),
 				d.vmessage(),
+				MTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps
 				MTP_messageMediaEmpty(),
 				MTPReplyMarkup(),
 				MTP_vector<MTPMessageEntity>(d.ventities().value_or_empty()),
@@ -1453,6 +1657,20 @@ void Updates::applyUpdateNoPtsCheck(const MTPUpdate &update) {
 	case mtpc_updatePinnedChannelMessages: {
 		const auto &d = update.c_updatePinnedChannelMessages();
 		const auto peerId = peerFromChannel(d.vchannel_id());
+		if (!d.is_pinned()) {
+			auto channel = session().data().channelLoaded(d.vchannel_id());
+			if (!channel) {
+				const auto history = session().data().historyLoaded(peerId);
+				channel = history ? history->peer->asChannel() : nullptr;
+			}
+			if (channel) {
+				const auto hintId = channel->pinnedMsgIdHint();
+				if (hintId
+					&& ranges::contains(d.vmessages().v, hintId, &MTPint::v)) {
+					channel->updatePinnedMsgIdHint(MsgId(0));
+				}
+			}
+		}
 		for (const auto &msgId : d.vmessages().v) {
 			const auto item = session().data().message(peerId, msgId.v);
 			if (item) {
@@ -1538,7 +1756,13 @@ void Updates::applyUpdates(
 		session().data().processChats(d.vchats());
 		feedUpdateVector(d.vupdates());
 
-		setState(0, d.vdate().v, _updatesQts, d.vseq().v);
+		// Only updates with seq move the date getDifference continues from.
+		if (const auto seq = d.vseq().v) {
+			const auto date = requestingDifference()
+				? _updatesDate
+				: d.vdate().v;
+			setState(0, date, _updatesQts, seq);
+		}
 	} break;
 
 	case mtpc_updatesCombined: {
@@ -1558,14 +1782,17 @@ void Updates::applyUpdates(
 		session().data().processChats(d.vchats());
 		feedUpdateVector(d.vupdates());
 
-		setState(0, d.vdate().v, _updatesQts, d.vseq().v);
+		if (const auto seq = d.vseq().v) {
+			const auto date = requestingDifference()
+				? _updatesDate
+				: d.vdate().v;
+			setState(0, date, _updatesQts, seq);
+		}
 	} break;
 
 	case mtpc_updateShort: {
 		const auto &d = updates.c_updateShort();
 		feedUpdate(d.vupdate());
-
-		setState(0, d.vdate().v, _updatesQts, _updatesSeq);
 	} break;
 
 	case mtpc_updateShortMessage: {
@@ -1577,10 +1804,7 @@ void Updates::applyUpdates(
 			return getDifference();
 		}
 		_session->data().fillMessagePeers(d);
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updateShortChatMessage: {
@@ -1592,10 +1816,7 @@ void Updates::applyUpdates(
 			return getDifference();
 		}
 		_session->data().fillMessagePeers(d);
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updateShortSentMessage: {
@@ -1626,10 +1847,7 @@ void Updates::applyUpdates(
 			}
 		}
 
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updatesTooLong: {
@@ -1900,6 +2118,15 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		}
 	} break;
 
+	case mtpc_updateReadFeed: {
+		session().api().newsReadMark().apply(update.c_updateReadFeed());
+	} break;
+
+	case mtpc_updateForYouSettings: {
+		session().api().newsSettings().apply(
+			update.c_updateForYouSettings().vsettings());
+	} break;
+
 	case mtpc_updateDialogUnreadMark: {
 		const auto &data = update.c_updateDialogUnreadMark();
 		data.vpeer().match(
@@ -2163,16 +2390,12 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 				? user->firstName
 				: qs(d.vfirst_name());
 			const auto last = contact ? user->lastName : qs(d.vlast_name());
-			// #TODO usernames
-			const auto username = d.vusernames().v.isEmpty()
-				? QString()
-				: qs(d.vusernames().v.front().data().vusername());
+			user->setUsernames(Api::Usernames::FromTL(d.vusernames()));
 			user->setName(
 				TextUtilities::SingleLine(first),
 				TextUtilities::SingleLine(last),
 				user->nameOrPhone,
-				TextUtilities::SingleLine(username));
-			user->setUsernames(Api::Usernames::FromTL(d.vusernames()));
+				user->editableUsername());
 		}
 	} break;
 
@@ -2189,7 +2412,11 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		const auto &d = update.c_updatePeerSettings();
 		const auto peerId = peerFromMTP(d.vpeer());
 		if (const auto peer = session().data().peerLoaded(peerId)) {
+			const auto was = peer->businessBot();
 			peer->setBarSettings(d.vsettings());
+			if (was != peer->businessBot()) {
+				session().data().chatbots().reload();
+			}
 		}
 	} break;
 
@@ -2349,6 +2576,19 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		}
 	} break;
 
+	case mtpc_updateBotProfileWidget: {
+		const auto &d = update.c_updateBotProfileWidget();
+		if (const auto bot = session().data().userLoaded(d.vbot_id())) {
+			bot->setBotProfileWidget(
+				Data::ParseBotProfileWidget(d.vwidget()));
+		}
+	} break;
+
+	case mtpc_updateBotProfileWidgetData: {
+		const auto &d = update.c_updateBotProfileWidgetData();
+		Tgw::ApplyStateUpdate(_session, d);
+	} break;
+
 	case mtpc_updatePendingJoinRequests: {
 		const auto &d = update.c_updatePendingJoinRequests();
 		if (const auto peer = session().data().peerLoaded(peerFromMTP(d.vpeer()))) {
@@ -2362,6 +2602,7 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		}
 	} break;
 
+	case mtpc_updateNewBotConnection:
 	case mtpc_updateNewAuthorization: {
 		session().api().authorizations().apply(update);
 	} break;
@@ -2556,6 +2797,8 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 				if (!channel->amCreator()) {
 					session().api().chatParticipants().requestSelf(channel);
 				}
+			} else if (channel->isBroadcast() && !channel->isForbidden()) {
+				session().api().chatParticipants().requestSelf(channel);
 			}
 		}
 	} break;
@@ -2567,6 +2810,7 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			if (!pts || channel->pts() < pts->v) {
 				getChannelDifference(channel);
 			}
+			applyChannelTopMessageHint(channel, d);
 		}
 	} break;
 
@@ -2857,7 +3101,8 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 	} break;
 
 	case mtpc_updateReadFeaturedEmojiStickers: {
-		// We don't track read status of them for now.
+		session().data().stickers().setLastFeaturedEmojiUpdate(0);
+		session().api().updateCustomEmoji();
 	} break;
 
 	case mtpc_updateUserEmojiStatus: {
@@ -2893,6 +3138,11 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 		const auto monoforumPeerId = data.vsaved_peer_id()
 			? peerFromMTP(*data.vsaved_peer_id())
 			: PeerId();
+		if (!data.vtop_msg_id() && !data.vsaved_peer_id()) {
+			session().api().aiComposeStyles().apply(
+				session().data().peer(peerId),
+				&data.vdraft());
+		}
 		data.vdraft().match([&](const MTPDdraftMessage &data) {
 			Data::ApplyPeerCloudDraft(
 				&session(),
@@ -3005,6 +3255,25 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 	case mtpc_updateEmojiGameInfo: {
 		const auto &data = update.c_updateEmojiGameInfo();
 		_session->diceStickersPacks().apply(data);
+	} break;
+
+	case mtpc_updateSimBindState: {
+		const auto &data = update.c_updateSimBindState();
+		const auto restricted = data.vstate().data().is_restricted();
+		api().request(base::take(_simBindRequestId)).cancel();
+		if (!restricted) {
+			const auto startedPaused = base::take(_firstSimClear)
+				&& _simRestricted.current();
+			if (startedPaused || _stateRefused || _repeatStartPending) {
+				repeatStart();
+			}
+		}
+		_simRestricted = restricted;
+	} break;
+
+	case mtpc_updateAgentSettings: {
+		_session->api().agentProviders().apply(
+			update.c_updateAgentSettings());
 	} break;
 
 	}

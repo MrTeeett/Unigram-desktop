@@ -5,7 +5,7 @@
 
 namespace Ui { class VerticalLayout; }
 namespace Window { class SessionController; }
-class Painter;
+class QPainter;
 
 namespace Unigram::Ghost {
 
@@ -23,7 +23,7 @@ public:
 	void beginPaint();
 	void finishPaint();
 	[[nodiscard]] int reserveWidth(int availableWidth) const;
-	void paint(Painter &p, not_null<PeerData*> peer, QPoint position);
+	void paint(QPainter &p, not_null<PeerData*> peer, QPoint position);
 
 	QString tooltipText() const override;
 	QPoint tooltipPos() const override;

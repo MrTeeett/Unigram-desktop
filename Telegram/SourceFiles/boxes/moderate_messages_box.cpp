@@ -14,14 +14,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_messages_search.h"
 #include "api/api_report.h"
 #include "apiwrap.h"
+#include "base/qt/qt_key_modifiers.h"
 #include "base/event_filter.h"
 #include "base/options.h"
 #include "base/timer.h"
-#include "boxes/delete_messages_box.h"
 #include "boxes/peers/community_box.h"
 #include "boxes/peers/edit_peer_permissions_box.h"
+#include "boxes/choose_filter_box.h"
+#include "boxes/delete_messages_box.h"
+#include "boxes/peer_list_box.h"
 #include "core/application.h"
 #include "core/ui_integration.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_chat_filters.h"
@@ -31,52 +35,47 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
+#include "dialogs/dialogs_undo.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "main/main_session_settings.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/userpic_button.h"
-#include "ui/effects/ripple_animation.h"
+#include "ui/effects/round_checkbox.h"
 #include "ui/effects/toggle_arrow.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
-#include "ui/rect_part.h"
 #include "ui/text/text_lottie_custom_emoji.h"
 #include "ui/text/text_utilities.h"
-#include "ui/vertical_list.h"
+#include "ui/widgets/menu/menu_action.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_multiline_action.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/expandable_peer_list.h"
 #include "ui/widgets/participants_check_view.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/rect.h"
 #include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
+#include "window/window_controller.h"
+#include "window/window_moderation_undo.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
+#include "styles/style_chat.h"
+#include "styles/style_info.h"
 #include "styles/style_layers.h"
+#include "styles/style_media_player.h" // mediaPlayerMenuCheck
+#include "styles/style_menu_icons.h"
 #include "styles/style_moderate_messages_box.h"
 #include "styles/style_window.h"
 
-#include "window/window_session_controller.h"
-#include "window/window_controller.h"
-#include "boxes/choose_filter_box.h"
-#include "boxes/peer_list_box.h"
-#include "main/main_session_settings.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
-#include "ui/widgets/menu/menu_multiline_action.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/menu/menu_action.h"
-#include "base/qt/qt_key_modifiers.h"
-#include "ui/effects/round_checkbox.h"
-#include "styles/style_chat.h"
-#include "styles/style_menu_icons.h"
-#include "styles/style_info.h"
-#include "styles/style_media_player.h" // mediaPlayerMenuCheck
+#include <QtGui/QPainter>
 
 base::options::toggle ModerateCommonGroups({
 	.id = kModerateCommonGroups,
@@ -223,7 +222,12 @@ ModerateOptions CalculateModerateOptions(const ModerateReactionEntry &reaction) 
 				state->index++;
 				repeat(repeat);
 			});
-			search->searchMessages({ .from = peer });
+			search->searchMessages({
+				.from = peer,
+				.savedPeer = history->peer->isMonoforum()
+					? peer.get()
+					: nullptr,
+			});
 		};
 		consumer.put_next({});
 		send(send);
@@ -272,10 +276,8 @@ void FillMenuModerateCommonGroups(
 		auto item = base::make_unique_q<Ui::Menu::Action>(
 			menu->menu(),
 			menu->st().menu,
-			Ui::Menu::CreateAction(
-				menu->menu(),
-				group->name(),
-				[] {}),
+			group->name(),
+			[] {},
 			nullptr,
 			nullptr);
 		const auto state = item->lifetime().make_state<State>();
@@ -314,7 +316,7 @@ void FillMenuModerateCommonGroups(
 				&& ranges::contains(*collectCommon, group->id)),
 			anim::type::instant);
 		state->checkboxWidget->paintOn([=](QPainter &p) {
-			auto pp = Painter(state->checkboxWidget);
+			auto pp = QPainter(state->checkboxWidget);
 			state->checkbox->paint(
 				pp,
 				st::menuWithIcons.itemIconPosition.x(),
@@ -342,8 +344,8 @@ void FillMenuModerateCommonGroups(
 			.submenuSt = &st::foldersMenu,
 		});
 		if (!hasActions) {
-			menu->removeAction(menu->actions().size() - 1);
-			menu->removeAction(menu->actions().size() - 1); // Separator.
+			menu->removeAction(menu->items().size() - 1);
+			menu->removeAction(menu->items().size() - 1); // Separator.
 		}
 	}
 	menu->addSeparator();
@@ -351,10 +353,8 @@ void FillMenuModerateCommonGroups(
 		auto item = base::make_unique_q<Ui::Menu::Action>(
 			menu->menu(),
 			menu->st().menu,
-			Ui::Menu::CreateAction(
-				menu->menu(),
-				tr::lng_remember(tr::now),
-				[] {}),
+			tr::lng_remember(tr::now),
+			[] {},
 			nullptr,
 			nullptr);
 		item->setPreventClose(true);
@@ -526,25 +526,16 @@ void CreateModerateMessagesBox(
 		? session->data().itemsToIds(items)
 		: MessageIdsList{ FullMsgId(reaction->peer->id, reaction->msgId) };
 	const auto selectedMessagesByParticipant = [&] {
-		auto result = base::flat_map<PeerId, int>();
+		auto result = base::flat_map<PeerId, MessageIdsList>();
 		if (!hasItems && !hasReaction) {
 			return result;
 		}
 		if (hasItems) {
 			for (const auto &item : items) {
-				const auto from = item->from();
-				if (!from) {
-					continue;
-				}
-				const auto i = result.find(from->id);
-				if (i == result.end()) {
-					result.emplace(from->id, 1);
-				} else {
-					++i->second;
-				}
+				result[item->from()->id].push_back(item->fullId());
 			}
 		} else {
-			result.emplace(reaction->participant->id, 1);
+			result.emplace(reaction->participant->id, ids);
 		}
 		return result;
 	}();
@@ -553,6 +544,9 @@ void CreateModerateMessagesBox(
 	) | ranges::views::transform([](not_null<PeerData*> peer) {
 		return peer->id;
 	}) | ranges::to_vector;
+	const auto checkedIf = [&](bool checked) {
+		return checked ? participantIds : std::vector<PeerId>();
+	};
 
 	if (hasItems) {
 		const auto remainingIds
@@ -577,7 +571,7 @@ void CreateModerateMessagesBox(
 				for (const auto &group : groups) collectCommon->push_back(group->id);
 			}
 			const auto top = box->addTopButton(st::infoTopBarMenu);
-			auto &lifetime = top->lifetime();
+			auto &lifetime = box->lifetime();
 			const auto menu
 				= lifetime.make_state<base::unique_qptr<Ui::PopupMenu>>();
 
@@ -599,7 +593,7 @@ void CreateModerateMessagesBox(
 						&st::infoTopBarMenuActive);
 					const auto minicheck = Ui::CreateChild<Ui::RpWidget>(top);
 					minicheck->paintRequest() | rpl::on_next([=] {
-						auto p = Painter(minicheck);
+						auto p = QPainter(minicheck);
 						const auto rect = minicheck->rect();
 						const auto iconSize = QSize(
 							st::mediaPlayerMenuCheck.width(),
@@ -634,7 +628,7 @@ void CreateModerateMessagesBox(
 			top->setClickedCallback([=] {
 				top->setForceRippled(true);
 				*menu = base::make_unique_q<Ui::PopupMenu>(
-					top,
+					box,
 					st::popupMenuExpandedSeparator);
 				const auto onDestroyedCallback = [=, weak = top] {
 					if (const auto strong = weak.data()) {
@@ -658,15 +652,14 @@ void CreateModerateMessagesBox(
 	const auto sequentiallyRequest = [=](
 			Request request,
 			Participants participants,
-			std::optional<std::vector<PeerId>> channelIds = {}) {
+			std::vector<PeerId> channelIdList = {}) {
 		constexpr auto kSmallDelayMs = 5;
 		const auto participantIds = ranges::views::all(
 			participants
 		) | ranges::views::transform([](not_null<PeerData*> peer) {
 			return peer->id;
 		}) | ranges::to_vector;
-		const auto channelIdList = channelIds.value_or(
-			std::vector<PeerId>{ historyPeerId });
+		channelIdList.insert(channelIdList.begin(), historyPeerId);
 		const auto lifetime = std::make_shared<rpl::lifetime>();
 		const auto participantIndex = lifetime->make_state<int>(0);
 		const auto channelIndex = lifetime->make_state<int>(0);
@@ -700,7 +693,7 @@ void CreateModerateMessagesBox(
 			bool includeCommon = false) {
 		confirms->events() | rpl::on_next([=] {
 			if (checkbox->checked() && controller->collectRequests) {
-				auto channels = std::vector<PeerId>{ historyPeerId };
+				auto channels = std::vector<PeerId>();
 				if (includeCommon) channels.insert(channels.end(), collectCommon->begin(), collectCommon->end());
 				sequentiallyRequest(request, controller->collectRequests(), std::move(channels));
 			}
@@ -731,10 +724,13 @@ void CreateModerateMessagesBox(
 			if (!isEnter(event) || !enabled()) {
 				return base::EventFilterResult::Continue;
 			}
+			const auto trigger = crl::guard(box, [=] {
+				box->triggerButton(0);
+			});
 			box->uiShow()->show(Ui::MakeConfirmBox({
 				.text = tr::lng_gigagroup_warning_title(),
 				.confirmed = [=](Fn<void()> close) {
-					box->triggerButton(0);
+					trigger();
 					close();
 				},
 				.confirmText = tr::lng_box_yes(),
@@ -803,7 +799,10 @@ void CreateModerateMessagesBox(
 				st::defaultBoxCheckbox),
 			st::boxRowPadding + buttonPadding);
 		const auto controller = box->lifetime().make_state<Controller>(
-			Controller::Data{ .participants = participants });
+			Controller::Data{
+				.participants = participants,
+				.checked = checkedIf(options.reportSpam),
+			});
 		Ui::AddExpandablePeerList(report, controller, inner);
 		handleSubmition(report);
 
@@ -822,7 +821,10 @@ void CreateModerateMessagesBox(
 					reaction->msgId,
 					p);
 			} else {
-				Api::ReportSpam(p, ids);
+				const auto i = selectedMessagesByParticipant.find(p->id);
+				if (i != end(selectedMessagesByParticipant)) {
+					Api::ReportSpam(p, i->second);
+				}
 			}
 		});
 	}
@@ -835,9 +837,7 @@ void CreateModerateMessagesBox(
 	if (showMessagesCheckbox || showReactionsCheckbox) {
 		Ui::AddSkip(inner);
 		Ui::AddSkip(inner);
-		const auto checkedParticipants = options.deleteAll
-			? participantIds
-			: std::vector<PeerId>();
+		const auto checkedParticipants = checkedIf(options.deleteAll);
 
 		if (useSingleDeleteOptions) {
 			const auto participant = participants.front();
@@ -1122,7 +1122,7 @@ void CreateModerateMessagesBox(
 			}
 			if (const auto j = selectedMessagesByParticipant.find(peer->id);
 				j != end(selectedMessagesByParticipant)) {
-				result.count -= j->second;
+				result.count -= int(j->second.size());
 			}
 		}
 		return result;
@@ -1338,8 +1338,14 @@ void CreateModerateMessagesBox(
 				options.banUser,
 				st::defaultBoxCheckbox),
 			st::boxRowPadding + buttonPadding);
+		if (isSingle) {
+			ban->setAllowTextLines();
+		}
 		const auto controller = box->lifetime().make_state<Controller>(
-			Controller::Data{ .participants = participants });
+			Controller::Data{
+				.participants = participants,
+				.checked = checkedIf(options.banUser),
+			});
 		Ui::AddExpandablePeerList(ban, controller, inner);
 		handleSubmition(ban);
 
@@ -1444,6 +1450,9 @@ void CreateModerateMessagesBox(
 			computeRestrictions = getRestrictions;
 			std::move(changes) | rpl::on_next([=] {
 				ban->setChecked(true);
+				if (controller->collectRequests().empty()) {
+					controller->checkAllRequests.fire(true);
+				}
 			}, ban->lifetime());
 			Ui::AddSkip(container);
 			Ui::AddDivider(container);
@@ -1534,59 +1543,23 @@ void CreateModerateMessagesBox(
 				const auto restrictions = computeRestrictions
 					? computeRestrictions()
 					: ChatRestrictions();
+				const auto apply = Window::MakeModerationAction(
+					peer,
+					kick ? std::nullopt : std::optional(restrictions),
+					nullptr,
+					true);
 				const auto request = [=](
 						not_null<PeerData*> peer,
 						not_null<ChannelData*> channel) {
-					if (!channel->canRestrictParticipant(peer)) return;
-					if (base::IsAltPressed() || base::IsCtrlPressed()) {
-						return;
-					}
-					if (!kick) {
-						channel->session().api().request(MTPchannels_GetParticipant(
-							channel->inputChannel(),
-							peer->input()
-						)).done([=](const MTPchannels_ChannelParticipant &result) {
-							if (!channel->canRestrictParticipant(peer)) {
-								return;
-							}
-							const auto &data = result.data();
-							const auto participant = Api::ChatParticipant(data.vparticipant(), channel);
-							if (participant.isCreatorOrAdmin()) {
-								return;
-							}
-							const auto old = participant.restrictions();
-							Api::ChatParticipants::Restrict(
-								channel,
-								peer,
-								old,
-								ChatRestrictionsInfo(restrictions | old.flags, 0),
-								nullptr,
-								nullptr);
-						}).send();
-					} else {
-						const auto block = channel->isMonoforum()
-							? channel->monoforumBroadcast()
-							: channel.get();
-						if (block) {
-							block->session().api().chatParticipants().kick(
-								block,
-								peer,
-								{ block->restrictions(), 0 });
-						}
+					if (channel->canRestrictParticipant(peer)
+						&& !base::IsAltPressed() && !base::IsCtrlPressed()) {
+						apply(peer, channel);
 					}
 				};
-				if (collectCommon && !collectCommon->empty()) {
-					auto channels = *collectCommon;
-					channels.push_back(historyPeerId);
-					sequentiallyRequest(
-						request,
-						controller->collectRequests(),
-						std::move(channels));
-				} else {
-					sequentiallyRequest(
-						request,
-						controller->collectRequests());
-				}
+				sequentiallyRequest(
+					request,
+					controller->collectRequests(),
+					*collectCommon);
 			}
 		}, ban->lifetime());
 	}
@@ -1772,20 +1745,21 @@ void DeleteChatBox(
 			bool revoke,
 			bool stopBot,
 			bool removeFromChats) {
-		Core::App().closeChatFromWindows(peer);
-		if (stopBot) {
-			peer->session().api().blockedPeers().block(peer);
-		}
-		if (removeFromChats) {
-			RemoveChatFromFilters(peer);
-		}
 		// Don't delete old history by default,
 		// because Android app doesn't.
 		//
 		//if (const auto from = peer->migrateFrom()) {
 		//	peer->session().api().deleteConversation(from, false);
 		//}
-		peer->session().api().deleteConversation(peer, revoke);
+		Dialogs::DeleteChatsWithUndo({ { peer, revoke } }, [=] {
+			if (stopBot) {
+				peer->session().api().blockedPeers().block(peer);
+			}
+			if (removeFromChats) {
+				RemoveChatFromFilters(peer);
+			}
+			peer->session().api().deleteConversation(peer, revoke);
+		});
 	};
 	const auto close = crl::guard(box, [=] { box->closeBox(); });
 	box->addButton(std::move(buttonText), [=] {
@@ -1842,15 +1816,13 @@ void DeleteSublistBox(
 	Ui::AddSkip(container);
 
 	const auto close = crl::guard(box, [=] { box->closeBox(); });
-	box->addButton(tr::lng_box_delete(), [=] {
-		const auto strong = weak.get();
-		const auto parentChat = strong ? strong->parentChat() : nullptr;
-		if (!parentChat) {
-			return;
-		}
-		peer->session().api().deleteSublistHistory(parentChat, peer);
+	const auto remove = [=] {
 		close();
-	}, st::attentionBoxButton);
+		if (const auto strong = weak.get()) {
+			Dialogs::DeleteThreadWithUndo(strong);
+		}
+	};
+	box->addButton(tr::lng_box_delete(), remove, st::attentionBoxButton);
 	box->addButton(tr::lng_cancel(), close);
 }
 

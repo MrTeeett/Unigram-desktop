@@ -22,7 +22,8 @@ class Session;
 namespace Ui {
 
 [[nodiscard]] std::unique_ptr<TranslateProvider> CreateTranslateProvider(
-	not_null<Main::Session*> session);
+	not_null<Main::Session*> session,
+	Fn<QString()> ref = nullptr);
 
 [[nodiscard]] auto CreateAutomaticTranslateProvider(
 	not_null<Main::Session*> session,

@@ -19,7 +19,7 @@ public:
 	LoadingHighlight(not_null<const HistoryView::Element*> view, int length);
 
 	[[nodiscard]] Ui::Text::HighlightInfoRequest *request();
-	void paint(Painter &p, const Ui::ChatPaintContext &context);
+	void paint(QPainter &p, const Ui::ChatPaintContext &context);
 
 private:
 	const not_null<const HistoryView::Element*> _view;

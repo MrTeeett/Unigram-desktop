@@ -25,7 +25,7 @@ Ui::Text::HighlightInfoRequest *LoadingHighlight::request() {
 }
 
 void LoadingHighlight::paint(
-		Painter &p,
+		QPainter &p,
 		const Ui::ChatPaintContext &context) {
 	if (_path.isEmpty()) {
 		return;

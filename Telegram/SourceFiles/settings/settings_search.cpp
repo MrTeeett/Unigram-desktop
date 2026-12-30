@@ -8,27 +8,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/settings_search.h"
 
 #include "base/event_filter.h"
+#include "core/deep_links/deep_links_settings.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
-#include "core/deep_links/deep_links_settings.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "settings/settings_faq_suggestions.h"
 #include "settings/settings_recent_searches.h"
-#include "ui/painter.h"
 #include "ui/text/text_entity.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/wrap/vertical_layout.h"
 #include "ui/search_field_controller.h"
 #include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/labels.h"
-#include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
@@ -120,9 +120,15 @@ void SetupCheckIcon(
 		subtitle,
 		st::settingsSearchResultDetails);
 	details->show();
-	details->moveToLeft(
-		st.padding.left(),
-		st.padding.top() + st.height - details->height());
+	button->sizeValue() | rpl::on_next([=, &st](QSize size) {
+		const auto available = size.width()
+			- st.padding.left()
+			- st.padding.right();
+		details->resizeToWidth(std::min(details->textMaxWidth(), available));
+		details->moveToLeft(
+			st.padding.left(),
+			size.height() - st.padding.bottom() - details->height());
+	}, details->lifetime());
 	details->setAttribute(Qt::WA_TransparentForMouseEvents);
 	return button;
 }
@@ -405,6 +411,7 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 
 	const auto controlId = entry.id;
 	const auto targetSection = entry.section;
+	const auto directSection = entry.directSection;
 	const auto deeplink = entry.deeplink;
 	const auto activate = entry.activate;
 	if (activate || !deeplink.isEmpty() || targetSection || !controlId.isEmpty()) {
@@ -412,6 +419,8 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 			bumpRecentEntry(controlId);
 			if (activate) {
 				activate(controller());
+			} else if (directSection) {
+				showOtherMethod()(directSection);
 			} else if (!deeplink.isEmpty()) {
 				Core::App().openLocalUrl(
 					deeplink,

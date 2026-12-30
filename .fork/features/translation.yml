@@ -75,6 +75,7 @@ integration_paths:
   - Telegram/SourceFiles/unigram/settings/unigram_settings.cpp
   - Telegram/SourceFiles/window/window_peer_menu.cpp
   - Telegram/cmake/unigram.cmake
+  - Telegram/SourceFiles/lang/translate_mtproto_provider.h
 hooks:
   - unigram-chats-main-history-forward
   - unigram-translation-provider-factory
@@ -100,6 +101,7 @@ hooks:
   - unigram-translation-transcript
   - unigram-translation-summary
   - unigram-chats-telegram-sourcefiles-history-view-history-view-message-cpp
+  - translation-mtproto-ref
 external_endpoints:
   - https://translate-pa.googleapis.com/v1/translate
   - https://translate.google.com/translate_a/single
@@ -136,6 +138,6 @@ acceptance_tests:
     kind: build
     requirement: Compile and package under a verified process-tree MemoryMax=4G and MemorySwapMax=0 with one worker/job.
 upstream_touch_budget:
-  max_files: 24
-  max_hunks: 192
-  max_added_lines: 951
+  max_files: 25
+  max_hunks: 193
+  max_added_lines: 952

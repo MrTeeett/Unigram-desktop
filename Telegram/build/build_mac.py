@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+import sign_mac
+
 
 def run(command, **kwargs):
     subprocess.run([str(part) for part in command], check=True, **kwargs)
@@ -17,7 +19,7 @@ def output(command):
     return subprocess.check_output([str(part) for part in command], text=True).strip()
 
 
-def toolchain_environment(toolchain):
+def toolchain_environment(toolchain, *, swift=False):
     if not toolchain.is_dir():
         raise RuntimeError('Preserved Command Line Tools 26.6 not found: ' + str(toolchain))
     receipt_path = toolchain / 'installation-receipt.plist'
@@ -35,7 +37,10 @@ def toolchain_environment(toolchain):
         raise RuntimeError('The release SDK must be macOS SDK 26.5: ' + str(sdk))
     if settings['SupportedTargets']['macosx']['MinimumDeploymentTarget'] != '10.13':
         raise RuntimeError('The release SDK must support deployment target 10.13.')
-    for name in ('clang', 'clang++', 'swiftc', 'ar', 'ranlib', 'ld', 'otool', 'lipo', 'dsymutil', 'swift-stdlib-tool'):
+    programs = ['clang', 'clang++', 'ar', 'ranlib', 'ld', 'otool', 'lipo', 'dsymutil']
+    if swift:
+        programs.extend(('swiftc', 'swift-stdlib-tool'))
+    for name in programs:
         program = toolchain / 'usr/bin' / name
         if not program.is_file() or not os.access(program, os.X_OK):
             raise RuntimeError('Required Command Line Tools 26.6 executable not found: ' + str(program))
@@ -50,18 +55,6 @@ def toolchain_environment(toolchain):
     environment['MACOSX_DEPLOYMENT_TARGET'] = '10.13'
     print('Using Command Line Tools 26.6, SDK 26.5, deployment target 10.13.', flush=True)
     return environment, sdk
-
-
-def macho(path):
-    if path.is_symlink() or not path.is_file():
-        return False
-    with path.open('rb') as file:
-        return file.read(4) in (
-            b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe',
-            b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe',
-            b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca',
-            b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca',
-        )
 
 
 def verify_dependencies(folder, libraries, toolchain, arch, target):
@@ -165,8 +158,8 @@ def assemble(builds, destination, toolchain, target, configuration):
             runtime.unlink()
         for relative in sorted(file_sets['arm64']):
             files = {arch: app / relative for arch, app in apps.items()}
-            if macho(files['arm64']):
-                if not macho(files['x86_64']):
+            if sign_mac.macho(files['arm64']):
+                if not sign_mac.macho(files['x86_64']):
                     raise RuntimeError('Mismatched bundle file: ' + str(relative))
                 merge_binary(lipo, files, bundle / relative, temporary)
             elif files['arm64'].is_symlink():
@@ -174,9 +167,10 @@ def assemble(builds, destination, toolchain, target, configuration):
                     raise RuntimeError('Mismatched bundle symlink: ' + str(relative))
             elif resource_content(files['arm64']) != resource_content(files['x86_64']):
                 raise RuntimeError('Mismatched bundle resource: ' + str(relative))
-        run([toolchain / 'usr/bin/swift-stdlib-tool', '--copy', '--platform', 'macosx',
-            '--scan-executable', bundle / 'Contents/MacOS' / binary_name,
-            '--destination', bundle / swift_runtime])
+        if target == 'macstore':
+            run([toolchain / 'usr/bin/swift-stdlib-tool', '--copy', '--platform', 'macosx',
+                '--scan-executable', bundle / 'Contents/MacOS' / binary_name,
+                '--destination', bundle / swift_runtime])
         icon_info = temporary / 'assetcatalog.plist'
         root = pathlib.Path(__file__).resolve().parents[2]
         run(['xcrun', 'actool', root / 'Telegram/Telegram/Images.xcassets',
@@ -206,12 +200,17 @@ def assemble(builds, destination, toolchain, target, configuration):
             'Contents/Resources/Icon.icns', 'Contents/Resources/Assets.car',
             'Contents/Resources/Telegram.rcc',
             'Contents/Resources/lib_ui.rcc', 'Contents/Resources/lib_spellcheck.rcc',
-            'Contents/Resources/external_microtex_bundled.rcc']
+            'Contents/Resources/external_tmath.rcc']
         if target == 'macstore':
             resources.extend(('Contents/Frameworks/Breakpad.framework/Versions/A/Breakpad',
-                'Contents/Frameworks/Breakpad.framework/Versions/A/Resources/breakpadUtilities.dylib'))
+                'Contents/Frameworks/Breakpad.framework/Versions/A/Resources/breakpadUtilities.dylib',
+                'Contents/XPCServices/TelegramWidgetHelper.xpc/Contents/MacOS/TelegramWidgetHelper',
+                'Contents/XPCServices/TelegramWidgetHelper.xpc/Contents/Info.plist',
+                'Contents/XPCServices/TelegramCodeHighlighter.xpc/Contents/MacOS/TelegramWidgetHelper',
+                'Contents/XPCServices/TelegramCodeHighlighter.xpc/Contents/Info.plist'))
         else:
-            resources.extend(('Contents/Frameworks/Updater', 'Contents/Helpers/crashpad_handler'))
+            resources.extend(('Contents/Frameworks/Updater', 'Contents/Helpers/crashpad_handler',
+                'Contents/Helpers/TelegramWidgetHelper'))
         for relative in resources:
             if not (bundle / relative).is_file():
                 raise RuntimeError('Missing release resource: ' + relative)
@@ -222,8 +221,7 @@ def assemble(builds, destination, toolchain, target, configuration):
             if target == 'macstore':
                 run(['codesign', '--force', '--sign', '-', bundle
                     / 'Contents/Frameworks/Breakpad.framework/Versions/A/Resources/breakpadUtilities.dylib'])
-            run(['codesign', '--force', '--deep', '--sign', '-', bundle])
-            run(['codesign', '--verify', '--deep', '--strict', bundle])
+            sign_mac.sign(bundle, '-')
         result = destination / app_name
         if result.exists():
             shutil.rmtree(result)
@@ -249,7 +247,7 @@ def main():
     if target not in ('mac', 'macstore'):
         raise RuntimeError('Telegram/build/target must contain mac or macstore.')
     toolchain = args.toolchain.resolve()
-    environment, sdk = toolchain_environment(toolchain)
+    environment, sdk = toolchain_environment(toolchain, swift=(target == 'macstore'))
     if args.check:
         return
     base = root / 'out' / (target + '-26.6') / args.configuration
@@ -265,8 +263,10 @@ def main():
             '-DDESKTOP_APP_ENABLE_LTO=ON',
             '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
         for language, compiler in (('C', 'clang'), ('CXX', 'clang++'),
-                ('OBJC', 'clang'), ('OBJCXX', 'clang++'), ('Swift', 'swiftc')):
+                ('OBJC', 'clang'), ('OBJCXX', 'clang++')):
             command.append('-DCMAKE_' + language + '_COMPILER=' + str(toolchain / 'usr/bin' / compiler))
+        if target == 'macstore':
+            command.append('-DCMAKE_Swift_COMPILER=' + str(toolchain / 'usr/bin/swiftc'))
         for variable, program in (('AR', 'ar'), ('RANLIB', 'ranlib'), ('LINKER', 'ld')):
             command.append('-DCMAKE_' + variable + '=' + str(toolchain / 'usr/bin' / program))
         print('Configuring ' + arch + ' ' + args.configuration + '.', flush=True)

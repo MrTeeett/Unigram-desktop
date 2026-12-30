@@ -43,7 +43,7 @@ CloudHeader::CloudHeader(QWidget *parent)
 }
 
 void CloudHeader::paintEvent(QPaintEvent *event) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	p.fillRect(event->rect(), st::activeButtonBg);
 	st::unigramCloudHeroIcon.paint(
 		p,
