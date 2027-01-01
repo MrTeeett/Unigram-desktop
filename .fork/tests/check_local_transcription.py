@@ -170,6 +170,13 @@ else:
     native_build = read('Telegram/cmake/unigram_whisper.cmake')
     require('unigram_whisper.cmake' in read('Telegram/cmake/unigram.cmake'), 'Whisper CMake include missing')
     require('target_link_libraries(Telegram PRIVATE whisper)' in native_build, 'Whisper not linked into desktop')
+    require('aarch64-pc-windows-msvc' in native_build and 'clang-cl' in native_build
+            and '${unigram_arm_compilers}' in native_build
+            and '${unigram_arm_compilers}' in read('.fork/transcription/unigram_gguf.cmake'),
+            'Both GGML builds on Windows ARM64 require clang-cl')
+    runtime = read('.fork/transcription/runtime/CMakeLists.txt')
+    require(runtime.index('if (UNIGRAM_WHISPER_ARM64)') < runtime.index('GGML_AVX2'),
+            'ARM64 Whisper must skip x86 optimizations')
     cmake = read('Telegram/cmake/unigram.cmake')
     for path in (ROOT / 'Telegram/SourceFiles/unigram/transcription').iterdir():
         require(path.relative_to(ROOT / 'Telegram/SourceFiles').as_posix() in cmake,

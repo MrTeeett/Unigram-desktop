@@ -1,3 +1,20 @@
+if (POLICY CMP0225)
+    cmake_policy(SET CMP0225 NEW)
+endif()
+set(unigram_arm_generator "")
+set(unigram_arm_compilers "")
+if (build_winarm AND MSVC)
+    # Both GGML copies need clang-cl for portable ARM64 kernels.
+    include(ExternalProject)
+    find_program(unigram_clang_cl clang-cl HINTS "$ENV{ProgramFiles}/LLVM/bin" REQUIRED)
+    set(unigram_arm_generator CMAKE_GENERATOR "Ninja Multi-Config")
+    set(unigram_arm_compilers
+        "-DCMAKE_C_COMPILER=${unigram_clang_cl}" "-DCMAKE_CXX_COMPILER=${unigram_clang_cl}"
+        -DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc
+        -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc
+        -DCMAKE_MSVC_RUNTIME_CHECKS=)
+endif()
+
 function(unigram_add_whisper)
     # Auto builds portable code plus an isolated AVX2 runtime for x86 targets.
     # An explicit cache value can still request a single fixed profile.
@@ -16,6 +33,28 @@ function(unigram_add_whisper)
         if (APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
             message(FATAL_ERROR "Use the portable Whisper profile for ARM or universal macOS builds")
         endif()
+    endif()
+    if (unigram_arm_generator)
+        set(source "${src_loc}/../ThirdParty/whisper.cpp")
+        set(binary "${CMAKE_CURRENT_BINARY_DIR}/unigram-whisper-arm64")
+        set(libraries "")
+        foreach(name IN ITEMS whisper ggml ggml-cpu ggml-base)
+            list(APPEND libraries "${binary}/lib/$<CONFIG>/${name}.lib")
+        endforeach()
+        ExternalProject_Add(unigram_whisper_arm64
+            SOURCE_DIR "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../.fork/transcription/runtime"
+            BINARY_DIR "${binary}"
+            ${unigram_arm_generator}
+            CMAKE_ARGS ${unigram_arm_compilers} -DUNIGRAM_WHISPER_ARM64=ON -DGGML_CCACHE=OFF
+                "-DUNIGRAM_WHISPER_SOURCE=${source}"
+                "-DCMAKE_MSVC_RUNTIME_LIBRARY=${CMAKE_MSVC_RUNTIME_LIBRARY}"
+            BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> --target whisper --parallel 1
+            INSTALL_COMMAND "" BUILD_ALWAYS TRUE BUILD_BYPRODUCTS ${libraries})
+        add_library(whisper INTERFACE)
+        add_dependencies(whisper unigram_whisper_arm64)
+        target_include_directories(whisper INTERFACE "${source}/include" "${source}/ggml/include")
+        target_link_libraries(whisper INTERFACE ${libraries})
+        return()
     endif()
     # Whisper declares CMake 3.5; use a supported policy floor on CMake 4.
     if (NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM OR CMAKE_POLICY_VERSION_MINIMUM VERSION_LESS 3.10)
@@ -72,9 +111,6 @@ function(unigram_add_whisper)
 endfunction()
 unigram_add_whisper()
 target_link_libraries(Telegram PRIVATE whisper)
-if (POLICY CMP0225)
-    cmake_policy(SET CMP0225 NEW)
-endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../../.fork/transcription/unigram_gguf.cmake)
 target_link_libraries(Telegram PRIVATE unigram_gguf)
 if (WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)

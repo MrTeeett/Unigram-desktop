@@ -163,8 +163,8 @@ hooks:
     purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: unigram_gguf.dll
     budget:
-      max_hunks: 9
-      max_added_lines: 16
+      max_hunks: 11
+      max_added_lines: 18
     acceptance:
       - xray-runtime
       - windows-runtime-bundle

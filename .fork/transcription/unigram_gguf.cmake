@@ -98,8 +98,9 @@ endif()
 ExternalProject_Add(unigram_gguf_build
     SOURCE_DIR "${unigram_gguf_root}/transcribe.cpp"
     BINARY_DIR "${unigram_gguf_binary}"
+    ${unigram_arm_generator}
     LIST_SEPARATOR ,
-    CMAKE_ARGS ${unigram_gguf_args}
+    CMAKE_ARGS ${unigram_gguf_args} ${unigram_arm_compilers}
     BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${unigram_gguf_config} --target unigram_gguf --parallel 1
     INSTALL_COMMAND ""
     BUILD_ALWAYS TRUE

@@ -20,7 +20,6 @@ target_include_directories(unigram_sodium PUBLIC "${unigram_sodium_source}/src/l
 target_compile_definitions(unigram_sodium PUBLIC SODIUM_STATIC PRIVATE CONFIGURED=1
     HAVE_STDINT_H=1 HAVE_INTTYPES_H=1)
 if(MSVC)
-    target_compile_options(unigram_sodium PRIVATE /O2)
     target_link_libraries(unigram_sodium PRIVATE bcrypt)
 else()
     target_compile_options(unigram_sodium PRIVATE -O2 -fno-lto -fno-strict-aliasing -fwrapv)
