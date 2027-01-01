@@ -29,10 +29,12 @@ integration_paths:
   - .gitmodules
   - CMakeLists.txt
   - .github/workflows/snap.yml
+  - Telegram/build/prepare/prepare.py
 hooks:
   - unigram-patch-line-endings
   - unigram-dependency-diagnostics
   - unigram-snap-runner-storage
+  - unigram-macos-libiconv
   - unigram-foundation-cmake
   - unigram-build-artifacts-ignore
   - unigram-pinned-submodule-source

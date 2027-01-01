@@ -7,7 +7,9 @@ set(unigram_whisper_runtime_args
     "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
     "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
     "-DGGML_VULKAN=$<BOOL:$<TARGET_EXISTS:ggml-vulkan>>")
-foreach(unigram_variable IN ITEMS Vulkan_INCLUDE_DIR Vulkan_GLSLC_EXECUTABLE SPIRV-Headers_DIR
+# The Linux image uses CC="ccache gcc" and CXX="ccache g++".
+foreach(unigram_variable IN ITEMS CMAKE_C_COMPILER_ARG1 CMAKE_CXX_COMPILER_ARG1
+    Vulkan_INCLUDE_DIR Vulkan_GLSLC_EXECUTABLE SPIRV-Headers_DIR
     CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET CMAKE_OSX_SYSROOT
     CMAKE_MSVC_RUNTIME_LIBRARY)
     if (DEFINED ${unigram_variable})

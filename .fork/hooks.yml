@@ -267,6 +267,18 @@ hooks:
       max_added_lines: 17
     acceptance:
       - upstream-touch-budget
+  - id: unigram-macos-libiconv
+    path: Telegram/build/prepare/prepare.py
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Use bounded HTTPS downloads and verify the GNU libiconv source on macOS.
+    anchor: https://mirrors.kernel.org/gnu/libiconv
+    budget:
+      max_hunks: 1
+      max_added_lines: 3
+    acceptance:
+      - upstream-touch-budget
   - id: unigram-snap-runner-storage
     path: .github/workflows/snap.yml
     features:
