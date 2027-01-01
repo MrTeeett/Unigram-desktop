@@ -127,6 +127,9 @@ jobs:
           $DEFINE
 
           cmake --build ../out --config Debug --parallel
+          for binary in Unigram libunigram_gguf.dylib; do
+            lipo "../out/Debug/Unigram.app/Contents/MacOS/$binary" -verify_arch x86_64 arm64
+          done
 
       - name: Move artifact.
         if: env.UPLOAD_ARTIFACT == 'true'

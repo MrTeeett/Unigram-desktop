@@ -260,11 +260,11 @@ hooks:
     features:
       - unigram-foundation
     owner: desktop-foundation
-    purpose: Keep directory-wide flags in external dependencies from breaking strict CMake builds.
+    purpose: Scope dependency diagnostics and set the macOS minimum required by the transcription engine.
     anchor: macro(unigram_add_dependency)
     budget:
-      max_hunks: 1
-      max_added_lines: 17
+      max_hunks: 2
+      max_added_lines: 21
     acceptance:
       - upstream-touch-budget
   - id: unigram-macos-libiconv
@@ -3550,8 +3550,8 @@ hooks:
     purpose: Collect the branded application in macOS CI.
     anchor: Unigram.app
     budget:
-      max_hunks: 7
-      max_added_lines: 13
+      max_hunks: 8
+      max_added_lines: 16
     acceptance:
       - unigram-branding-assets
   - id: branding-mac-packaged-artifact

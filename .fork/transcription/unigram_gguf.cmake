@@ -86,7 +86,8 @@ if (ANDROID)
     endif()
 endif()
 if (APPLE)
-    list(APPEND unigram_gguf_args "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
+    string(REPLACE ";" "," unigram_gguf_osx_archs "${CMAKE_OSX_ARCHITECTURES}")
+    list(APPEND unigram_gguf_args "-DCMAKE_OSX_ARCHITECTURES=${unigram_gguf_osx_archs}"
         "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
 endif()
 set(unigram_gguf_library "${unigram_gguf_binary}/${unigram_gguf_config}/${CMAKE_SHARED_LIBRARY_PREFIX}unigram_gguf${CMAKE_SHARED_LIBRARY_SUFFIX}")

@@ -9,6 +9,10 @@ cmake_minimum_required(VERSION 3.25...3.31)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 include(cmake/validate_special_target.cmake)
+# The bundled transcription engine uses libc++ std::filesystem.
+if (APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 10.15)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15 CACHE STRING "Minimum macOS deployment version" FORCE)
+endif()
 include(cmake/version.cmake)
 desktop_app_parse_version(Telegram/build/version)
 
