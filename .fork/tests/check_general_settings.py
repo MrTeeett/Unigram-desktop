@@ -13,8 +13,13 @@ def require(value, message):
         raise SystemExit(message)
 
 
-catalog_source = (SOURCES / "unigram/contracts/unigram_nagram_general.h").read_text()
-catalog = json.loads(re.search(r'R"unigram\((.*)\)unigram"', catalog_source).group(1))
+contracts = SOURCES / "unigram/contracts"
+for header in contracts.glob("*.h"):
+    for literal in re.findall(r'R"unigram\((.*?)\)unigram"', header.read_text(), re.DOTALL):
+        require(len(literal.encode()) < 16380, f"MSVC string literal limit exceeded in {header.name}")
+
+catalog_source = (contracts / "unigram_nagram_general.h").read_text()
+catalog = json.loads(''.join(re.findall(r'R"unigram\((.*?)\)unigram"', catalog_source)))
 rows = [row for group in catalog["groups"] for row in group["settings"]]
 require(len([r for r in rows if not r.get("dependent")]) == 54, "Missing general settings")
 require([r["default"] for r in rows if r["key"] == "HideNewsFeed"] == [False], "News visibility must be opt-in")

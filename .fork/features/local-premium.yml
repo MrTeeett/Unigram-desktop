@@ -122,8 +122,8 @@ dependencies:
   - local-transcription
 upstream_touch_budget:
   max_files: 36
-  max_hunks: 258
-  max_added_lines: 867
+  max_hunks: 259
+  max_added_lines: 868
 acceptance_tests:
   - id: local-premium-contract
     kind: static

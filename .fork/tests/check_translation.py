@@ -15,7 +15,7 @@ def require(condition, message):
 manifest = json.loads(read('.fork/donor-translation.json'))
 header = read('Telegram/SourceFiles/unigram/contracts/unigram_nagram_translation.h')
 require(hashlib.sha256(header.encode()).hexdigest() == manifest['generatedHeaderSha256'], 'donor contract hash drift')
-catalog = json.loads(re.search(r'R"unigram\((.*)\)unigram"', header).group(1))
+catalog = json.loads(''.join(re.findall(r'R"unigram\((.*?)\)unigram"', header)))
 require(catalog['sourceRevision'] == manifest['revision'], 'donor revision drift')
 require([row['id'] for row in catalog['providers']] == [1,3,4,5,6,7,8,9,10], 'donor provider order drift')
 require(catalog['settings']['translationProvider']['default'] == 1, 'Google donor default lost')

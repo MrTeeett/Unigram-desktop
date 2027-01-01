@@ -2189,8 +2189,8 @@ hooks:
     purpose: Resolve local Premium appearance or editor actions without changing server entitlement.
     anchor: Unigram::Premium
     budget:
-      max_hunks: 2
-      max_added_lines: 10
+      max_hunks: 3
+      max_added_lines: 11
     acceptance:
       - local-premium-runtime
   - id: unigram-premium-iv-editor-session

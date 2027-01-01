@@ -2,7 +2,7 @@
   "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
   "license": "GPL-3.0; original per-file notices retained",
   "catalogSha256": "bf784db23a1e3220ac7853d7c289ad89c0806d0ee9d1cfe83b5dde5fa9408b06",
-  "generatedHeaderSha256": "5be55ef72f487df9ba92f3d2e011f03e6fb7ac1b18c4c5d76d6711bff8fa8cfb",
+  "generatedHeaderSha256": "3925a0906d9a047fd80a6575b0c297b81de4864c03c3e2826af123a39b7fb59c",
   "referenceFiles": [
     {
       "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/translate/CustomElementHandler.java",

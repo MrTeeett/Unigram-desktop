@@ -1,9 +1,9 @@
 {
   "revision": "c67c50df153a6a07ac42190f4c32a8fc23268b8c",
   "license": "NagramX donor: GPL-3.0; upstream per-file notices retained. See .fork/translation/COPYING for the donor license.",
-  "catalogSha256": "7b5c5fb2a8ce7c776044ca2cf5bbd85eb0da53ecb67cd18164602da29fb1c8f7",
+  "catalogSha256": "ee93e1d918992b28bcac7ce92cafed7c26a5a91b2f39ba447f0b10bb35c22fc3",
   "generatedPath": "Telegram/SourceFiles/unigram/contracts/unigram_nagram_chats.h",
-  "generatedSha256": "663e2416db7713f09c88679599897ab0118394b10f288550c2dc72ce641123c5",
+  "generatedSha256": "94d2619240f6ec878a94adcfb80ceb2f4f9310d16efcd82b5f6c5314b6dcfeb2",
   "referenceFiles": [
     {
       "source": "TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoChatSettingsActivity.java",

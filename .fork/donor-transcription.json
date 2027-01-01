@@ -63,7 +63,7 @@
   "catalogPath": "../nx-shared/catalogs/local-transcription.v1.json",
   "catalogSha256": "fc6378cc56a82b242febf3ab259f0436b6d43a676839b194c2e106547832a893",
   "generatedPath": "Telegram/SourceFiles/unigram/contracts/unigram_local_transcription.h",
-  "generatedSha256": "0ee1a87bb6eb43104b198d7b1206a75ed29b3b2a234e9dd778d3eca6513a401d",
+  "generatedSha256": "2466e8f2901855fe012f6297a6860761155720aafdf76ed5aafa9467c2210979",
   "modelRevision": "5359861c739e955e79d9a303bcbc70fb988958b1",
   "adaptation": "Android adapts donor manager, worker and JNI with native Unigram settings and an independent decoder. Desktop uses the same pinned runtime and models with Qt networking, FFmpeg decoding and native transcription views. No model weights are bundled.",
   "ggufRuntime": {
