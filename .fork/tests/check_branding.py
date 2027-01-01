@@ -38,6 +38,17 @@ assert '{' + application_id + '}' in version and '{' + application_id + '}_is1' 
 assert executable in updater and executable in startup
 assert 'Telegram.exe' not in updater and 'Telegram.exe' not in startup
 assert 'AppFile = "' + Path(executable).stem + '"' in version
+app = Path(executable).stem
+for workflow in ('mac', 'mac_packaged'):
+    script = (ROOT / f'.github/workflows/{workflow}.yml').read_text()
+    assert f'mv {app}.app artifact/' in script and 'Telegram.app' not in script
+snap = (ROOT / 'snap/snapcraft.yaml').read_text()
+assert f'usr/bin/{app}"' in snap and f'{{{app},telegram-desktop}}' in snap
+assert 'org.unigram.desktop.desktop' in snap and 'org.unigram.desktop.metainfo.xml' in snap
+assert 'org.telegram.desktop' not in snap
+assert 'git rev-parse --short HEAD' in snap and 'version="$version-$revision"' in snap
+docker = (ROOT / '.github/workflows/docker.yml').read_text()
+assert 'ghcr.io/${GITHUB_REPOSITORY,,}/centos_env:latest' in docker
 assert 'L"Unigram LLC"' in updater
 assert '#define MyAppShortName "Unigram"' in installer
 assert 'DefaultDirName={userappdata}\\UnigramDesktop' in installer

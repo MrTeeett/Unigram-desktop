@@ -164,7 +164,7 @@ const char *Decode(
 		const auto capacity = swr_get_out_samples(converter, frames);
 		if (capacity < 0 || size_t(capacity) > maxSamples + 16000) return "LocalTranscriptionAudioTooLong";
 		auto buffer = std::vector<float>(capacity);
-		const auto input = reinterpret_cast<const uint8_t*>(chunk->data());
+		auto input = reinterpret_cast<const uint8_t*>(chunk->data());
 		auto output = reinterpret_cast<uint8_t*>(buffer.data());
 		const auto converted = swr_convert(converter, &output, capacity, &input, frames);
 		if (converted < 0) return "LocalTranscriptionAudioDecodeError";

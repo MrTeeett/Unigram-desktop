@@ -40,7 +40,7 @@
     "path": "Telegram/ThirdParty/whisper.cpp",
     "provenance": "Telegram/ThirdParty/whisper.cpp/UPSTREAM.md",
     "hashes": ".fork/transcription/runtime-files.sha256",
-    "hashesSha256": "ba0f2986d927ca19624001d372264864c1620d79f9c42ef0a686f4d4dfd905f2",
+    "hashesSha256": "ad9a1f8f7f4d665a8d7a4ebfbb95b34808a8e9ac31842d25cda71fcaaacdf3da",
     "localPatches": [
       {
         "path": ".fork/transcription/whisper-cancellation.patch",
@@ -52,6 +52,11 @@
         "path": ".fork/transcription/whisper-vulkan.patch",
         "sha256": "554fc346d6740f65d8c7d6ee8275904c91cca45c6c30605f0a19ff20e01c0610",
         "purpose": "Optional Vulkan runtime loading, active GPU context query and serial shader compilation; applies after whisper-cancellation.patch."
+      },
+      {
+        "path": ".fork/transcription/whisper-gguf-alignment.patch",
+        "sha256": "1f150f4cf5e09d7bec7bdb5afdc1160f361603bd19b6f6f93a4b98f5dbe63e7f",
+        "purpose": "Keep the GGUF reader alignment mask as wide as its 64-bit file offset on Win32."
       }
     ]
   },

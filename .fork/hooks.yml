@@ -163,8 +163,8 @@ hooks:
     purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: unigram_gguf.dll
     budget:
-      max_hunks: 2
-      max_added_lines: 5
+      max_hunks: 3
+      max_added_lines: 6
     acceptance:
       - xray-runtime
       - windows-runtime-bundle
@@ -253,6 +253,30 @@ hooks:
     budget:
       max_hunks: 1
       max_added_lines: 24
+    acceptance:
+      - upstream-touch-budget
+  - id: unigram-dependency-diagnostics
+    path: CMakeLists.txt
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Keep directory-wide flags in external dependencies from breaking strict CMake builds.
+    anchor: macro(unigram_add_dependency)
+    budget:
+      max_hunks: 1
+      max_added_lines: 17
+    acceptance:
+      - upstream-touch-budget
+  - id: unigram-snap-runner-storage
+    path: .github/workflows/snap.yml
+    features:
+      - unigram-foundation
+    owner: desktop-foundation
+    purpose: Free space on single-disk runners and let LXD use the host filesystem.
+    anchor: --storage-backend=dir
+    budget:
+      max_hunks: 3
+      max_added_lines: 3
     acceptance:
       - upstream-touch-budget
   - id: unigram-foundation-cmake
@@ -3516,6 +3540,42 @@ hooks:
     budget:
       max_hunks: 1
       max_added_lines: 1
+    acceptance:
+      - unigram-branding-assets
+  - id: branding-mac-packaged-artifact
+    path: .github/workflows/mac_packaged.yml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Deploy and collect the Unigram app bundle in the packaged macOS build.
+    anchor: macdeployqt build/Unigram.app
+    budget:
+      max_hunks: 2
+      max_added_lines: 3
+    acceptance:
+      - unigram-branding-assets
+  - id: branding-docker-image
+    path: .github/workflows/docker.yml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Publish the build image using a lowercase repository name and the workflow actor.
+    anchor: GITHUB_REPOSITORY,,
+    budget:
+      max_hunks: 4
+      max_added_lines: 10
+    acceptance:
+      - unigram-branding-assets
+  - id: branding-snap-artifact
+    path: snap/snapcraft.yaml
+    features:
+      - branding
+    owner: desktop-foundation
+    purpose: Package Unigram with its desktop metadata and version untagged Snap builds.
+    anchor: APP_ID=org.unigram.desktop
+    budget:
+      max_hunks: 6
+      max_added_lines: 12
     acceptance:
       - unigram-branding-assets
   - id: optional-telemetry-feed-events

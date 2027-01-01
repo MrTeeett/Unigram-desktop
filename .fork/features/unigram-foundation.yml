@@ -27,8 +27,12 @@ owned_paths:
 integration_paths:
   - .gitattributes
   - .gitmodules
+  - CMakeLists.txt
+  - .github/workflows/snap.yml
 hooks:
   - unigram-patch-line-endings
+  - unigram-dependency-diagnostics
+  - unigram-snap-runner-storage
   - unigram-foundation-cmake
   - unigram-build-artifacts-ignore
   - unigram-pinned-submodule-source

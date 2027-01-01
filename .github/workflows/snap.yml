@@ -64,15 +64,13 @@ jobs:
           sudo iptables -P FORWARD ACCEPT
           sudo snap install --classic snapcraft
           sudo usermod -aG lxd $USER
-          sudo lxd init --auto
+          sudo lxd init --auto --storage-backend=dir
           sudo lxd waitready
 
       - name: Free up some disk space.
-        uses: samueldr/more-space-action@97048bd0df83fb05b5257887bdbaffc848887673
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
         with:
-          enable-remove-default-apt-patterns: false
-          enable-lvm-span: true
-          lvm-span-mountpoint: /var/snap/lxd/common/lxd/storage-pools/default/containers
+          tool-cache: true
 
       - name: Telegram Desktop snap build.
         run: sudo -u $USER snap run snapcraft --verbosity=debug
