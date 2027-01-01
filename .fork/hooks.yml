@@ -160,11 +160,11 @@ hooks:
       - local-transcription
       - embedded-xray
     owner: desktop-transcription
-    purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
+    purpose: Limit simultaneous precompiled header loads and package the GGUF DLL and verified Xray runtime with the Windows executable.
     anchor: unigram_gguf.dll
     budget:
-      max_hunks: 11
-      max_added_lines: 18
+      max_hunks: 12
+      max_added_lines: 23
     acceptance:
       - xray-runtime
       - windows-runtime-bundle

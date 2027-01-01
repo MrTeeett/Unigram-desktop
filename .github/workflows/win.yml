@@ -209,6 +209,10 @@ jobs:
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
         env:
+          # Limit concurrent PCH loads across MSBuild projects on hosted runners.
+          UseMultiToolTask: 'true'
+          EnforceProcessCountAcrossBuilds: 'true'
+          MultiProcMaxCount: '2'
           TELEGRAM_APP_ID: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_ID || '0' }}
           TELEGRAM_APP_HASH: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_HASH || '' }}
         run: |
@@ -228,7 +232,7 @@ jobs:
           %TDESKTOP_BUILD_DEFINE%
           if errorlevel 1 exit /b 1
 
-          cmake --build ..\out --config Debug --parallel
+          cmake --build ..\out --config Debug --parallel 2
 
       - name: Move artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
