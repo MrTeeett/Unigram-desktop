@@ -170,12 +170,11 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           cd out/Debug
-          mkdir artifact
-          mv {Unigram,Updater,TelegramHelpers} artifact/
-          mv unigram-xray artifact/
-          for runtime in libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so; do
-            if [ -f "$runtime" ]; then mv "$runtime" artifact/; fi
-          done
+          mkdir -p artifact/{bin,libexec/TelegramDesktop}
+          mv Unigram Updater unigram-xray artifact/bin/
+          mv libunigram_gguf.so libunigram_gguf_avx2.so libunigram_whisper_avx2.so artifact/bin/
+          mv ../libexec/TelegramDesktop/TelegramWidgetHelper artifact/libexec/TelegramDesktop/
+          test -x artifact/bin/../libexec/TelegramDesktop/TelegramWidgetHelper
           tar -czf Unigram-linux-x86_64.tar.gz -C artifact .
       - uses: actions/upload-artifact@v7
         if: env.UPLOAD_ARTIFACT == 'true'
