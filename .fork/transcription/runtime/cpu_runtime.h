@@ -29,8 +29,16 @@ constexpr bool SupportsAvx2(uint32_t leaf1, uint32_t leaf7, uint64_t xcr0) {
 
 inline bool Avx2Available() {
 	// A diagnostic escape hatch can only disable acceleration, never enable it.
+#ifdef _WIN32
+	wchar_t forced[2] = {};
+	if (GetEnvironmentVariableW(L"UNIGRAM_INFERENCE_FORCE_PORTABLE", forced, 2) == 1
+			&& forced[0] == L'1') {
+		return false;
+	}
+#else
 	const auto forced = std::getenv("UNIGRAM_INFERENCE_FORCE_PORTABLE");
 	if (forced && !std::strcmp(forced, "1")) return false;
+#endif
 #if defined(_M_IX86) || defined(_M_X64)
 	int data[4] = {};
 	__cpuid(data, 0);
