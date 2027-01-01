@@ -213,7 +213,7 @@ if (WIN32)
     PRIVATE
         unigram/secrets/secret_store_win.cpp
     )
-    target_link_libraries(Telegram PRIVATE advapi32)
+    target_link_libraries(Telegram PRIVATE advapi32 dnsapi)
 elseif (APPLE)
     target_link_libraries(Telegram PRIVATE "-framework Security")
     nice_target_sources(Telegram ${src_loc}

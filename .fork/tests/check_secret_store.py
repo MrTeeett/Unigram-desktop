@@ -69,7 +69,7 @@ for path in (
     "unigram/secrets/secret_store_win.cpp",
 ):
     require(path in cmake, f"secret-store source missing from CMake: {path}")
-require("target_link_libraries(Telegram PRIVATE advapi32)" in cmake,
-        "Windows Credential Manager library is not linked")
+require("target_link_libraries(Telegram PRIVATE advapi32 dnsapi)" in cmake,
+        "Windows Credential Manager or Qt Network DNS library is not linked")
 
 print("secret-store checks passed")
