@@ -1287,7 +1287,7 @@ static bool aheads_masks_init(
             size_t data_size_bytes = data_size * sizeof(float);
             mask_data.resize(data_size);
 
-            std::fill(mask_data.begin(), mask_data.end(), 0);
+            std::fill(mask_data.begin(), mask_data.end(), 0.0f);
             for (size_t ih = 0; ih < aheads.size(); ++ih) {
                 size_t pos = (aheads[ih] + (ih * aheads_masks.m[il]->ne[0]));
                 mask_data[pos] = 1.0f;
@@ -3167,7 +3167,7 @@ static void log_mel_spectrogram_worker_thread(int ith, const float * hann, const
 
         // fill the rest with zeros
         if (n_samples - offset < frame_size) {
-            std::fill(fft_in.begin() + (n_samples - offset), fft_in.end(), 0.0);
+            std::fill(fft_in.begin() + (n_samples - offset), fft_in.end(), 0.0f);
         }
 
         // FFT
@@ -3232,7 +3232,10 @@ static bool log_mel_spectrogram(
 
     // Calculate the length of padding
     int64_t stage_1_pad = WHISPER_SAMPLE_RATE * 30;
-    int64_t stage_2_pad = frame_size / 2;
+    const int stage_2_pad = frame_size / 2;
+    if (n_samples < 0 || n_samples > INT_MAX - stage_2_pad) {
+        return false;
+    }
 
     // Initialize a vector and copy data from C array to it.
     std::vector<float> samples_padded;
@@ -3240,7 +3243,7 @@ static bool log_mel_spectrogram(
     std::copy(samples, samples + n_samples, samples_padded.begin() + stage_2_pad);
 
     // pad 30 seconds of zeros at the end of audio (480,000 samples) + reflective pad 200 samples at the end of audio
-    std::fill(samples_padded.begin() + n_samples + stage_2_pad, samples_padded.begin() + n_samples + stage_1_pad + 2 * stage_2_pad, 0);
+    std::fill(samples_padded.begin() + n_samples + stage_2_pad, samples_padded.begin() + n_samples + stage_1_pad + 2 * stage_2_pad, 0.0f);
 
     // reflective pad up to 200 samples at the beginning of audio
     // clamp the reflected count to the available input so very short audio (n_samples <= stage_2_pad)

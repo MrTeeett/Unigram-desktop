@@ -40,7 +40,7 @@
     "path": "Telegram/ThirdParty/whisper.cpp",
     "provenance": "Telegram/ThirdParty/whisper.cpp/UPSTREAM.md",
     "hashes": ".fork/transcription/runtime-files.sha256",
-    "hashesSha256": "ad9a1f8f7f4d665a8d7a4ebfbb95b34808a8e9ac31842d25cda71fcaaacdf3da",
+    "hashesSha256": "f07c311feb35cddae693e49d3cd11a2c6b446713902c7c53cf3367db8c23f60f",
     "localPatches": [
       {
         "path": ".fork/transcription/whisper-cancellation.patch",
@@ -54,9 +54,9 @@
         "purpose": "Optional Vulkan runtime loading, active GPU context query and serial shader compilation; applies after whisper-cancellation.patch."
       },
       {
-        "path": ".fork/transcription/whisper-gguf-alignment.patch",
-        "sha256": "1f150f4cf5e09d7bec7bdb5afdc1160f361603bd19b6f6f93a4b98f5dbe63e7f",
-        "purpose": "Keep the GGUF reader alignment mask as wide as its 64-bit file offset on Win32."
+        "path": ".fork/transcription/whisper-msvc.patch",
+        "sha256": "415d378d7f8a8a228c36496b97a0f88ddbe4269fb8344274df51f434385e71a4",
+        "purpose": "Keep GGUF offsets 64-bit on Win32, initialize float buffers with matching values and bound padded sample counts before passing them to int-based workers."
       }
     ]
   },

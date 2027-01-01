@@ -26,7 +26,7 @@ owned_paths:
   - .fork/transcription/runtime-files.sha256
   - .fork/transcription/whisper-cancellation.patch
   - .fork/transcription/whisper-vulkan.patch
-  - .fork/transcription/whisper-gguf-alignment.patch
+  - .fork/transcription/whisper-msvc.patch
   - Telegram/SourceFiles/unigram/contracts/unigram_local_transcription.h
   - Telegram/SourceFiles/unigram/transcription/local_transcriber.cpp
   - Telegram/SourceFiles/unigram/transcription/local_transcriber.h
