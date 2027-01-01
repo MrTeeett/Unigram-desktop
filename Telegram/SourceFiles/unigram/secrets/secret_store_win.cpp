@@ -1,6 +1,8 @@
 #include "unigram/secrets/secret_store.h"
 
-#include "base/gsl.h"
+#include "base/assertion.h"
+
+#include <gsl/gsl>
 
 #include <windows.h>
 #include <wincred.h>
