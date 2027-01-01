@@ -55,6 +55,7 @@ jobs:
           - ""
 
     env:
+      USE_UNIGRAM_API: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/ci/verify-')) }}
       GIT: "https://github.com"
       CMAKE_GENERATOR: "Ninja"
       CMAKE_BUILD_TYPE: "Debug"
@@ -271,6 +272,9 @@ jobs:
 
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
+        env:
+          TELEGRAM_APP_ID: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_ID || '0' }}
+          TELEGRAM_APP_HASH: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_HASH || '' }}
         run: |
           cd $REPO_NAME
           export CMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH$(find $LibrariesPath/local -mindepth 1 -maxdepth 1 -type d -exec printf ':%s' {} +)"
@@ -279,12 +283,12 @@ jobs:
           if [ -n "${{ matrix.defines }}" ]; then
             DEFINE="-D ${{ matrix.defines }}=ON"
             echo Define from matrix: $DEFINE
-            echo "ARTIFACT_NAME=Telegram ${{ matrix.defines }}" >> $GITHUB_ENV
-          else
-            echo "ARTIFACT_NAME=Telegram" >> $GITHUB_ENV
           fi
 
-          cmake -Bbuild . -DTDESKTOP_API_TEST=ON $DEFINE
+          cmake -Bbuild . \
+          -D TDESKTOP_API_TEST=${{ env.USE_UNIGRAM_API == 'true' && 'OFF' || 'ON' }} \
+          -D TDESKTOP_API_ID="$TELEGRAM_APP_ID" \
+          -D TDESKTOP_API_HASH="$TELEGRAM_APP_HASH" $DEFINE
           cmake --build build
           macdeployqt build/Unigram.app
           codesign --remove-signature build/Unigram.app
@@ -295,10 +299,12 @@ jobs:
           cd $REPO_NAME/build
           mkdir artifact
           mv Unigram.app artifact/
+          tar -czf Unigram-macos-packaged.tar.gz -C artifact .
       - uses: actions/upload-artifact@v7
         if: env.UPLOAD_ARTIFACT == 'true'
         name: Upload artifact.
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.REPO_NAME }}/build/artifact/
-          retention-days: 1
+          path: ${{ env.REPO_NAME }}/build/Unigram-macos-packaged.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

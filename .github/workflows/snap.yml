@@ -50,6 +50,7 @@ jobs:
     runs-on: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/nightly') && 'depot-ubuntu-latest-16' || 'ubuntu-latest' }}
 
     env:
+      USE_UNIGRAM_API: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/ci/verify-')) }}
       UPLOAD_ARTIFACT: "true"
 
     steps:
@@ -73,7 +74,16 @@ jobs:
           tool-cache: true
 
       - name: Telegram Desktop snap build.
-        run: sudo -u $USER snap run snapcraft --verbosity=debug
+        env:
+          TELEGRAM_APP_ID: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_ID || '0' }}
+          TELEGRAM_APP_HASH: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_HASH || '' }}
+        run: |
+          if [[ "$USE_UNIGRAM_API" == true ]]; then
+            [[ "$TELEGRAM_APP_ID" =~ ^[1-9][0-9]{0,9}$ && "$TELEGRAM_APP_HASH" =~ ^[a-fA-F0-9]{32}$ ]]
+            sed -i -e "s/-DTDESKTOP_API_ID=.*/-DTDESKTOP_API_ID=$TELEGRAM_APP_ID/" \
+                   -e "s/-DTDESKTOP_API_HASH=.*/-DTDESKTOP_API_HASH=$TELEGRAM_APP_HASH/" snap/snapcraft.yaml
+          fi
+          sudo -u "$USER" snap run snapcraft
 
       - name: Move artifact.
         if: env.UPLOAD_ARTIFACT == 'true'

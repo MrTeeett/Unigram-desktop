@@ -136,8 +136,8 @@ hooks:
     purpose: Include the portable and accelerated CPU runtimes in the Linux executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: libunigram_gguf_avx2.so
     budget:
-      max_hunks: 2
-      max_added_lines: 6
+      max_hunks: 11
+      max_added_lines: 21
     acceptance:
       - xray-runtime
       - cpu-runtime-dispatch
@@ -163,8 +163,8 @@ hooks:
     purpose: Include the GGUF runtime DLL with the Windows CI executable artifact. Integrate the single-process app-only Xray lifecycle and preserve its verified runtime in app packages.
     anchor: unigram_gguf.dll
     budget:
-      max_hunks: 3
-      max_added_lines: 6
+      max_hunks: 9
+      max_added_lines: 16
     acceptance:
       - xray-runtime
       - windows-runtime-bundle
@@ -275,8 +275,8 @@ hooks:
     purpose: Free space on single-disk runners and let LXD use the host filesystem.
     anchor: --storage-backend=dir
     budget:
-      max_hunks: 3
-      max_added_lines: 3
+      max_hunks: 5
+      max_added_lines: 14
     acceptance:
       - upstream-touch-budget
   - id: unigram-foundation-cmake
@@ -3538,8 +3538,8 @@ hooks:
     purpose: Collect the branded application in macOS CI.
     anchor: Unigram.app
     budget:
-      max_hunks: 1
-      max_added_lines: 1
+      max_hunks: 7
+      max_added_lines: 13
     acceptance:
       - unigram-branding-assets
   - id: branding-mac-packaged-artifact
@@ -3550,8 +3550,8 @@ hooks:
     purpose: Deploy and collect the Unigram app bundle in the packaged macOS build.
     anchor: macdeployqt build/Unigram.app
     budget:
-      max_hunks: 2
-      max_added_lines: 3
+      max_hunks: 7
+      max_added_lines: 16
     acceptance:
       - unigram-branding-assets
   - id: branding-docker-image

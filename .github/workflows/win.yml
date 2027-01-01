@@ -60,6 +60,7 @@ jobs:
         generator: ["", "Ninja Multi-Config"]
 
     env:
+      USE_UNIGRAM_API: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/ci/verify-')) }}
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: "false"
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
@@ -201,32 +202,31 @@ jobs:
 
           echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> $GITHUB_ENV
 
-          API="-D TDESKTOP_API_TEST=ON"
-          if [ $GITHUB_REF == 'refs/heads/nightly' ]; then
-            echo "Use the open credentials."
-            API="-D TDESKTOP_API_ID=611335 -D TDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c"
-          fi
-          echo "TDESKTOP_BUILD_API=$API" >> $GITHUB_ENV
-
       - name: Free up some disk space.
         shell: bash
         run: bash "$TBUILD/$REPO_NAME/Telegram/build/libraries_prune.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
 
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
+        env:
+          TELEGRAM_APP_ID: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_ID || '0' }}
+          TELEGRAM_APP_HASH: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_HASH || '' }}
         run: |
           cd %TBUILD%\%REPO_NAME%\Telegram
 
           call configure.bat ^
           %TDESKTOP_BUILD_GENERATOR% ^
           %TDESKTOP_BUILD_ARCH% ^
-          %TDESKTOP_BUILD_API% ^
+          -D TDESKTOP_API_TEST=${{ env.USE_UNIGRAM_API == 'true' && 'OFF' || 'ON' }} ^
+          -D TDESKTOP_API_ID="%TELEGRAM_APP_ID%" ^
+          -D TDESKTOP_API_HASH="%TELEGRAM_APP_HASH%" ^
           -D CMAKE_CONFIGURATION_TYPES=Debug ^
           -D CMAKE_COMPILE_WARNING_AS_ERROR=ON ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
           %TDESKTOP_BUILD_DEFINE%
+          if errorlevel 1 exit /b 1
 
           cmake --build ..\out --config Debug --parallel
 
@@ -247,4 +247,5 @@ jobs:
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: artifact\
-          retention-days: 1
+          if-no-files-found: error
+          retention-days: 7

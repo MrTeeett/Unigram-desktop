@@ -54,6 +54,7 @@ jobs:
         defines:
           - ""
     env:
+      USE_UNIGRAM_API: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/ci/verify-')) }}
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: "false"
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
@@ -102,6 +103,9 @@ jobs:
 
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
+        env:
+          TELEGRAM_APP_ID: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_ID || '0' }}
+          TELEGRAM_APP_HASH: ${{ env.USE_UNIGRAM_API == 'true' && secrets.TELEGRAM_APP_HASH || '' }}
         run: |
           cd $REPO_NAME/Telegram
 
@@ -109,16 +113,15 @@ jobs:
           if [ -n "${{ matrix.defines }}" ]; then
             DEFINE="-D ${{ matrix.defines }}=ON"
             echo Define from matrix: $DEFINE
-            echo "ARTIFACT_NAME=Telegram ${{ matrix.defines }}" >> $GITHUB_ENV
-          else
-            echo "ARTIFACT_NAME=Telegram" >> $GITHUB_ENV
           fi
 
           ./configure.sh \
           -D CMAKE_CONFIGURATION_TYPES=Debug \
           -D CMAKE_COMPILE_WARNING_AS_ERROR=ON \
           -D CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
-          -D TDESKTOP_API_TEST=ON \
+          -D TDESKTOP_API_TEST=${{ env.USE_UNIGRAM_API == 'true' && 'OFF' || 'ON' }} \
+          -D TDESKTOP_API_ID="$TELEGRAM_APP_ID" \
+          -D TDESKTOP_API_HASH="$TELEGRAM_APP_HASH" \
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF \
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF \
           $DEFINE
@@ -132,10 +135,12 @@ jobs:
           mkdir artifact
           mv Unigram.app artifact/
           mv Updater artifact/
+          tar -czf Unigram-macos.tar.gz -C artifact .
       - uses: actions/upload-artifact@v7
         if: env.UPLOAD_ARTIFACT == 'true'
         name: Upload artifact.
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.REPO_NAME }}/out/Debug/artifact/
-          retention-days: 1
+          path: ${{ env.REPO_NAME }}/out/Debug/Unigram-macos.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
