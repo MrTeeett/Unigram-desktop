@@ -237,14 +237,12 @@ jobs:
       - name: Move artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
         run: |
-          set OUT=%TBUILD%\%REPO_NAME%\out\Debug
+          out="$(cygpath -u "$TBUILD")/$REPO_NAME/out/Debug"
           mkdir artifact
-          move %OUT%\Unigram.exe artifact/
-          move "%OUT%\modules" artifact/
-          move %OUT%\Updater.exe artifact/
-          if exist "%OUT%\unigram_gguf.dll" move "%OUT%\unigram_gguf.dll" artifact/
-          if exist "%OUT%\unigram-xray" move "%OUT%\unigram-xray" artifact/
-          for %%L in (unigram_gguf_avx2.dll unigram_whisper_avx2.dll) do if exist "%OUT%\%%L" move "%OUT%\%%L" artifact/
+          cp -R "$out"/{Unigram.exe,Updater.exe,modules} artifact/
+          if [[ '${{ matrix.arch }}' != x64_x86 ]]; then cp -R "$out"/{unigram_gguf.dll,unigram-xray} artifact/; fi
+          if [[ '${{ matrix.arch }}' == x64 ]]; then cp "$out"/{unigram_gguf_avx2.dll,unigram_whisper_avx2.dll} artifact/; fi
+        shell: bash
       - uses: actions/upload-artifact@v7
         name: Upload artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
